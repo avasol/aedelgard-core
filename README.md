@@ -9,6 +9,10 @@ live locally on your computer in an
 with them is a rented part you can swap at any time. If you leave Aedelgard, your whole mind
 leaves with you.
 
+<p align="center">
+  <img src="docs/tower-ui.png" alt="Aedelgard Tower — local Mission Control with Compass heading, swappable Brain and Worker Drone selectors, and Memory Palace integration" width="100%">
+</p>
+
 ---
 
 ## Why Aedelgard is different
