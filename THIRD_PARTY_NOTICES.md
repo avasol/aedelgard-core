@@ -45,4 +45,4 @@ Lesser General Public License v3.0 (LGPL-3.0)**:
 ## Mind Format Specification
 
 The Aedelgard Mind Format (`AEDMIND2`) is published separately under **CC BY 4.0**
-at <https://github.com/aedelgard/aedelgard-mind-format>.
+at <https://github.com/avasol/aedelgard-mind-format>.

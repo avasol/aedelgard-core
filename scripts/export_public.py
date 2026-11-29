@@ -300,7 +300,7 @@ def _is_excluded(
 
 
 def _is_license(rel: str) -> bool:
-    return bool(_LICENSE_NAME_RE.match(rel.rsplit("/", 1)[-1]))
+    return "/" not in rel and bool(_LICENSE_NAME_RE.match(rel))
 
 
 def _under(rel: str, prefixes: tuple[str, ...]) -> bool:

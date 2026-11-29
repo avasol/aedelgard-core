@@ -139,6 +139,7 @@ Continuous multi-machine sync for a single mind is under active design.
 
 ## Contributing & Governance
 
+- [PROVENANCE.md](PROVENANCE.md) — authorship, clean-root export lineage from the private trunk, and how Aedelgard is built
 - [CONTRIBUTING.md](CONTRIBUTING.md) — local setup, repository map, and PR invariants
 - [SECURITY.md](SECURITY.md) — security boundaries and private vulnerability reporting
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community standards
