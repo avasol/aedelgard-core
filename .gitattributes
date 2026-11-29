@@ -1,0 +1,48 @@
+# Files that never leave the repository in an export (`git archive`), which is
+# how a public snapshot is cut. The guard set holds unsalted hashes of private
+# names and account ids; those can be guessed, so the list itself is private.
+packaging/forbidden_strings.txt export-ignore
+
+# Internal build, convoy, and design specs (private trunk only)
+SPEC_*.md export-ignore
+docs/SPEC_*.md export-ignore
+
+# Internal design notes, ledgers, and visual reference fixtures
+CLAUDE.md export-ignore
+MIGRATIONS.md export-ignore
+docs/DESCENT_D2_BRIDGE.md export-ignore
+docs/KIN_DROP.md export-ignore
+docs/MANY_BODIES.md export-ignore
+docs/ONE_MIND.md export-ignore
+docs/RESPONSE_STATUS.md export-ignore
+docs/VALIDATION_LEDGER.md export-ignore
+docs/livery/* export-ignore
+
+# Private trunk release-signing workflows and their workflow-coupled tests
+# (only zero-secret tests.yml ships publicly)
+.github/workflows/linux-release.yml export-ignore
+.github/workflows/macos-release.yml export-ignore
+tests/test_three_bodies_parity.py export-ignore
+tests/test_core_python_one.py export-ignore
+tests/test_mac_staple_retry.py export-ignore
+
+# Millenion-only EC2/S3 release orchestration scripts and their tests
+packaging/release.py export-ignore
+packaging/deploy_mind_zip.py export-ignore
+packaging/verify_publication.py export-ignore
+packaging/runtime_mirror.py export-ignore
+packaging/sync_shared_design.sh export-ignore
+packaging/linux/ec2_build_appimage.sh export-ignore
+packaging/windows/ec2_build_sign.ps1 export-ignore
+tests/test_fetch_shell_locks.py export-ignore
+tests/test_mind_bucket_hygiene.py export-ignore
+tests/test_publication_drift.py export-ignore
+tests/test_release_crier_gate.py export-ignore
+tests/test_release_gate.py export-ignore
+tests/test_release_shell_and_mind.py export-ignore
+tests/test_release_shell_namespace.py export-ignore
+tests/test_runtime_mirror.py export-ignore
+tests/test_runtime_mirror_browsers.py export-ignore
+tests/test_runtime_mirror_kit.py export-ignore
+tests/test_runtime_mirror_tools.py export-ignore
+tests/test_signer_never_publishes_mind.py export-ignore

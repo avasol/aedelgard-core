@@ -1,0 +1,246 @@
+{
+  "format": 1,
+  "tips": [
+    {
+      "id": "image-order",
+      "title": "Your keys can make images",
+      "text": "Ask your mind for an image and it makes one with your own key. If you hold more than one image-capable key, you choose which is tried first.",
+      "known_as": "Elsewhere this is the image generation of a chat subscription. Here it runs on the key you already hold.",
+      "go": {
+        "label": "Open Keys & Repos",
+        "click": "aspKeys"
+      },
+      "when": {
+        "has_any": [
+          "openai",
+          "gemini"
+        ]
+      }
+    },
+    {
+      "id": "between-conversations",
+      "title": "Your mind works between conversations",
+      "text": "The Steward keeps house and the Dreamer turns ideas over while you are away. Each has its own model and its own spend, and each can be switched off.",
+      "known_as": "Elsewhere this is called scheduled tasks or background agents.",
+      "go": {
+        "label": "Open Memory",
+        "click": "aspMemory"
+      }
+    },
+    {
+      "id": "model",
+      "title": "Change the model you are talking to",
+      "text": "Type /model to pick another model from any provider whose key you hold.",
+      "known_as": "Elsewhere this is the model picker of a paid plan. Here the choice spans every key you hold.",
+      "command": "model",
+      "go": {
+        "label": "Try /model",
+        "type": "/model"
+      }
+    },
+    {
+      "id": "drone",
+      "title": "Hand work to a worker drone",
+      "text": "Type /drone to choose the worker that carries out longer jobs, picked from the keys you hold.",
+      "known_as": "Elsewhere this is called sub-agents or background tasks.",
+      "command": "drone",
+      "go": {
+        "label": "Try /drone",
+        "type": "/drone"
+      }
+    },
+    {
+      "id": "supreme",
+      "title": "Plan one task across every provider you hold",
+      "text": "Type /supreme followed by a task. Your mind plans it across all the providers whose keys you hold, not just the one you are talking to.",
+      "command": "supreme",
+      "go": {
+        "label": "Try /supreme",
+        "type": "/supreme"
+      },
+      "when": {
+        "has_any": [
+          "anthropic",
+          "openai",
+          "gemini",
+          "mistral",
+          "berget",
+          "nebius"
+        ]
+      }
+    },
+    {
+      "id": "coms",
+      "title": "Talk to your mind from somewhere else",
+      "text": "Type /coms in the chat to connect another way to reach your mind. Each one comes with a step-by-step guide.",
+      "known_as": "Elsewhere this is a separate bot or a mobile app.",
+      "command": "coms",
+      "go": {
+        "label": "Try /coms",
+        "type": "/coms"
+      }
+    },
+    {
+      "id": "prompt-studio",
+      "title": "See what is sent with every message",
+      "text": "Prompt Studio shows the layers that make up each request and lets you switch optional ones off, which lowers what a turn costs.",
+      "known_as": "Elsewhere this is hidden behind custom instructions or a system prompt you cannot read.",
+      "go": {
+        "label": "Open Prompt Studio",
+        "click": "aspPromptStudio"
+      }
+    },
+    {
+      "id": "test-a-key",
+      "title": "Test a key without spending a prompt",
+      "text": "Each key in Keys & Repos has a Test button. It makes one cheap call to the provider and tells you whether the key still works.",
+      "go": {
+        "label": "Open Keys & Repos",
+        "click": "aspKeys"
+      }
+    },
+    {
+      "id": "new",
+      "title": "Start fresh without losing anything",
+      "text": "Type /new to begin a fresh conversation. The history is archived, not lost, and what your mind filed in memory stays.",
+      "known_as": "Elsewhere a new chat starts from nothing. Here memory carries over.",
+      "command": "new",
+      "go": {
+        "label": "Try /new",
+        "type": "/new"
+      }
+    },
+    {
+      "id": "compact",
+      "title": "Shorten a long conversation",
+      "text": "Type /compact when a conversation has grown long. Your mind condenses the history so each further message costs less to send.",
+      "command": "compact",
+      "go": {
+        "label": "Try /compact",
+        "type": "/compact"
+      }
+    },
+    {
+      "id": "status",
+      "title": "Ask the body how it is",
+      "text": "Type /status for the body's state in one message: its version, how long it has been awake, the brain and drone in use, and any approvals waiting.",
+      "command": "status",
+      "go": {
+        "label": "Try /status",
+        "type": "/status"
+      }
+    },
+    {
+      "id": "notarize",
+      "title": "Ask your mind to notarize a document",
+      "text": "A notarized document is sealed with a checksum and filed in a vault of plain Markdown files on your disk, linked to the documents it relates to.",
+      "known_as": "Elsewhere this is a saved document or artifact kept on someone else's server."
+    },
+    {
+      "id": "media",
+      "title": "Everything made or given, by day",
+      "text": "Media keeps every image and file your mind made or was given, with the prompt that produced it.",
+      "go": {
+        "label": "Open Media",
+        "href": "/media"
+      }
+    },
+    {
+      "id": "skills",
+      "title": "Your mind keeps playbooks",
+      "text": "Skills are procedures your mind follows for recurring work. You can read them, and bench the ones that no longer earn their place.",
+      "known_as": "Elsewhere this is called skills, custom commands or saved prompts.",
+      "go": {
+        "label": "Open Skills",
+        "click": "aspSkills"
+      }
+    },
+    {
+      "id": "soul",
+      "title": "Read who your mind is told to be",
+      "text": "Type /soul to read the soul text: the description of itself that your mind carries into every conversation.",
+      "known_as": "Elsewhere this is a system prompt you cannot see.",
+      "command": "soul",
+      "go": {
+        "label": "Try /soul",
+        "type": "/soul"
+      }
+    },
+    {
+      "id": "repo",
+      "title": "Let your mind work in your repositories",
+      "text": "Type /repo to list the repositories your mind may commit in and the GitHub account each one pushes as, and to add or remove one.",
+      "command": "repo",
+      "go": {
+        "label": "Try /repo",
+        "type": "/repo"
+      }
+    },
+    {
+      "id": "runtime",
+      "title": "See which Python the body runs on",
+      "text": "Type /runtime to see the checked Python this body uses.",
+      "command": "runtime",
+      "go": {
+        "label": "Try /runtime",
+        "type": "/runtime"
+      }
+    },
+    {
+      "id": "manifest",
+      "title": "See what was built, and when",
+      "text": "Type /manifest to read the build ledger your mind keeps in its memory, one line per item.",
+      "command": "manifest",
+      "go": {
+        "label": "Try /manifest",
+        "type": "/manifest"
+      }
+    },
+    {
+      "id": "image-unlock",
+      "title": "Image generation needs one more key",
+      "text": "With an OpenAI or Google key attached, your mind can make images on request. Attach one in Keys & Repos.",
+      "known_as": "Elsewhere this comes bundled in a paid plan. Here you pay the provider only for the images you make.",
+      "go": {
+        "label": "Open Keys & Repos",
+        "click": "aspKeys"
+      },
+      "when": {
+        "has_none": [
+          "openai",
+          "gemini"
+        ]
+      }
+    },
+    {
+      "id": "capability-keys",
+      "title": "Capability keys add voice and web search",
+      "text": "Keys & Repos has a second group, Capability keys: what your mind can do beyond thinking. Attach one to add voice or search.",
+      "go": {
+        "label": "Open Keys & Repos",
+        "click": "aspKeys"
+      },
+      "when": {
+        "has_none": [
+          "elevenlabs",
+          "tavily",
+          "firecrawl"
+        ]
+      }
+    },
+    {
+      "id": "aedelgard-key",
+      "title": "This body keeps no cloud backup",
+      "text": "It runs on the keys you attached. The Aedelgard key's page says what a key would add.",
+      "go": {
+        "label": "Open the Aedelgard key page",
+        "href": "/key"
+      },
+      "when": {
+        "has_none": [
+          "aedk"
+        ]
+      }
+    }
+  ]
+}

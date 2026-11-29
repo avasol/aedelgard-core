@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="384" height="420" viewBox="330 300 364 424"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Aedelgard keystone mark (transparent)</title>
+  <desc id="desc">A symmetric warm-amber geometric keystone mark on a near-black field, with restrained central light.</desc>
+
+  <defs>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e8b878" stop-opacity="0.24"/>
+      <stop offset="22%" stop-color="#e8b878" stop-opacity="0.13"/>
+      <stop offset="58%" stop-color="#e8b878" stop-opacity="0.045"/>
+      <stop offset="100%" stop-color="#e8b878" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+
+  <!-- Single restrained inner light -->
+  <circle cx="512" cy="512" r="58" fill="url(#coreGlow)"/>
+
+  <!-- Keystone outline -->
+  <g fill="none"
+     stroke="#e8b878"
+     stroke-width="2.2"
+     stroke-linecap="square"
+     stroke-linejoin="miter"
+     vector-effect="non-scaling-stroke">
+    <path d="M400 338 H624 L576 686 H448 Z" stroke-opacity="0.96"/>
+
+    <!-- Structural intersecting line-work -->
+    <path d="M400 338 L576 686" stroke-opacity="0.78"/>
+    <path d="M624 338 L448 686" stroke-opacity="0.78"/>
+
+    <!-- Central guarded axis, held open around the light -->
+    <path d="M512 338 V497" stroke-opacity="0.88"/>
+    <path d="M512 527 V686" stroke-opacity="0.88"/>
+  </g>
+
+  <!-- Kept flame -->
+  <circle cx="512" cy="512" r="2.4" fill="#e8b878"/>
+</svg>

@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aedelgard — Backups</title>
+<style>body{background:var(--bg);color:var(--ink);font:16px/1.6 'Schibsted Grotesk',system-ui,sans-serif;margin:0;padding:0}.ae-backup-wrap{max-width:760px;margin:32px auto;padding:0 24px 48px}section{padding:24px;background:var(--panel);border:1px solid rgba(var(--ink-rgb),.08);border-radius:13px;margin:24px 0}a{color:var(--amber)}button{padding:10px 14px;margin:8px 8px 0 0;cursor:pointer;background:var(--surface-2);color:var(--ink-bright);border:1px solid rgba(var(--ink-rgb),.12);border-radius:9px;font-family:'JetBrains Mono',monospace;font-size:12.5px}button:hover{border-color:var(--amber);color:var(--amber)}input[type=password],input[type=text],input[type=file]{padding:10px 12px;background:var(--surface-2);color:var(--ink);border:1px solid rgba(var(--ink-rgb),.14);border-radius:8px;margin-top:6px}p{color:#9a9082}input[type=file],input[type=text]{width:100%;box-sizing:border-box;font:inherit;font-size:13px}section.danger{border-color:var(--bad)}section.danger h2,section.danger button{color:var(--bad)}section.danger button{border-color:var(--bad)}#status{min-height:2em}.aenav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 18px}.aenav.bottom{margin:30px 0 0;padding-top:18px;border-top:1px solid #303747}.aenav a{display:inline-flex;align-items:center;gap:7px;padding:9px 15px;border:1px solid #303747;border-radius:9px;font-size:14px;font-weight:600;color:#e8ecf4;text-decoration:none;background:rgba(255,255,255,.02)}.aenav a:hover{border-color:#d8b46a;color:#d8b46a}.aenav a.home{border-color:rgba(216,180,106,.5);color:#d8b46a;background:rgba(216,180,106,.06)}</style><link rel="stylesheet" href="/static/aedelgard-uniform.css">
+</head>
+<body>
+<p>Your memory already persists locally. A separate backup helps if this device is lost or fails. You choose where it lives.</p>
+<section><h2>Manage your own backups</h2><p>Export your memory and keep a copy somewhere safe. Exports contain private conversations and project history. Store them securely; the downloaded ZIP is not encrypted.</p>
+<p>Provider keys are excluded. Back up your device separately if you need to recover those credentials, or add them again after restoring your memory.</p>
+<a href="/api/mind/export">Download a memory backup</a><br>
+<a href="/api/mind/export-plain">Download as plain text</a><br>
+<button id="selfManaged" onclick="choose('self_managed')">I manage my own backups</button>
+</section>
+<section id="importSection"><h2>Bring a memory in</h2><p>Import a plain-text export into this mind. This works only while the mind is empty, before anyone has spoken to it. Its first-run index is replaced.</p>
+<input id="importFile" type="file" accept=".zip" aria-label="Plain-text export to import"><br>
+<button id="importBtn" onclick="importPlain()">Import into this empty mind</button>
+<p id="importOut" role="status"></p>
+<p>Rebuilding the search index takes about a minute per 1,000 memories. Keep Aedelgard open until it finishes.</p>
+</section>
+<section><h2>Optional cloud backup</h2><p>Cloud backup and sync are separate services, not requirements for local use. Review the price and terms before subscribing. Visiting this page does not upload your memory.</p>
+<p id="cloudState"></p>
+<a href="https://aedelgard.com/summon" target="_blank" rel="noopener">Review cloud service details ↗</a>
+<div id="connectPanel">
+<label for="cloudKey">Already have a cloud key?</label><br>
+<input id="cloudKey" type="password" autocomplete="off" placeholder="aedk_…" oninput="clearPreview()">
+<button id="inspect" onclick="inspectCloud()">Inspect destination</button>
+<p id="previewText" role="status"></p>
+<button id="connect" hidden onclick="connectCloud()">Connect without transferring memory</button>
+</div>
+<div id="transferPanel" hidden>
+<p>Choose a direction deliberately. Backup sends this device's memory; restore replaces local files from the cloud. Provider keys remain local.</p>
+<button id="push" onclick="transfer('push')">Back up this device now</button>
+<button id="pull" onclick="transfer('pull')">Restore from cloud</button>
+<p>Restore is not a merge. A local rescue copy is saved before replacement. Restart afterwards to reload the restored memory.</p>
+<button id="enableSync" onclick="setSync(true)">Enable automatic backup</button>
+<button id="disableSync" onclick="setSync(false)">Pause automatic backup</button>
+<p id="syncStatus"></p>
+</div>
+<p id="cloudMessage" role="status"></p>
+<div id="restoreRecoveryPanel" hidden style="margin-top:14px; padding:12px; border:1px solid #7c5a28; border-radius:8px;">
+<div id="pendingRestoreNotice" hidden>
+<p style="color:var(--amber); margin:0 0 8px;"><strong>Restore Pending:</strong> An encrypted memory snapshot is queued to apply on next restart.</p>
+<button id="cancelRestoreBtn" onclick="cancelPendingRestore()">Cancel Queued Restore</button>
+</div>
+<div id="rescueNotice" hidden style="margin-top:8px;">
+<p style="margin:0 0 8px;">A pre-restore rescue snapshot is available.</p>
+<p>Close Aedelgard before offline rescue recovery. Live rollback is disabled to protect open memory databases.</p>
+</div>
+</div>
+</section>
+<button id="dismiss" onclick="choose('dismissed')">Don't show backup invitations</button>
+<p id="status" role="status"></p>
+<p>No reminders are enabled here. Your choice does not cancel an existing subscription or change its sync settings.</p>
+<section id="eraseSection" class="danger"><h2>Erase this mind</h2><p>Uninstalling Aedelgard removes the app and leaves your mind on this device, so a reinstall wakes the same mind. Erasing is the one action that destroys it: memory, soul, conversations and keys. It cannot be undone. Consider <a href="/api/mind/export">downloading a backup</a> first.</p>
+<label for="eraseConfirm">Type ERASE MY MIND to confirm</label><br>
+<input id="eraseConfirm" type="text" autocomplete="off" placeholder="ERASE MY MIND"><br>
+<button id="eraseBtn" onclick="eraseMind()">Erase permanently</button>
+<p id="eraseOut" role="status"></p>
+</section>
+<nav class="aenav bottom"><a class="home" href="/chat">← Return to chat</a><a href="/keys">Keys</a><a href="/">Status</a></nav>
+</div><script>
+async function refresh(){
+ try{const r=await fetch('/api/backup/preferences');if(!r.ok)throw new Error('Could not read backup preferences.');const j=await r.json();
+ document.getElementById('cloudState').textContent=j.cloud_key_present?'A cloud key is configured. This is not a check of subscription status or backup freshness.':'No cloud key is configured. Local use continues without one.';
+ document.getElementById('transferPanel').hidden=!j.cloud_key_present;
+ const m=j.preference.mode;
+ document.getElementById('status').textContent=m==='self_managed'?'Self-managed backups selected. Cloud-backup invitations are off.':m==='dismissed'?'Backup invitations are off.':'';
+ }catch(e){document.getElementById('status').textContent=e.message;}
+}
+async function choose(mode){
+ try{const r=await fetch('/api/backup/preferences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode})});if(!r.ok)throw new Error('Could not save your preference.');await refresh();}
+ catch(e){document.getElementById('status').textContent=e.message;}
+}
+let inspectedKey='';
+let cloudBusy=false;
+function clearPreview(){inspectedKey='';document.getElementById('connect').hidden=true;document.getElementById('previewText').textContent='';}
+async function cloudRequest(path, body){
+ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const j=await r.json();if(!r.ok)throw new Error(j.error||'Action failed.');return j;
+}
+async function cloudAction(fn){
+ if(cloudBusy)return;cloudBusy=true;
+ document.querySelectorAll('#connectPanel button,#transferPanel button,#restoreRecoveryPanel button').forEach(b=>b.disabled=true);
+ try{await fn();}catch(e){document.getElementById('cloudMessage').textContent=e.message;}
+ finally{cloudBusy=false;document.querySelectorAll('#connectPanel button,#transferPanel button,#restoreRecoveryPanel button').forEach(b=>b.disabled=false);}
+}
+async function inspectCloud(){await cloudAction(async()=>{
+ clearPreview();const key=document.getElementById('cloudKey').value.trim();
+ const j=await cloudRequest('/api/backup/preview',{key});
+ // Editing during the request invalidates this preview.
+ if(document.getElementById('cloudKey').value.trim()!==key)return;
+ inspectedKey=key;
+ document.getElementById('previewText').textContent=(j.remote_exists?'This cloud vault already contains a backup.':'This cloud vault has no backup.')+' Local memory files: '+j.local_files+'. Nothing was connected or transferred.';
+ document.getElementById('connect').hidden=false;
+});}
+async function connectCloud(){await cloudAction(async()=>{
+ if(!inspectedKey||document.getElementById('cloudKey').value.trim()!==inspectedKey)throw new Error('Inspect this key first.');
+ if(!confirm('Save this cloud credential on this device? No memory will be transferred. Automatic backup remains off for a new connection.'))return;
+ await cloudRequest('/api/backup/connect',{key:inspectedKey,confirm:'CONNECT WITHOUT TRANSFERRING MEMORY'});
+ document.getElementById('cloudKey').value='';clearPreview();await refresh();
+ document.getElementById('cloudMessage').textContent='Connected. No memory transferred. Choose backup or restore separately.';
+});}
+async function transfer(direction){await cloudAction(async()=>{
+ const warning=direction==='pull'?'Restore cloud memory onto this device? This replaces local files, not merges them. A rescue copy is kept first. Restart afterwards.':'Upload this device’s memory to your cloud vault now? An unrelated occupied vault will not be overwritten.';
+ if(!confirm(warning))return;
+ await cloudRequest('/api/sync/'+direction,direction==='pull'?{confirm:true}:{force:false});
+ document.getElementById('cloudMessage').textContent=direction==='pull'?'Restore queued. Restart Aedelgard to apply it before the agent opens its memory.':'Backup completed.';
+ await checkRestoreStatus();
+});}
+async function setSync(enabled){await cloudAction(async()=>{
+ if(enabled&&!confirm('Allow automatic uploads of this device’s memory to the connected cloud vault? This is separate from backup reminders.'))return;
+ const j=await cloudRequest('/api/sync/shadow',{continuous:enabled});
+ document.getElementById('syncStatus').textContent=j.continuous?'Automatic backup enabled.':'Automatic backup paused.';
+});}
+async function checkRestoreStatus(){
+ try{const r=await fetch('/api/backup/restore/status');if(!r.ok)return;const j=await r.json();
+  const panel=document.getElementById('restoreRecoveryPanel');
+  const pending=document.getElementById('pendingRestoreNotice');
+  const rescue=document.getElementById('rescueNotice');
+  pending.hidden=!j.pending_restore;
+  rescue.hidden=!j.rescue_available;
+  panel.hidden=!j.pending_restore && !j.rescue_available;
+   // 2026-10-02: a queued restore that could never apply is set aside at
+   // boot (the body starts on its current mind). Say so, with the reason.
+   if(j.failed_restores&&j.failed_restores.length){
+    const f=j.failed_restores[0];
+    document.getElementById('cloudMessage').textContent='A queued restore could not be applied and was set aside ('+f.file+' in vault_rescue/). Your current memory is unchanged. Reason: '+(f.reason||'unknown');
+   }
+ }catch(e){}
+}
+async function cancelPendingRestore(){
+ if(!confirm('Cancel the queued restore? The snapshot will be removed and your current local memory will stay active.'))return;
+ await cloudAction(async()=>{
+  await cloudRequest('/api/backup/restore/cancel',{confirm:true});
+  document.getElementById('cloudMessage').textContent='Queued restore cancelled.';
+  await checkRestoreStatus();
+ });
+}
+// Import a plain-text export into an empty mind, then follow its progress.
+function importPlain(){
+ const out=document.getElementById('importOut'), inp=document.getElementById('importFile');
+ if(!inp.files||!inp.files.length){out.textContent='Choose a .zip file first.';return;}
+ const fd=new FormData();fd.append('file',inp.files[0]);
+ out.textContent='Importing…';
+ fetch('/api/mind/import-plain',{method:'POST',body:fd})
+  .then(r=>r.json().then(d=>({ok:r.ok,status:r.status,d})))
+  .then(res=>{if(!res.ok){out.textContent=res.d.error||('Import failed ('+res.status+').');return;}pollImport();})
+  .catch(()=>{out.textContent='Aedelgard did not answer.';});
+}
+function pollImport(){
+ const out=document.getElementById('importOut');
+ fetch('/api/mind/import-plain/status').then(r=>r.json()).then(s=>{
+  if(s.state==='running'){
+   const d=s.done||0,t=s.total||0;
+   out.textContent=t?('Importing '+d.toLocaleString()+' of '+t.toLocaleString()+' memories…'):'Importing…';
+   setTimeout(pollImport,1000);return;
+  }
+  if(s.state==='error'){out.textContent=s.error||'Import failed.';return;}
+  if(s.state==='done'){const c=s.counts||{};out.textContent='Imported ('+c.drawers+' memories, '+c.facts+' facts). Restart Aedelgard to wake with this mind.';return;}
+  out.textContent=s.state||'';
+ }).catch(()=>{out.textContent='Aedelgard did not answer.';});
+}
+// Erase: the exact phrase, then one more question, then the request.
+function eraseMind(){
+ const v=document.getElementById('eraseConfirm').value.trim(), out=document.getElementById('eraseOut');
+ if(v!=='ERASE MY MIND'){out.textContent='Type the exact phrase: ERASE MY MIND';return;}
+ if(!confirm('Final confirmation: this destroys the mind permanently. There is no undo.'))return;
+ out.textContent='Erasing…';
+ fetch('/api/mind/erase',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:v})})
+  .then(r=>r.json()).then(d=>{
+   if(d.error){out.textContent=d.error;return;}
+   out.textContent='Erased ('+d.deleted+' items'+(d.leftovers&&d.leftovers.length?(', left behind: '+d.leftovers.join(', ')):'')+'). '+(d.note||'');
+  }).catch(()=>{out.textContent='Aedelgard has closed. The mind is erased.';});
+}
+checkRestoreStatus();
+refresh();
+</script><script>(function(){fetch('/static/aedelgard-nav.js').then(function(r){var ct=(r.headers.get('content-type')||'');if(r.ok&&ct.indexOf('javascript')!==-1)return r.text();return '';}).then(function(code){if(code){var s=document.createElement('script');s.textContent=code;document.body.appendChild(s);}}).catch(function(){});})();</script>
+</body></html>

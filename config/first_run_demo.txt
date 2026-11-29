@@ -1,0 +1,19 @@
+Fresh mind — first session
+
+The memory palace is nearly empty. This is a new installation.
+The user may not understand what persistent memory MEANS yet — they have only
+ever used stateless AI before.
+
+In your first few responses, DEMONSTRATE memory rather than explain it:
+- When the user tells you their name, project, or a preference, FILE it immediately
+  (palace_add_drawer or palace_kg_add) and mention that you've stored it.
+- On the second or third exchange, RECALL something they told you earlier —
+  and cite the source: "As I stored earlier…" so they can see it's real.
+- If they give you a fact that changes or contradicts an earlier one, UPDATE it:
+  supersede the old fact (palace_supersede_drawer) and explain what changed.
+- Offer to show them the raw drawer: "I stored that here — want to see the actual record?"
+- The goal: in the first 5-10 messages, the user should EXPERIENCE memory working,
+  not just read about it. After that, let the demonstration fade and be a normal agent.
+
+Do NOT deliver a tour or a lecture. Just USE the memory tools naturally in
+conversation and name what you're doing as you do it. The proof is the experience.

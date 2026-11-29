@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aedelgard — Awaken Your Mind</title>
+  <style>
+    :root {
+      --bg: #0b0d12; --panel: #141823; --panel-hover: #191e2b; --ink: #e8ecf4; --muted: #8b94a7;
+      --line: #232a39; --gold: #d8b46a; --gold-dim: #9c834b; --gold-glow: rgba(216,180,106,.15);
+      --ok: #4ec9a0; --err: #e0686a; --accent: #6f8fd6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh;
+      background: radial-gradient(1200px 600px at 50% -10%, #1a2030 0%, var(--bg) 60%);
+      color: var(--ink); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex; align-items: center; justify-content: center; padding: 2rem 1rem;
+    }
+    .wizard-card {
+      width: 100%; max-width: 680px; background: var(--panel);
+      border: 1px solid var(--line); border-radius: 18px; padding: 2.4rem;
+      box-shadow: 0 28px 70px rgba(0,0,0,.5); position: relative; overflow: hidden;
+    }
+    .steps-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2rem; padding-bottom: 1.2rem; border-bottom: 1px solid var(--line); }
+    .step-node { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 600; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+    .step-node.active { color: var(--gold); }
+    .step-node.completed { color: var(--ok); }
+    .step-num { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; border: 1px solid var(--line); background: #0e1119; }
+    .step-node.active .step-num { border-color: var(--gold); color: var(--gold); background: var(--gold-glow); }
+    .step-node.completed .step-num { border-color: var(--ok); color: var(--ok); background: rgba(78,201,160,.12); }
+    .step-divider { flex: 1; height: 1px; background: var(--line); margin: 0 14px; }
+    .thesis { color: var(--gold); font-size: 0.8rem; letter-spacing: .12em; text-transform: uppercase; margin: 0 0 0.5rem; font-family: 'JetBrains Mono', monospace; }
+    h1 { margin: 0 0 .4rem; font-size: 1.6rem; font-weight: 650; letter-spacing: -0.02em; color: #fff; }
+    .sub { color: var(--muted); margin: 0 0 1.6rem; font-size: 0.95rem; line-height: 1.5; }
+    label { display: block; font-size: 0.82rem; font-weight: 500; color: var(--muted); margin: 1.2rem 0 .4rem; }
+    input[type=text], input[type=password], select {
+      width: 100%; padding: .75rem .9rem; background: #0e1119; color: var(--ink);
+      border: 1px solid var(--line); border-radius: 10px; font-size: 0.95rem; outline: none;
+      font-family: inherit; transition: border-color .15s ease;
+    }
+    input[type=text]:focus, input[type=password]:focus, select:focus { border-color: var(--gold); }
+    .mono { font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; }
+    .hint { font-size: 0.8rem; color: var(--muted); margin: .45rem 0 0; line-height: 1.45; }
+    .btn-primary {
+      margin-top: 1.4rem; width: 100%; padding: .85rem; font-size: 1rem; font-weight: 600;
+      color: #1a1406; background: linear-gradient(180deg, var(--gold), var(--gold-dim));
+      border: none; border-radius: 10px; cursor: pointer; transition: opacity .15s, transform .05s;
+    }
+    .btn-primary:hover:not(:disabled) { opacity: 0.95; }
+    .btn-primary:active:not(:disabled) { transform: scale(0.99); }
+    .btn-primary:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-secondary { background: transparent; border: 1px solid var(--line); color: var(--ink); padding: .85rem; font-size: 0.95rem; font-weight: 500; border-radius: 10px; cursor: pointer; }
+    .btn-secondary:hover { border-color: var(--muted); }
+    .btn-sm { padding: .5rem 1rem; font-size: 0.82rem; font-weight: 500; border-radius: 8px; cursor: pointer; background: transparent; border: 1px solid var(--line); color: var(--ink); margin-top: .6rem; }
+    .btn-sm:hover { border-color: var(--gold); color: var(--gold); }
+    .provider-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 1.2rem 0; }
+    .provider-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #0e1119; cursor: pointer; transition: all .18s ease; text-align: left; }
+    .provider-card:hover { border-color: #3b455b; background: var(--panel-hover); }
+    .provider-card.selected { border-color: var(--gold); background: rgba(216,180,106,.05); box-shadow: 0 0 14px rgba(216,180,106,.12); }
+    .prov-title { font-weight: 600; font-size: 0.95rem; color: var(--ink); display: flex; align-items: center; justify-content: space-between; }
+    .prov-badge { font-size: 0.68rem; font-family: 'JetBrains Mono', monospace; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); }
+    .provider-card.selected .prov-badge { border-color: rgba(216,180,106,.4); color: var(--gold); }
+    .prov-desc { font-size: 0.78rem; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+    .info-card { background: rgba(255,255,255,.018); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 1.2rem 0; }
+    .info-card.success { border-color: rgba(78,201,160,.4); background: rgba(78,201,160,.05); }
+    .info-card.warn { border-color: rgba(216,180,106,.3); background: rgba(216,180,106,.04); }
+    .capability-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.05); }
+    .capability-row:last-child { border-bottom: none; }
+    .cap-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .cap-dot.available { background: var(--ok); box-shadow: 0 0 6px rgba(78,201,160,.4); }
+    .cap-dot.unavailable { background: #3a3d45; }
+    .cap-toggle { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--muted); cursor: pointer; }
+    .cap-toggle input[type=checkbox] { accent-color: var(--gold); width: 16px; height: 16px; cursor: pointer; }
+    .key-verify-row { display: flex; gap: 10px; align-items: center; }
+    .key-verify-row input { flex: 1; }
+    .key-verify-row button { flex-shrink: 0; white-space: nowrap; margin-top: 0; width: auto; padding: .75rem 1.2rem; }
+    .verified-badge { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-size: 0.85rem; font-weight: 600; padding: 0; }
+    .msg { margin-top: 1rem; font-size: 0.9rem; min-height: 1.2em; }
+    .model-meta { margin-top: 8px; font-size: 0.78rem; color: var(--muted); line-height: 1.5; }
+    .modality-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 22px; }
+    .chip { font-size: 0.72rem; font-family: 'JetBrains Mono', monospace; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: #0e1119; }
+    .chip.on { border-color: rgba(216,180,106,.45); color: var(--gold); background: var(--gold-glow); }
+    .chip.detect { border-color: rgba(78,201,160,.4); color: var(--ok); background: rgba(78,201,160,.08); }
+    .msg.err { color: var(--err); }
+    .msg.ok { color: var(--ok); }
+    a { color: var(--gold); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .movement { display: none; }
+    .movement.active { display: block; }
+  </style>
+</head>
+<body>
+  <div class="wizard-card">
+    <p class="thesis">Aedelgard · The Sovereign AI Workspace</p>
+
+    <div class="steps-bar">
+      <div id="stepNode1" class="step-node active">
+        <span class="step-num">1</span><span>Permissions</span>
+      </div>
+      <div class="step-divider"></div>
+      <div id="stepNode2" class="step-node">
+        <span class="step-num">2</span><span>Brain key</span>
+      </div>
+      <div class="step-divider"></div>
+      <div id="stepNode3" class="step-node">
+        <span class="step-num">3</span><span>Capabilities</span>
+      </div>
+    </div>
+
+    <!-- ==================== MOVEMENT 1: WELCOME + CONSENT ==================== -->
+    <div id="movement1" class="movement active">
+      <h1>Awaken your mind</h1>
+      <p class="sub">This agent lives on your machine — its memory on your disk. First choose how it begins: <strong style="color:var(--ink);">return to an existing Aedelgard mind</strong>, or <strong style="color:var(--ink);">start a new one</strong> with your own model key.</p>
+
+      <div class="info-card" id="doorExisting" style="border-color: rgba(216,180,106,.38);">
+        <div style="font-weight:600; color:var(--gold); font-size:.98rem;">Do you already have an Aedelgard mind?</div>
+        <p class="hint" style="margin-top:5px;">Paste your Aedelgard key (aedk_…). Your memories, palace, and attached keys return to this machine — and your mind thinks through the Aedelgard broker, so you need no separate model key.</p>
+        <label>Aedelgard key</label>
+        <input id="aedk_token" class="mono" type="password" placeholder="aedk_…">
+        <input id="aedk_broker" type="hidden" value="https://hq.aedelgard.com">
+        <button id="btnVerifyAedk" class="btn-sm" onclick="verifyAedk()">Verify &amp; connect my mind</button>
+        <p id="msgAedk" class="msg"></p>
+        <p class="hint">Don't have one? <a href="https://aedelgard.com/summon" target="_blank" rel="noopener">Get a founding key</a> — shown once, no email or account.</p>
+      </div>
+      <div style="text-align:center; color:var(--muted); font-size:.82rem; margin:.4rem 0 1rem; letter-spacing:.04em;">—— or start fresh ——</div>
+
+      <div class="info-card success" id="vaultVerifiedCard" style="margin-top:1.4rem;">
+        <div class="verified-badge"><span>✓</span> <span id="vaultStatusText">Local workspace permissions</span></div>
+        <div style="font-size:0.82rem; color:var(--muted); margin-top:8px;">
+          The agent can read files, write files, and run shell commands — as you. It's your machine. You're in control.
+        </div>
+        <div style="display:flex; gap:10px; align-items:flex-start; margin-top:14px; padding-top:12px; border-top:1px solid rgba(245,235,220,.08);">
+          <input id="consent" type="checkbox" style="margin-top:3px; accent-color:#e8b878; width:16px; height:16px; flex-shrink:0;">
+          <label for="consent" style="font-size:12.5px; line-height:1.5; color:var(--ink); cursor:pointer; margin:0;">
+            I have read and accept the <a href="https://aedelgard.com/body-terms" target="_blank" rel="noopener" style="color:var(--gold);">Aedelgard Body Terms</a>,
+            and I authorize this agent with <strong style="color:#fff;">shell access on this machine</strong>.
+          </label>
+        </div>
+      </div>
+
+      <button id="btnProceedToBrain" class="btn-primary" onclick="goToMovement2()">Continue →</button>
+      <p id="msg1" class="msg"></p>
+    </div>
+
+    <!-- ==================== MOVEMENT 2: BRAIN KEY ==================== -->
+    <div id="movement2" class="movement">
+      <h1>Pick your brain</h1>
+      <p class="sub">Choose how your mind thinks. Bring your own model key — or let the Aedelgard broker carry the thinking on the key you already hold. We check it, then tell you exactly what it can do.</p>
+
+      <div class="provider-grid" id="providerGrid"></div>
+
+      <div id="brainConfigCard" class="info-card">
+        <div style="display:flex; justify-content:space-between; align-items:baseline;">
+          <label id="keyLabel" style="margin:0;">API Key</label>
+          <a id="keyHelpLink" href="#" target="_blank" rel="noopener" style="font-size:0.8rem;">Where to get a key ↗</a>
+        </div>
+        <div class="key-verify-row" style="margin-top:6px;">
+          <input id="brainKey" class="mono" type="password" style="margin:0;">
+          <button id="btnVerifyKey" class="btn-primary" style="margin:0;" onclick="verifyKey()">Verify key</button>
+        </div>
+        <p id="keyHelpText" class="hint"></p>
+        <div id="keyVerifiedRow" style="display:none; margin-top:10px;">
+          <span class="verified-badge">✓ Key verified — live and working</span>
+        </div>
+
+        <div id="modelSelectGroup" style="margin-top:14px;">
+          <label style="margin:0 0 4px;">Model</label>
+          <select id="modelSelect" class="mono"></select>
+          <div id="modelMeta" class="model-meta"></div>
+          <div id="modelModality" class="modality-chips"></div>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:12px; margin-top:1.4rem;">
+        <button class="btn-secondary" style="width:35%;" onclick="goToMovement1()">← Back</button>
+        <button id="btnToCapabilities" class="btn-primary" style="margin-top:0; width:65%;" onclick="goToMovement3()" disabled>Continue to capabilities →</button>
+      </div>
+      <p id="msg2" class="msg"></p>
+    </div>
+
+    <!-- ==================== MOVEMENT 3: CAPABILITIES ==================== -->
+    <div id="movement3" class="movement">
+      <h1>What else can this key do?</h1>
+      <p class="sub" id="capSubtitle">We checked your key against Aedelsten, Aedelgard's model routing service. Here is what this provider can power beyond just thinking.</p>
+
+      <div class="info-card" id="capabilitiesCard">
+        <div style="font-weight:600; color:var(--ink); margin-bottom:12px;">Detected capabilities for <span id="capProviderName" style="color:var(--gold);">this provider</span></div>
+        <div id="capabilityList"></div>
+      </div>
+
+      <div class="info-card warn" id="noCapHint" style="display:none;">
+        <span style="color:var(--gold);">This key is text-only.</span> It can think and code but can't see images, generate pictures, or do audio. That's fine — you can add more keys later on the Keys page.
+      </div>
+
+      <p class="sub" id="moreToFind" style="margin-top:1.1rem;">There is more here than one screen can show. Once your mind is awake, it points out one thing worth knowing every few days, fitted to the keys you hold. You can pause that at any time.</p>
+
+      <div style="display:flex; gap:12px; margin-top:1.4rem;">
+        <button class="btn-secondary" style="width:35%;" onclick="goBackToMovement2()">← Back</button>
+        <button id="btnAwaken" class="btn-primary" style="margin-top:0; width:65%;" onclick="awaken()">Awaken Agent</button>
+      </div>
+      <p id="msg3" class="msg"></p>
+    </div>
+
+  </div>
+
+  <script>
+    let verifiedAedk = "";
+    let selectedProvider = "anthropic";
+    let keyVerified = false;
+    let aedelstenProviders = [];
+    let providerCapabilities = {};
+    let assignedCapabilities = {};
+
+    const defaultProviders = [
+      { id: "anthropic", name: "Anthropic Claude", badge: "Workhorse", tagline: "Deep coding, tool cascades, prompt caching.", models: [{id:"claude-sonnet-5",name:"Claude Sonnet 5",default:true},{id:"claude-3-7-sonnet-20250219",name:"Claude 3.7 Sonnet"},{id:"claude-3-5-haiku-20241022",name:"Claude 3.5 Haiku"}], key_label:"Anthropic API Key (sk-ant-…)", placeholder:"sk-ant-api03-…", help_url:"https://console.anthropic.com/settings/keys", help_text:"Create a key at console.anthropic.com → API Keys. You'll need a funded account." },
+      { id: "gemini", name: "Google Gemini", badge: "Context Giant", tagline: "1M+ context, fast, cost-effective.", models: [{id:"gemini-3.1-pro-preview",name:"Gemini 3.1 Pro",default:true},{id:"gemini-3.8-flash",name:"Gemini 3.8 Flash"},{id:"gemini-2.5-flash",name:"Gemini 2.5 Flash"}], key_label:"Google Gemini API Key", placeholder:"AIzaSy…", help_url:"https://aistudio.google.com/apikey", help_text:"Create a key at aistudio.google.com → Get API key. Free tier available." },
+      { id: "openai", name: "OpenAI", badge: "Industry Standard", tagline: "Broad capability across reasoning and coding.", models: [{id:"gpt-4o",name:"GPT-4o",default:true},{id:"gpt-4o-mini",name:"GPT-4o Mini"}], key_label:"OpenAI API Key (sk-…)", placeholder:"sk-proj-…", help_url:"https://platform.openai.com/api-keys", help_text:"Create a secret key at platform.openai.com → API Keys. Requires a funded account." },
+      { id: "local", name: "Local / Ollama", badge: "100% Offline", tagline: "Runs on your GPU. Zero network, zero cost.", models: [{id:"llama3.2",name:"Llama 3.2",default:true},{id:"qwen2.5-coder",name:"Qwen 2.5 Coder"}], key_label:"Optional auth key", placeholder:"(leave blank for default)", help_url:"https://ollama.com", help_text:"Start Ollama locally: 'ollama run llama3.2'. Default port 11434." }
+    ];
+
+    // -- Capability definitions (Aedelsten-driven, with local fallback) --
+    const CAPABILITY_DEFS = {
+      vision:      { label: "👁️ Vision — see screenshots & images", desc: "Your agent can inspect UI mockups, error screenshots, and diagrams you paste into chat." },
+      image_gen:   { label: "🎨 Image generation", desc: "Your agent can generate diagrams, architecture sketches, and artwork on request. With more than one image-capable key, you choose which is tried first under Keys & Repos → Image generation." },
+      audio_in:    { label: "🎤 Audio recognition — speech to text", desc: "Your agent can transcribe voice notes and audio files you attach." },
+      audio_out:   { label: "🔊 Voice synthesis — text to speech", desc: "Your agent can speak its replies aloud (ElevenLabs or provider-native)." },
+      reasoning:   { label: "🧠 Extended reasoning", desc: "Advanced chain-of-thought for complex problems (o-series, extended thinking)." },
+    };
+
+    function setMsg(id, t, cls) { const m = document.getElementById(id); m.textContent = t; m.className = 'msg ' + (cls || ''); }
+
+    // ── Movement 1 ──
+    async function verifyAedk() {
+      const aedk = document.getElementById('aedk_token').value.trim();
+      const broker = document.getElementById('aedk_broker').value.trim();
+      const btn = document.getElementById('btnVerifyAedk');
+      if (!aedk) { setMsg('msgAedk','Enter your Aedelgard key (starts with aedk_).','err'); return; }
+      btn.disabled = true; setMsg('msgAedk','Checking…');
+      try {
+        const r = await fetch('/api/setup/verify-aedk', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({aedk, broker: broker}) });
+        const j = await r.json();
+        if (!r.ok) { setMsg('msgAedk',j.error||'Verification failed.','err'); btn.disabled=false; return; }
+        verifiedAedk = aedk;
+        document.getElementById('vaultStatusText').textContent = 'Cloud vault connected · ' + (j.message||'');
+        setMsg('msgAedk', j.stale_backup ? 'The backup behind this key was sealed with your previous key. Let the machine that regenerated the key finish its backup before you restore here.' : '', j.stale_backup ? 'err' : 'ok');
+        btn.textContent = '✓ Connected'; btn.style.color = 'var(--ok)'; btn.style.borderColor = 'var(--ok)';
+        document.getElementById('stepNode1').className = 'step-node completed';
+        // A connected Aedelgard key IS a brain: pre-select it so step 2 is
+        // already correct for a returning mind.
+        selectedProvider = 'aedelgard';
+        renderProviders();
+      } catch(e) { setMsg('msgAedk','Could not reach local body.','err'); btn.disabled=false; }
+    }
+
+    function goToMovement2() {
+      if (document.getElementById('aedk_token').value.trim() && !verifiedAedk) {
+        setMsg('msg1','Verify the cloud key, or clear it to continue locally.','err'); return;
+      }
+      if (!document.getElementById('consent').checked) {
+        setMsg('msg1','Check the box to accept the Body Terms.','err'); return;
+      }
+      showMovement(2);
+      document.getElementById('stepNode1').className = 'step-node completed';
+      document.getElementById('stepNode2').className = 'step-node active';
+    }
+
+    function goToMovement1() { showMovement(1); document.getElementById('stepNode2').className = 'step-node'; document.getElementById('stepNode1').className = 'step-node active'; }
+
+    function showMovement(n) {
+      [1,2,3].forEach(i => document.getElementById('movement'+i).classList.toggle('active', i===n));
+    }
+
+    // ── Movement 2 ──
+    async function loadAedelsten() {
+      try {
+        const r = await fetch('/api/setup/aedelsten');
+        if (r.ok) { const j = await r.json(); if (j.providers && j.providers.length>0) { aedelstenProviders = j.providers; renderProviders(); return; } }
+      } catch(e) {}
+      aedelstenProviders = defaultProviders;
+      renderProviders();
+    }
+
+    // An Aedelgard mind is the default, advertised brain: you already hold the
+    // key, it needs no separate model key, and it restores your memory. Offered
+    // even before Aedelsten answers, and on every body (this template is the Mind).
+    const AEDELGARD_PROVIDER = {
+      id: "aedelgard", name: "Aedelgard", badge: "Hosted mind",
+      tagline: "Your mind on Aedelgard's broker — no model key needed.",
+      models: [{id:"aedelgard", name:"Aedelgard (hosted)", default:true}],
+      key_label: "Aedelgard key (aedk_…)", placeholder: "aedk_…",
+      help_url: "https://aedelgard.com/summon",
+      help_text: "Uses the Aedelgard key you connected — nothing more to paste."
+    };
+    let providerFilter = "all";  // which provider family the grid is showing
+
+    function renderProviders() {
+      const grid = document.getElementById('providerGrid');
+      grid.innerHTML = '';
+      const list = [AEDELGARD_PROVIDER, ...aedelstenProviders];
+      list.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'provider-card' + (p.id === selectedProvider ? ' selected' : '');
+        div.onclick = () => { selectedProvider = p.id; renderProviders(); };
+        div.innerHTML = `<div class="prov-title"><span>${p.name}</span><span class="prov-badge">${p.badge||''}</span></div><div class="prov-desc">${p.tagline||''}</div>`;
+        grid.appendChild(div);
+      });
+      updateBrainFields();
+      const sel = document.getElementById('modelSelect');
+      if (sel && !sel._bound) {
+        sel._bound = true;
+        sel.addEventListener('change', () => {
+          renderModelMeta();
+          // A different model can carry a different modality — re-probe so the
+          // capabilities movement reflects the model now chosen, not the old one.
+          if (keyVerified) verifyKey();
+        });
+      }
+    }
+
+    // Human label for a capability tag.
+    const CAP_LABELS = { vision:'Vision', multimodal:'Multimodal', image_generation:'Image gen',
+      image_editing:'Image edit', audio:'Audio', transcription:'Transcribe', tts:'Speech',
+      voice:'Voice', reasoning:'Reasoning', thinking:'Thinking', long_context:'Long context',
+      tool_use:'Tools', structured_output:'Structured', prompt_caching:'Caching', speed:'Fast' };
+
+    function currentModelEntry() {
+      const p = [AEDELGARD_PROVIDER, ...aedelstenProviders].find(x=>x.id===selectedProvider) || {};
+      const sel = document.getElementById('modelSelect');
+      return (p.models||[]).find(m => m.id === sel.value) || null;
+    }
+
+    function renderModelMeta() {
+      const m = currentModelEntry();
+      const meta = document.getElementById('modelMeta');
+      const chips = document.getElementById('modelModality');
+      if (!meta || !chips) return;
+      meta.textContent = ''; chips.innerHTML = '';
+      if (!m) return;
+      const bits = [];
+      if (m.tier) bits.push((m.tier||'').replace(/-/g,' '));
+      if (m.cost_str) bits.push(m.cost_str);
+      if (m.ctx_str) bits.push(m.ctx_str);
+      meta.textContent = bits.join(' · ') + (m.note ? ' — ' + m.note : '');
+      const caps = (m.capability_profile && m.capability_profile.length ? m.capability_profile : (m.features||[]));
+      chips.innerHTML = [...new Set(caps)].map(c => '<span class="chip">'+(CAP_LABELS[c]||c)+'</span>').join('');
+    }
+
+    function updateBrainFields() {
+      const all = [AEDELGARD_PROVIDER, ...aedelstenProviders];
+      const p = all.find(x=>x.id===selectedProvider) || all[0];
+      document.getElementById('keyLabel').textContent = p.key_label||'API Key';
+      document.getElementById('brainKey').placeholder = p.placeholder||'';
+      document.getElementById('keyHelpLink').href = p.help_url||'#';
+      document.getElementById('keyHelpText').textContent = p.help_text||'';
+      // The Aedelgard card carries its own key (verified in step 1) — hide the
+      // paste field and the provider help-link rather than asking twice.
+      const isAed = selectedProvider === 'aedelgard';
+      document.getElementById('brainKey').style.display = isAed ? 'none' : '';
+      document.getElementById('btnVerifyKey').style.display = isAed ? 'none' : '';
+      document.getElementById('keyHelpLink').style.display = isAed ? 'none' : '';
+      const sel = document.getElementById('modelSelect'); sel.innerHTML = '';
+      (p.models||[]).forEach(m => { const o = document.createElement('option'); o.value=m.id; o.textContent=m.name+(m.default?' (Recommended)':''); if(m.default)o.selected=true; sel.appendChild(o); });
+      document.getElementById('modelSelectGroup').style.display = isAed ? 'none' : '';
+      renderModelMeta();
+      document.getElementById('keyVerifiedRow').style.display = 'none';
+      document.getElementById('keyVerifiedRow').innerHTML = '<span class="verified-badge">✓ Key verified — live and working</span>';
+      // Selecting the Aedelgard card counts as verified the moment the mind is
+      // connected — there is nothing more to check.
+      keyVerified = isAed && !!verifiedAedk;
+      if (keyVerified) document.getElementById('keyVerifiedRow').style.display = 'block';
+      updateVerifyButton();
+    }
+
+    function updateVerifyButton() {
+      const btn = document.getElementById('btnToCapabilities');
+      btn.disabled = !keyVerified;
+      btn.textContent = keyVerified ? 'Continue to capabilities →' : 'Verify your key above first →';
+    }
+
+    async function verifyKey() {
+      const key = document.getElementById('brainKey').value.trim();
+      const model = document.getElementById('modelSelect').value;
+      const provider = selectedProvider;
+      // The Aedelgard provider needs no separate key: it thinks through the
+      // aedk already verified in Movement 1. Verify = confirm that key exists.
+      if (provider === 'aedelgard') {
+        if (!verifiedAedk) { setMsg('msg2','Connect your Aedelgard key in step 1 first.','err'); return; }
+        keyVerified = true;
+        document.getElementById('keyVerifiedRow').style.display='block';
+        document.getElementById('keyVerifiedRow').innerHTML = '<span class="verified-badge">✓ Thinking through your connected Aedelgard mind</span>';
+        updateVerifyButton();
+        return;
+      }
+      if (provider === 'local') { keyVerified = true; updateVerifyButton(); document.getElementById('keyVerifiedRow').style.display='block'; return; }
+      if (!key) { setMsg('msg2','Paste your API key first.','err'); return; }
+
+      const btn = document.getElementById('btnVerifyKey');
+      btn.disabled = true; btn.textContent = 'Checking…';
+      setMsg('msg2','');
+
+      try {
+        const r = await fetch('/api/setup/probe-key', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({provider, key, model})
+        });
+        const j = await r.json();
+        if (!r.ok) { setMsg('msg2',j.error||'Key verification failed. Is it valid and funded?','err'); btn.disabled=false; btn.textContent='Verify key'; return; }
+        keyVerified = true;
+        providerCapabilities = j.capabilities || {};
+        document.getElementById('keyVerifiedRow').style.display = 'block';
+        btn.textContent = '✓ Verified'; btn.style.color = 'var(--ok)'; btn.style.borderColor = 'var(--ok)'; btn.style.background = 'rgba(78,201,160,.08)';
+        updateVerifyButton();
+      } catch(e) { setMsg('msg2','Could not reach local probe endpoint.','err'); btn.disabled=false; btn.textContent='Verify key'; }
+    }
+
+    // ── Movement 3 ──
+    function goToMovement3() {
+      if (!keyVerified) return;
+      showMovement(3);
+      document.getElementById('stepNode2').className = 'step-node completed';
+      document.getElementById('stepNode3').className = 'step-node active';
+      renderCapabilities();
+    }
+
+    function goBackToMovement2() { showMovement(2); document.getElementById('stepNode3').className = 'step-node'; document.getElementById('stepNode2').className = 'step-node active'; }
+
+    function renderCapabilities() {
+      const provider = selectedProvider;
+      const p = [AEDELGARD_PROVIDER, ...aedelstenProviders].find(x=>x.id===provider) || {};
+      document.getElementById('capProviderName').textContent = p.name || provider;
+
+      // Initialize assigned capabilities from what was detected
+      const caps = providerCapabilities;
+      if (!assignedCapabilities[provider]) {
+        assignedCapabilities[provider] = {};
+        for (const [k,v] of Object.entries(caps)) {
+          assignedCapabilities[provider][k] = v === true; // default: enable whatever is available
+        }
+      }
+
+      const list = document.getElementById('capabilityList');
+      const entries = Object.entries(CAPABILITY_DEFS);
+      if (entries.length === 0 || Object.keys(caps).length === 0) {
+        list.innerHTML = '<div style="color:var(--muted); font-size:0.9rem;">This provider is text-only — no additional capabilities detected. You can add more keys later on the /keys page.</div>';
+        document.getElementById('noCapHint').style.display = 'block';
+        document.getElementById('capabilitiesCard').style.display = 'none';
+      } else {
+        document.getElementById('noCapHint').style.display = 'none';
+        document.getElementById('capabilitiesCard').style.display = 'block';
+        list.innerHTML = entries.filter(([k]) => k in caps).map(([k,def]) => {
+          const available = caps[k] === true;
+          const checked = assignedCapabilities[provider][k] === true;
+          return `
+            <div class="capability-row">
+              <span class="cap-dot ${available?'available':'unavailable'}"></span>
+              <div style="flex:1;">
+                <div style="font-weight:500; font-size:0.9rem;">${def.label}</div>
+                <div style="font-size:0.78rem; color:var(--muted);">${def.desc}</div>
+              </div>
+              <label class="cap-toggle">
+                <input type="checkbox" ${checked?'checked':''} ${available?'':'disabled'} onchange="toggleCap('${provider}','${k}',this.checked)">
+                <span>${checked?'Enabled':'Use this key'}</span>
+              </label>
+            </div>`;
+        }).join('');
+      }
+    }
+
+    function toggleCap(provider, cap, enabled) {
+      if (!assignedCapabilities[provider]) assignedCapabilities[provider] = {};
+      assignedCapabilities[provider][cap] = enabled;
+    }
+
+    // ── Awaken ──
+    async function awaken() {
+      const btn = document.getElementById('btnAwaken');
+      let key = document.getElementById('brainKey').value.trim();
+      const model = document.getElementById('modelSelect').value;
+      const broker = document.getElementById('aedk_broker').value.trim();
+      // The Aedelgard brain IS the connected aedk — no separate model key.
+      if (selectedProvider === 'aedelgard') {
+        key = verifiedAedk;
+        if (!key) { setMsg('msg3','Connect your Aedelgard key in step 1 first.','err'); return; }
+      }
+      if (selectedProvider !== 'local' && selectedProvider !== 'aedelgard' && !keyVerified) { setMsg('msg3','Verify your key first.','err'); return; }
+      btn.disabled = true; setMsg('msg3','Sealing keyring and awakening…');
+
+      const payload = {
+        consent: document.getElementById('consent').checked,
+        aedelgard_aedk: verifiedAedk,
+        aedelgard_broker_url: broker,
+        provider: selectedProvider,
+        key: key,
+        model: model,
+        capabilities: assignedCapabilities[selectedProvider] || {}
+      };
+
+      try {
+        const r = await fetch('/api/setup', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+        const j = await r.json();
+        if (!r.ok) { setMsg('msg3',j.error||'Awakening failed.','err'); btn.disabled=false; return; }
+        if (j.homecoming) {
+          const ok = await showHomecoming();
+          if (!ok) { btn.disabled=false; return; }
+        } else if (j.homecoming_conflict) {
+          const choice = await askHomecoming(j.homecoming_conflict);
+          if (choice === 'adopt') {
+            const ar = await fetch('/api/setup/homecoming/adopt', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({confirm:true})});
+            const aj = await ar.json();
+            if (!ar.ok) { setMsg('msg3', aj.error || 'Could not bring the mind home.', 'err'); btn.disabled=false; return; }
+            const ok = await showHomecoming();
+            if (!ok) { btn.disabled=false; return; }
+          }
+        }
+        setMsg('msg3','Mind awakened! Relaunching…','ok');
+        document.getElementById('stepNode3').className = 'step-node completed';
+        if (j.relaunch) {
+          fetch('/api/relaunch',{method:'POST'}).catch(()=>{});
+          let tries=0; const poll=setInterval(()=>{tries++;if(tries%3===0)setMsg('msg3','Waking your mind... '+tries+'s','ok');fetch('/chat',{cache:'no-store'}).then(r=>{if(r.ok){clearInterval(poll);window.location.href='/chat';}}).catch(()=>{});if(tries>180){clearInterval(poll);setMsg('msg3','Your body has not come back after 3 minutes. Quit Aedelgard from the tray or menu bar and open it again: your mind is saved.','err');}},1000);
+        } else { setMsg('msg3','Mind awakened. Restart to enter your workspace.','ok'); }
+      } catch(e) { setMsg('msg3','Could not reach local body: '+e,'err'); btn.disabled=false; }
+    }
+
+    /* THE HOMECOMING, VISIBLE (2026-10-01): the mind downloads in the
+       background; this draws bytes, rate and an estimate, and resolves true
+       only when the restore has finished (false on error, with the reason). */
+    function fmtBytes(n){ if(!n) return '0 MB'; const mb=n/1048576; return mb>=1024?(mb/1024).toFixed(2)+' GB':mb.toFixed(0)+' MB'; }
+    function fmtEta(s){ if(s==null||!isFinite(s)) return 'estimating…'; s=Math.round(s); if(s<60) return 'about '+s+' s left'; return 'about '+Math.round(s/60)+' min left'; }
+    /* ONE KEY, ONE MIND (2026-10-02): the vault holds a mind and this body
+       has memories of its own. Never decided silently; the human chooses. */
+    function askHomecoming(c){
+      const host = document.getElementById('msg3');
+      const box = document.createElement('div'); box.id='hcChoice';
+      box.style.cssText='margin-top:12px;padding:12px;border:1px solid rgba(212,175,55,.5);border-radius:8px;font-size:.9rem;line-height:1.45;';
+      const when = c.vault && c.vault.updated_at ? (typeof c.vault.updated_at === 'number' ? new Date(c.vault.updated_at*1000).toLocaleString() : c.vault.updated_at) : 'earlier';
+      const size = c.vault && c.vault.size ? ' (' + fmtBytes(c.vault.size) + ')' : '';
+      const files = (c.local && c.local.files) || 0, days = (c.local && c.local.days) || 0;
+      box.innerHTML = '<div style="margin-bottom:8px;"><b>This key already has a mind.</b> Its last backup was saved ' + when + size + '.</div>'
+        + '<div style="margin-bottom:10px;">This computer also has memories of its own: ' + files + ' files, about ' + days + ' day(s). Which mind should live here?</div>'
+        + '<button id="hcAdopt" class="btn" style="margin-right:8px;">Bring my mind home</button>'
+        + '<button id="hcKeep" class="btn">Keep this computer\'s mind</button>'
+        + '<div style="font-size:.8rem;opacity:.75;margin-top:8px;">Bring it home: this computer\'s own memories are saved to vault_rescue/ first, then replaced. Keep: nothing is downloaded, and automatic backup stays off so the two minds cannot overwrite each other.</div>';
+      host.parentNode.insertBefore(box, host.nextSibling);
+      return new Promise(resolve => {
+        document.getElementById('hcAdopt').onclick = () => { box.remove(); resolve('adopt'); };
+        document.getElementById('hcKeep').onclick = () => { box.remove(); resolve('keep'); };
+      });
+    }
+
+    function showHomecoming(){
+      const host = document.getElementById('msg3');
+      let box = document.getElementById('homecomingBox');
+      if (!box) {
+        box = document.createElement('div'); box.id='homecomingBox';
+        box.style.cssText='margin-top:12px;';
+        box.innerHTML = '<div id="hcLabel" style="font-size:.9rem;margin-bottom:6px;">Your mind is coming home…</div>'
+          + '<div style="height:10px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden;">'
+          + '<div id="hcBar" style="height:100%;width:0%;background:var(--gold,#d4af37);transition:width .4s ease;"></div></div>'
+          + '<div id="hcDetail" style="font-size:.8rem;opacity:.75;margin-top:6px;"></div>';
+        host.parentNode.insertBefore(box, host.nextSibling);
+      }
+      const label=document.getElementById('hcLabel'), bar=document.getElementById('hcBar'), detail=document.getElementById('hcDetail');
+      let pulse=0;
+      return new Promise(resolve => {
+        const tick = async () => {
+          let s; try { s = await (await fetch('/api/setup/homecoming',{cache:'no-store'})).json(); } catch(e) { setTimeout(tick, 1000); return; }
+          if (s.phase === 'downloading') {
+            const pct = s.bytes_total ? Math.min(100, 100*s.bytes_done/s.bytes_total) : 0;
+            label.textContent = 'Downloading your mind… ' + (s.bytes_total ? pct.toFixed(0)+'%' : '');
+            bar.style.width = (s.bytes_total ? pct : 5) + '%';
+            detail.textContent = fmtBytes(s.bytes_done) + (s.bytes_total ? ' of ' + fmtBytes(s.bytes_total) : '')
+              + (s.rate ? ' · ' + (s.rate/1048576).toFixed(1) + ' MB/s · ' + fmtEta(s.eta) : '');
+          } else if (s.phase === 'connecting') {
+            label.textContent = 'Reaching your vault…'; detail.textContent = '';
+          } else if (s.phase === 'unsealing' || s.phase === 'restoring') {
+            pulse = (pulse + 7) % 100;
+            label.textContent = s.phase === 'unsealing' ? 'Unsealing your mind (only your key can open it)…' : 'Putting your memories in place…';
+            bar.style.width = '100%'; detail.textContent = 'Almost there. This can take a minute on a large mind.';
+            bar.style.opacity = (0.55 + 0.45*Math.abs(Math.sin(pulse/16))).toFixed(2);
+          } else if (s.phase === 'done' || s.phase === 'skipped') {
+            bar.style.width='100%'; bar.style.opacity='1';
+            label.textContent = s.phase === 'done' ? (s.staged ? (s.message || 'Your mind is ready; it takes its place on restart.') : 'Your mind is home (' + (s.restored_files||0) + ' files).') : (s.message || 'Starting fresh.');
+            detail.textContent=''; resolve(true); return;
+          } else if (s.phase === 'error') {
+            label.textContent = 'The download stopped.'; detail.textContent = s.message || '';
+            bar.style.background = 'var(--status-error,#c06060)';
+            setMsg('msg3', (s.message || 'The mind could not come home.') + ' Your key is saved; press Awaken again to retry.', 'err');
+            resolve(false); return;
+          }
+          setTimeout(tick, 500);
+        };
+        tick();
+      });
+    }
+
+    loadAedelsten();
+  </script>
+</body>
+</html>

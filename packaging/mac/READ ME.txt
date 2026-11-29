@@ -1,0 +1,38 @@
+Aedelgard Body — macOS
+======================
+
+INSTALL
+  1. Drag "Aedelgard Body" onto the Applications folder icon beside it
+     (or into your Applications folder in Finder).
+  2. Open Aedelgard Body from Applications.
+  3. The first run opens your browser to a setup screen, where you choose
+     which brain (model provider) your mind thinks with.
+
+UPDATE
+  Download the newer .dmg and drag the new app over the old one.
+
+  If macOS refuses ("the app is in use" / it won't move to the Trash), the
+  body is still running — it holds the app open and its login auto-start
+  keeps re-spawning it. Quit it from its menu-bar icon (choose Quit), or run
+  "Uninstall Aedelgard Body.command" below, which stops it for you.
+
+UNINSTALL
+  Double-click "Uninstall Aedelgard Body.command".
+  It stops the body, disarms login auto-start, and removes the app.
+  YOUR MIND IS LEFT UNTOUCHED.
+
+  If macOS blocks the double-click (it may say it "cannot verify" the file),
+  do ONE of these instead — both always work:
+    • right-click the file → Open → Open, or
+    • open Terminal and run:
+        bash "/Volumes/Aedelgard Body/Uninstall Aedelgard Body.command"
+
+WHERE YOUR MIND LIVES
+  ~/Library/Application Support/Aedelgard
+
+  That folder holds everything you are to this body: memories, the palace,
+  config, and logs. Uninstalling never deletes it. Only you can.
+
+TROUBLESHOOTING
+  See the log at:
+  ~/Library/Application Support/Aedelgard/body.log

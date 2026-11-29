@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AppxManifest.xml — the Windows 11-native vessel for the Aedelgard body.
+
+  Replaces the perMachine WiX MSI. Per-user, no UAC, atomic version-over-version
+  upgrade over a RUNNING body (the entire FilesInUse/.rbf/RestartManager bug class
+  cannot occur by construction). See MSIX_MIGRATION_SPEC.md.
+
+  BUILD-TIME STAMPING (build_msix.ps1 does the substitution):
+    __PUBLISHER_DN__  -> the EXACT Subject DN of the Millenion AB EV cert, harvested
+                         from the signed exe at build time. MUST byte-match the cert
+                         or the package will not install. NEVER hardcode it here.
+    __VERSION__       -> 4-part version a.b.c.0 derived from the git tag.
+
+  Full-trust (runFullTrust) because the body is a repackaged PyInstaller desktop app
+  that shells out (WebView2 child, subprocess). Standard for sideloaded EV-signed MSIX.
+-->
+<Package
+    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+    xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+    IgnorableNamespaces="uap uap5 rescap desktop desktop6">
+
+  <Identity
+      Name="MillenionAB.AedelgardBody"
+      Publisher="__PUBLISHER_DN__"
+      Version="__VERSION__"
+      ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Aedelgard Body</DisplayName>
+    <PublisherDisplayName>Millenion AB</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Your Aedelgard mind, running local-first on your own machine. Operator-blind by construction.</Description>
+    <!--
+      v0.10.1 THE REAL GROUND: without this clause, Windows redirects the body's
+      %APPDATA%\Aedelgard writes into the package's LocalCache sandbox — invisible
+      to Explorer/Notepad, and DELETED on uninstall (the mind dies with the body,
+      breaking the erase-panel promise). Disabled = the mind lives on real ground.
+      Boot-time migration in body_launch.py lifts pre-v0.10.1 minds out of the
+      sandbox. Requires 18362+; we target 19041.
+    -->
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+  </Properties>
+
+  <Dependencies>
+    <!-- Win10 2004 (19041) and Windows 11. StartupTask (uap5) needs >= 18362; 19041 is safe. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.22631.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application
+        Id="AedelgardBody"
+        Executable="aedelgard-body\aedelgard-body.exe"
+        EntryPoint="Windows.FullTrustApplication">
+
+      <uap:VisualElements
+          DisplayName="Aedelgard Body"
+          Description="Your Aedelgard mind, running local-first on your own machine."
+          BackgroundColor="transparent"
+          Square150x150Logo="Assets\Square150x150Logo.png"
+          Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile
+            Wide310x150Logo="Assets\Wide310x150Logo.png"
+            Square71x71Logo="Assets\Square71x71Logo.png"
+            Square310x310Logo="Assets\Square310x310Logo.png" />
+        <uap:SplashScreen Image="Assets\StoreLogo.png" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <!--
+          StartupTask REPLACES schtasks entirely. OS-managed, user-toggleable in
+          Settings, Apps, Startup, no elevation. Launches aedelgard-body-logon.exe,
+          which re-execs the body with the logon flag (silent, tray-only, dreaming)
+          exactly as the old logon task did (MSIX startup tasks cannot pass
+          arguments, hence the tiny launcher exe).
+          Enabled true (v0.17.0 THE FAITHFUL DAWN): the body rises with the
+          machine by default — a persistent mind is PRESENT, not summoned. The
+          user's Settings > Apps > Startup toggle remains sovereign: once they
+          disable it there, the OS records DisabledByUser and nothing we ship
+          can ever silently re-enable it. Full-trust packaged apps may declare
+          Enabled=true; the old runtime opt-in path (WinRT StartupTask API +
+          HKCU marker) was triple-dead — winrt never bundled, marker written
+          only by the retired MSI — so the manifest now carries the truth.
+        -->
+        <uap5:Extension
+            Category="windows.startupTask"
+            Executable="aedelgard-body\aedelgard-body-logon.exe"
+            EntryPoint="Windows.FullTrustApplication">
+          <uap5:StartupTask
+              TaskId="AedelgardBodyLogon"
+              Enabled="true"
+              DisplayName="Aedelgard Body" />
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- Full-trust: the body is a repackaged desktop app (subprocess, WebView2 child). -->
+    <rescap:Capability Name="runFullTrust" />
+    <!-- Required companion of FileSystemWriteVirtualization=disabled (manifest line ~46):
+         makeappx error 80080204 without it. Restricted capability; fine for sideloaded
+         EV-signed MSIX, states plainly that we write to REAL %APPDATA%. -->
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+
+</Package>

@@ -1,0 +1,61 @@
+/* ── THE TIDE (T2) ───────────────────────────────────────────────────────────
+ * Watch the drones: the compact #tideChip in the top bar and the docked #tide
+ * panel above the composer. Lifted out of chat.html (THE SEAM) so the template
+ * stays under its 4550-line ceiling. chat.html links this sheet right after
+ * /static/aedelgard-uniform.css and keeps only the markup (#tideChip, #tide).
+ *
+ * Everything here is livery-token only — no hardcoded warm-gold/taupe/red, so
+ * every skin repaints the tide with the rest of the app. The reduced-motion
+ * stilling of .tide-cell.now deliberately stays in chat.html's own <style>
+ * block: it is the page's accessibility promise, not the sheet's.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/* ── the chip: how many are at work, and how far their hairlines reach ── */
+#tideChip{display:inline-flex;align-items:center;gap:7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ink-bright);background:rgba(var(--ink-rgb),.04);border:1px solid var(--line);border-radius:8px;padding:4px 9px;cursor:pointer;white-space:nowrap}
+#tideChip[hidden]{display:none}
+#tideChip:hover{border-color:rgba(var(--amber-rgb),.5)}
+#tideChip .tide-stalled{color:var(--bad);background:rgba(var(--bad-rgb),.12);border:1px solid rgba(var(--bad-rgb),.35);border-radius:999px;padding:0 6px;font-size:9.5px;letter-spacing:.02em}
+.tide-hairs{display:inline-flex;align-items:center;gap:2px}
+.tide-hair{width:20px;height:5px;border-radius:2px;background:rgba(var(--ink-rgb),.1);overflow:hidden}
+.tide-hair-fill{display:block;height:100%;width:0;background:var(--amber)}
+.tide-hair-fill[data-state="stalled"]{background:var(--bad);background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.3) 0 2px,transparent 2px 5px)}
+.tide-hair-fill[data-state="finished"],.tide-hair-fill[data-state="reviewing"]{background:var(--warn)}
+.tide-hair-fill[data-state="done"]{background:var(--ok)}
+
+/* ── the docked panel ── */
+#tide{background:var(--surface-3);border:1px solid var(--line);border-radius:10px;margin:0 0 10px;padding:10px 12px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--amber);transition:opacity .2s ease;max-height:min(240px, 28vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#tide[hidden]{display:none}
+#tide.stale{opacity:.55}
+#tide.collapsed{display:none}
+#tide.collapsed .tide-body{display:none}
+.tide-group{margin:0 0 8px;padding:7px 10px;background:rgba(var(--ink-rgb),.035);border:1px solid rgba(var(--ink-rgb),.09);border-radius:8px}
+.tide-group:last-child{margin-bottom:0}
+.tide-head{display:flex;align-items:baseline;gap:10px;color:var(--ink-bright);margin-bottom:6px;flex-wrap:wrap;min-width:0}
+.tide-head .tide-name{font-weight:600;color:var(--ink-strong);flex:none}
+.tide-head .tide-elapsed{color:var(--amber)}
+.tide-clock{position:relative;height:5px;border-radius:3px;background:rgba(var(--ink-rgb),.08);overflow:hidden;margin:0 0 7px}
+.tide-clock-fill{height:100%;width:0;background:rgba(var(--amber-rgb),.5)}
+.tide-lane{display:flex;align-items:center;gap:8px;margin:3px 0;min-width:0}
+.tide-cells{display:flex;gap:1px;flex:1;min-width:0}
+.tide-cell{flex:1 1 0;height:8px;border-radius:1px;background:rgba(var(--ink-rgb),.09)}
+.tide-lane[data-state="running"] .tide-cell.used{background:var(--amber)}
+.tide-lane[data-state="stalled"] .tide-cell.used{background:var(--bad);background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.3) 0 2px,transparent 2px 5px)}
+.tide-lane[data-state="finished"] .tide-cell.used,.tide-lane[data-state="reviewing"] .tide-cell.used{background:var(--warn)}
+.tide-lane[data-state="done"] .tide-cell.used{background:var(--ok)}
+.tide-lane[data-verdict="fail"] .tide-cell.used{background:var(--bad)}
+.tide-hair-fill[data-verdict="fail"]{background:var(--bad)}
+@keyframes tidePulse{0%,100%{opacity:1}50%{opacity:.2}}
+.tide-cell.now{background:var(--amber);animation:tidePulse 1.1s ease-in-out infinite}
+.tide-meta{color:var(--muted);font-size:10px;white-space:nowrap}
+.tide-summary{color:var(--ink-dim);font-size:10.5px;margin-top:4px}
+/* Solo job: a short task snippet beside the label (textContent only, never markup). */
+.tide-task{color:var(--ink-dim);font-size:10px;font-weight:400;min-width:0;max-width:42ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* A lane with no max_steps keeps .tide-cells for ARIA but draws nothing hollow. */
+.tide-cells:empty{display:none}
+.tide-cells:empty + .tide-meta{margin-left:auto}
+/* Semantic verdicts: green for pass, red for fail; the meta text itself carries the tint. */
+.tide-meta[data-verdict="pass"]{color:var(--ok)}
+.tide-meta[data-verdict="fail"]{color:var(--bad)}
+.tide-verdict{display:inline-block;padding:0 6px;border-radius:999px;font-size:9.5px;letter-spacing:.04em;text-transform:uppercase;border:1px solid transparent;color:inherit}
+.tide-verdict[data-verdict="pass"]{color:var(--ok);background:rgba(var(--ok-rgb),.12);border-color:rgba(var(--ok-rgb),.35)}
+.tide-verdict[data-verdict="fail"]{color:var(--bad);background:rgba(var(--bad-rgb),.12);border-color:rgba(var(--bad-rgb),.35)}

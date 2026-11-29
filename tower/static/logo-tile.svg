@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="364" height="424" viewBox="330 300 364 424"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Aedelgard keystone tile</title>
+  <desc id="desc">The keystone mark drawn in near-black hairlines on a warm-amber tile.</desc>
+  <rect x="330" y="300" width="364" height="424" rx="30" fill="#e8b878"/>
+  <g fill="none" stroke="#0a0908" stroke-width="7" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M400 338H624L576 686H448Z"/><path d="M400 338L576 686"/><path d="M624 338L448 686"/><path d="M512 338V497"/><path d="M512 527V686"/>
+  </g>
+  <circle cx="512" cy="512" r="9" fill="#0a0908"/>
+</svg>

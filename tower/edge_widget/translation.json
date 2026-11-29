@@ -1,0 +1,11 @@
+{
+  "en": {
+    "widget_name": "Edge",
+    "setting_tower_url": "Tower URL",
+    "setting_tower_url_desc": "e.g. http://localhost:8080",
+    "setting_edge_token": "Edge Token",
+    "setting_edge_token_desc": "The Edge token from your body (Lodge → Edge) or your server",
+    "setting_poll_interval": "Poll Interval (seconds)",
+    "setting_poll_interval_desc": "How often to check for new messages (2–30)"
+  }
+}

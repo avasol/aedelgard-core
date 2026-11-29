@@ -1,0 +1,21 @@
+{
+  "author": "Avasol",
+  "id": "com.aedelgard.edge.template",
+  "name": "Edge",
+  "description": "A desk window to your mind.",
+  "version": "1.4.13",
+  "preview_icon": "resources/icon.png",
+  "min_framework_version": "1.0.0",
+  "os": [
+    {
+      "platform": "windows"
+    }
+  ],
+  "interactive": true,
+  "supported_devices": [
+    {
+      "type": "dashboard_lcd"
+    }
+  ],
+  "min_app_version": "5.47"
+}

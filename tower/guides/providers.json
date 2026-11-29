@@ -1,0 +1,371 @@
+{
+ "format": 1,
+ "kind": "provider-guides",
+ "updated": "2026-10-11",
+ "columns": {
+  "new": "New to this",
+  "daily": "I use keys daily",
+  "how": "How and why it works"
+ },
+ "format_note": "Logos are trademarks of their owners, shown so you can recognise the right page.",
+ "guides": [
+  {
+   "id": "anthropic",
+   "title": "Anthropic (Claude)",
+   "status": "today",
+   "logo": "anthropic.svg",
+   "status_text": "Works in the app today.",
+   "you_need": "An email address and a payment card. About 5 minutes.",
+   "keys": [
+    {
+     "slot": "anthropic",
+     "label": "Anthropic API key",
+     "shape": "starts with sk-ant-"
+    }
+   ],
+   "steps": [
+    {
+     "id": "account",
+     "who": "you",
+     "title": "Create an account and add credit",
+     "link": {
+      "label": "Open the Claude Console",
+      "url": "https://platform.claude.com/"
+     },
+     "new": "Open the Claude Console and sign up (or sign in). Under Billing, add a payment card and buy a small amount of credit; $5 is plenty to start. A Claude.ai chat subscription is separate and does not include API use.",
+     "daily": "platform.claude.com → sign in → Billing → add credit. API billing is prepaid and separate from a Claude.ai plan.",
+     "how": "The app talks to Anthropic's API directly with your key, so Anthropic bills you per token. We never see the bill or the prompts."
+    },
+    {
+     "id": "key",
+     "who": "you",
+     "title": "Create the key",
+     "link": {
+      "label": "Open API keys",
+      "url": "https://platform.claude.com/settings/keys"
+     },
+     "new": "Go to API keys, click Create Key, give it a name such as Aedelgard, and copy it. It is shown once. Treat it like a password.",
+     "daily": "Settings → API keys → Create Key → copy (shown once).",
+     "how": "Keys belong to a workspace; you can set a spend limit on it in the Console. If a key leaks, delete it there and create a new one."
+    },
+    {
+     "id": "paste",
+     "who": "you",
+     "title": "Put the key in the app",
+     "link": {
+      "label": "Open this guide in your Aedelgard app",
+      "url": "http://127.0.0.1:8080/guide/providers/anthropic"
+     },
+     "key": "anthropic",
+     "new": "In the Aedelgard app, type /model, choose Add a model…, then Anthropic (or open this guide inside the app). Paste the key into the field on this step, press Save, then Test.",
+     "daily": "/model → Add a model… → Anthropic → paste → Save → Test.",
+     "how": "The field sends the key to the app on your own machine (127.0.0.1), never into the chat: anything typed into a conversation reaches the model provider and may sit in their logs. The key is stored in the app's encrypted keyring."
+    },
+    {
+     "id": "check",
+     "who": "mind",
+     "title": "The app checks the key",
+     "action": {
+      "kind": "test_call"
+     },
+     "new": "Test makes the smallest call Anthropic allows and shows ✓ Working, ⚠ Failed (with the reason) or … Could not reach (you are offline, the key may be fine). A failed key stays flagged ⚠ in /model and /drone until you fix or remove it.",
+     "daily": "One minimal request with your key, from your machine. Result is kept per key; saving a new key clears it.",
+     "how": "The result is shown to you; the key never is. Only the provider sees it, exactly as when any other program uses your key."
+    },
+    {
+     "id": "choose",
+     "who": "you",
+     "title": "Choose the model",
+     "new": "Type /model, pick Anthropic, then a model. The mind keeps all its memory; only the thinking moves.",
+     "daily": "/model → Anthropic → model. Or let /drone pick a cheap one for coding work.",
+     "how": "Your memory lives in the app on your machine and is the same on every model. Switching models changes who thinks, not who remembers."
+    }
+   ],
+   "web": "https://aedelgard.com/providers#anthropic"
+  },
+  {
+   "id": "openai",
+   "title": "OpenAI (GPT)",
+   "status": "today",
+   "logo": "openai.svg",
+   "status_text": "Works in the app today.",
+   "you_need": "An email address and a payment card. About 5 minutes.",
+   "keys": [
+    {
+     "slot": "openai",
+     "label": "OpenAI API key",
+     "shape": "starts with sk-"
+    }
+   ],
+   "steps": [
+    {
+     "id": "account",
+     "who": "you",
+     "title": "Create an account and add credit",
+     "link": {
+      "label": "Open the OpenAI Platform",
+      "url": "https://platform.openai.com/"
+     },
+     "new": "Open the OpenAI Platform and sign up (or sign in). Under Billing, add a payment card and some credit. A ChatGPT subscription is separate and does not include API use.",
+     "daily": "platform.openai.com → Settings → Billing → add credit. Separate from ChatGPT Plus.",
+     "how": "The app calls OpenAI's API directly with your key; OpenAI bills you per token."
+    },
+    {
+     "id": "key",
+     "who": "you",
+     "title": "Create the key",
+     "link": {
+      "label": "Open API keys",
+      "url": "https://platform.openai.com/api-keys"
+     },
+     "new": "Go to API keys, click Create new secret key, name it Aedelgard, and copy it. It is shown once.",
+     "daily": "API keys → Create new secret key → copy (shown once). A project key is fine.",
+     "how": "Project keys can be limited to one project and one budget, which keeps a leak small."
+    },
+    {
+     "id": "paste",
+     "who": "you",
+     "title": "Put the key in the app",
+     "link": {
+      "label": "Open this guide in your Aedelgard app",
+      "url": "http://127.0.0.1:8080/guide/providers/openai"
+     },
+     "key": "openai",
+     "new": "In the Aedelgard app, type /model, choose Add a model…, then OpenAI (or open this guide inside the app). Paste the key into the field on this step, press Save, then Test.",
+     "daily": "/model → Add a model… → OpenAI → paste → Save → Test.",
+     "how": "The field sends the key to the app on your own machine (127.0.0.1), never into the chat: anything typed into a conversation reaches the model provider and may sit in their logs. The key is stored in the app's encrypted keyring."
+    },
+    {
+     "id": "check",
+     "who": "mind",
+     "title": "The app checks the key",
+     "action": {
+      "kind": "test_call"
+     },
+     "new": "Test makes the smallest call OpenAI allows and shows ✓ Working, ⚠ Failed (with the reason) or … Could not reach (you are offline, the key may be fine). A failed key stays flagged ⚠ in /model and /drone until you fix or remove it.",
+     "daily": "One minimal request with your key, from your machine. Result is kept per key; saving a new key clears it.",
+     "how": "The result is shown to you; the key never is. Only the provider sees it, exactly as when any other program uses your key."
+    },
+    {
+     "id": "choose",
+     "who": "you",
+     "title": "Choose the model",
+     "new": "Type /model, pick OpenAI, then a model. The mind keeps all its memory; only the thinking moves.",
+     "daily": "/model → OpenAI → model. Or let /drone pick a cheap one for coding work.",
+     "how": "Your memory lives in the app on your machine and is the same on every model. Switching models changes who thinks, not who remembers."
+    }
+   ],
+   "web": "https://aedelgard.com/providers#openai"
+  },
+  {
+   "id": "gemini",
+   "title": "Google (Gemini)",
+   "status": "today",
+   "logo": "gemini.svg",
+   "status_text": "Works in the app today.",
+   "you_need": "A Google account. About 3 minutes.",
+   "keys": [
+    {
+     "slot": "gemini",
+     "label": "Gemini API key",
+     "shape": "starts with AIza"
+    }
+   ],
+   "steps": [
+    {
+     "id": "key",
+     "who": "you",
+     "title": "Create the key in Google AI Studio",
+     "link": {
+      "label": "Open Google AI Studio",
+      "url": "https://aistudio.google.com/app/apikey"
+     },
+     "new": "Open Google AI Studio, sign in with your Google account, click Create API key, and copy it.",
+     "daily": "aistudio.google.com → Get API key → Create API key → copy.",
+     "how": "AI Studio has a free tier with limits. Read Google's terms for it: on unpaid use, Google may use your prompts to improve its products. Turning on billing for the project moves you to paid use."
+    },
+    {
+     "id": "paste",
+     "who": "you",
+     "title": "Put the key in the app",
+     "link": {
+      "label": "Open this guide in your Aedelgard app",
+      "url": "http://127.0.0.1:8080/guide/providers/gemini"
+     },
+     "key": "gemini",
+     "new": "In the Aedelgard app, type /model, choose Add a model…, then Google (or open this guide inside the app). Paste the key into the field on this step, press Save, then Test.",
+     "daily": "/model → Add a model… → Google → paste → Save → Test.",
+     "how": "The field sends the key to the app on your own machine (127.0.0.1), never into the chat: anything typed into a conversation reaches the model provider and may sit in their logs. The key is stored in the app's encrypted keyring."
+    },
+    {
+     "id": "check",
+     "who": "mind",
+     "title": "The app checks the key",
+     "action": {
+      "kind": "test_call"
+     },
+     "new": "Test makes the smallest call Google allows and shows ✓ Working, ⚠ Failed (with the reason) or … Could not reach (you are offline, the key may be fine). A failed key stays flagged ⚠ in /model and /drone until you fix or remove it.",
+     "daily": "One minimal request with your key, from your machine. Result is kept per key; saving a new key clears it.",
+     "how": "The result is shown to you; the key never is. Only the provider sees it, exactly as when any other program uses your key."
+    },
+    {
+     "id": "choose",
+     "who": "you",
+     "title": "Choose the model",
+     "new": "Type /model, pick Google, then a model. The mind keeps all its memory; only the thinking moves.",
+     "daily": "/model → Google → model. Or let /drone pick a cheap one for coding work.",
+     "how": "Your memory lives in the app on your machine and is the same on every model. Switching models changes who thinks, not who remembers."
+    }
+   ],
+   "web": "https://aedelgard.com/providers#gemini"
+  },
+  {
+   "id": "mistral",
+   "title": "Mistral (EU)",
+   "status": "today",
+   "logo": "mistral.svg",
+   "status_text": "Works in the app today. Hosted in the EU.",
+   "you_need": "An email address; a payment card for paid use. About 5 minutes.",
+   "keys": [
+    {
+     "slot": "mistral",
+     "label": "Mistral API key",
+     "shape": "a 32-character string"
+    }
+   ],
+   "steps": [
+    {
+     "id": "account",
+     "who": "you",
+     "title": "Create an account and choose a plan",
+     "link": {
+      "label": "Open the Mistral console",
+      "url": "https://console.mistral.ai/"
+     },
+     "new": "Open the Mistral console, sign up, and choose a plan under Billing (a workspace needs a plan before keys work).",
+     "daily": "console.mistral.ai → sign up → Billing → choose a plan.",
+     "how": "Mistral is a French company and serves its API from the EU. The app talks to it directly with your key."
+    },
+    {
+     "id": "key",
+     "who": "you",
+     "title": "Create the key",
+     "link": {
+      "label": "Open API keys",
+      "url": "https://console.mistral.ai/api-keys"
+     },
+     "new": "Go to API keys, click Create new key, name it Aedelgard, and copy it. It is shown once.",
+     "daily": "API keys → Create new key → copy (shown once). New keys can take a minute to start working.",
+     "how": "If Test says Failed right after you made the key, wait a minute and press Test again."
+    },
+    {
+     "id": "paste",
+     "who": "you",
+     "title": "Put the key in the app",
+     "link": {
+      "label": "Open this guide in your Aedelgard app",
+      "url": "http://127.0.0.1:8080/guide/providers/mistral"
+     },
+     "key": "mistral",
+     "new": "In the Aedelgard app, type /model, choose Add a model…, then Mistral (or open this guide inside the app). Paste the key into the field on this step, press Save, then Test.",
+     "daily": "/model → Add a model… → Mistral → paste → Save → Test.",
+     "how": "The field sends the key to the app on your own machine (127.0.0.1), never into the chat: anything typed into a conversation reaches the model provider and may sit in their logs. The key is stored in the app's encrypted keyring."
+    },
+    {
+     "id": "check",
+     "who": "mind",
+     "title": "The app checks the key",
+     "action": {
+      "kind": "test_call"
+     },
+     "new": "Test makes the smallest call Mistral allows and shows ✓ Working, ⚠ Failed (with the reason) or … Could not reach (you are offline, the key may be fine). A failed key stays flagged ⚠ in /model and /drone until you fix or remove it.",
+     "daily": "One minimal request with your key, from your machine. Result is kept per key; saving a new key clears it.",
+     "how": "The result is shown to you; the key never is. Only the provider sees it, exactly as when any other program uses your key."
+    },
+    {
+     "id": "choose",
+     "who": "you",
+     "title": "Choose the model",
+     "new": "Type /model, pick Mistral, then a model. The mind keeps all its memory; only the thinking moves.",
+     "daily": "/model → Mistral → model. Or let /drone pick a cheap one for coding work.",
+     "how": "Your memory lives in the app on your machine and is the same on every model. Switching models changes who thinks, not who remembers."
+    }
+   ],
+   "web": "https://aedelgard.com/providers#mistral"
+  },
+  {
+   "id": "berget",
+   "title": "Berget AI (Sweden)",
+   "status": "today",
+   "logo": "berget.svg",
+   "status_text": "Works in the app today. Hosted in Stockholm; your prompts stay in the EU.",
+   "you_need": "An email address. About 5 minutes.",
+   "keys": [
+    {
+     "slot": "berget",
+     "label": "Berget API key",
+     "shape": "a long string"
+    }
+   ],
+   "steps": [
+    {
+     "id": "account",
+     "who": "you",
+     "title": "Create an account",
+     "link": {
+      "label": "Open the Berget AI console",
+      "url": "https://console.berget.ai/"
+     },
+     "new": "Open the Berget AI console and create an account.",
+     "daily": "console.berget.ai → sign up.",
+     "how": "Berget runs open models (Llama, Gemma, Qwen, Mistral and others) on its own servers in Stockholm and bills in euros. Its API speaks the same language as OpenAI's, which is how the app talks to it."
+    },
+    {
+     "id": "key",
+     "who": "you",
+     "title": "Create the key",
+     "link": {
+      "label": "Berget's quickstart",
+      "url": "https://docs.berget.ai/quickstart"
+     },
+     "new": "In the console, find API keys, create a new key named Aedelgard, and copy it. Treat it like a password.",
+     "daily": "Console → API keys → new key → copy. Endpoint: https://api.berget.ai/v1 (the app knows it).",
+     "how": "Berget's own quickstart describes the same two steps: an account and a key from the console."
+    },
+    {
+     "id": "paste",
+     "who": "you",
+     "title": "Put the key in the app",
+     "link": {
+      "label": "Open this guide in your Aedelgard app",
+      "url": "http://127.0.0.1:8080/guide/providers/berget"
+     },
+     "key": "berget",
+     "new": "In the Aedelgard app, type /model, choose Add a model…, then Berget (or open this guide inside the app). Paste the key into the field on this step, press Save, then Test.",
+     "daily": "/model → Add a model… → Berget → paste → Save → Test.",
+     "how": "The field sends the key to the app on your own machine (127.0.0.1), never into the chat: anything typed into a conversation reaches the model provider and may sit in their logs. The key is stored in the app's encrypted keyring."
+    },
+    {
+     "id": "check",
+     "who": "mind",
+     "title": "The app checks the key",
+     "action": {
+      "kind": "test_call"
+     },
+     "new": "Test makes the smallest call Berget allows and shows ✓ Working, ⚠ Failed (with the reason) or … Could not reach (you are offline, the key may be fine). A failed key stays flagged ⚠ in /model and /drone until you fix or remove it.",
+     "daily": "One minimal request with your key, from your machine. Result is kept per key; saving a new key clears it.",
+     "how": "The result is shown to you; the key never is. Only the provider sees it, exactly as when any other program uses your key."
+    },
+    {
+     "id": "choose",
+     "who": "you",
+     "title": "Choose the model",
+     "new": "Type /model, pick Berget, then a model. The mind keeps all its memory; only the thinking moves.",
+     "daily": "/model → Berget → model. Or let /drone pick a cheap one for coding work.",
+     "how": "Your memory lives in the app on your machine and is the same on every model. Switching models changes who thinks, not who remembers."
+    }
+   ],
+   "web": "https://aedelgard.com/providers#berget"
+  }
+ ]
+}

@@ -1,0 +1,142 @@
+"""THE PROMPT MANAGER in the browser (tower/static/signal-prompt.js).
+
+The page is fed by a real Tower on a synthetic body (tests/_prompt_body.py),
+so what is drawn is checked against what that body really assembles."""
+from __future__ import annotations
+
+from _fidelity import DRONE, LEVEL, MODEL, history
+from _prompt_body import make_tower
+from _tower_page import open_page
+
+SCRIPTS = ["signal-bar.js", "signal-prompt.js"]
+INIT = ("window.EventSource=class{constructor(u){this.url=u;this.readyState=1;}close(){}};"
+        "EventSource.CONNECTING=0;EventSource.OPEN=1;EventSource.CLOSED=2;")
+
+
+def _open(fn, viewport=(1360, 950)):
+    _, memory, client = make_tower()
+    texts = {lid: client.get(f"/api/prompt/layer/{lid}").get_json() for lid in ("soul", "constitution", "tools", "all")}
+
+    def layers(args, method="GET"):
+        if method == "POST":                      # the test only ever applies RAW
+            return client.post("/api/prompt/layers", json={"quickset": "raw"}).get_json()
+        return {}
+
+    def inspector(args, method="GET"):
+        if method == "POST":                      # arm, then let the body make its next call
+            client.post("/api/next-ui/inspector", json={"action": "arm", "ttl_seconds": 300})
+            memory.build_system_blocks(volatile_tail=True)
+        return client.get("/api/next-ui/inspector").get_json()
+
+    api = {
+        "/api/history": {"history": history()}, "/api/model": MODEL, "/api/drone": DRONE,
+        "/api/drone/tide": {"at_work": 0, "stalled": 0, "groups": []},
+        "/api/thinking/level": LEVEL, "/api/thinking": {"on": True},
+        "/api/chat/active": {"alive": False}, "/api/approvals": {"pending": [], "closed": []},
+        "/api/cascade/summary": {"counts": {}},
+        "/api/next-ui/livery": {"skins": [], "active": "obsidian-gold", "tokens": {}},
+        "/api/prompt/anatomy": lambda args: client.get("/api/prompt/anatomy").get_json(),
+        "/api/prompt/layers": layers,
+        "/api/next-ui/inspector": inspector,
+    }
+    api.update({f"/api/prompt/layer/{lid}": body for lid, body in texts.items()})
+
+    def wrapped(page):
+        page.wait_for_selector("#sigLead[data-state]")
+        # the door sits in a drawer on a phone: open it the way the page's own code does
+        page.evaluate("document.querySelector(\"#mayaSidebar [data-door='prompt_studio']\").click()")
+        page.wait_for_selector("#pmBar .pm-seg")
+        return fn(page)
+    result = open_page("chat.html", "/", wrapped, ctx={"body_version": "t", "shell_version": "", "signal_scripts": SCRIPTS},
+                       api=api, viewport=viewport, init_script=INIT)
+    return result, client.get("/api/prompt/anatomy").get_json(), memory
+
+
+WIDTHS = "Object.fromEntries([...document.querySelectorAll('#pmBar .pm-seg')].map(s => [s.dataset.id, s.getBoundingClientRect().width]))"
+ROWS = ("Object.fromEntries([...document.querySelectorAll('#pmList .pm-item')].map(r => [r.dataset.id, "
+        "r.querySelector('.n.ch').firstChild.textContent]))")
+
+
+def test_the_bar_is_drawn_to_scale_from_what_the_body_assembles():
+    def fn(page):
+        return page.evaluate(WIDTHS), page.evaluate(ROWS), page.locator("#promptManager").inner_text()
+    ((w, rows, text), errors, _), a, memory = _open(fn)
+    assert errors == []
+    chars = {r["id"]: r["chars"] for r in a["layers"]}
+    assert rows["constitution"] == f"{chars['constitution']:,}" and rows["soul"] == f"{chars['soul']:,}"
+    assert abs(w["constitution"] / w["soul"] - chars["constitution"] / chars["soul"]) < 0.25 * chars["constitution"] / chars["soul"]
+    assert w["extensions"] == 0                                 # a layer with nothing to say takes no room
+    assert f"{a['totals']['stable_chars'] + a['totals']['dynamic_chars'] + a['tools']['chars']:,}" not in ("", None)
+    assert "1400 tokens" not in text and "1850" not in text     # the typed-in numbers are gone
+    assert "9,200" in text                                      # the provider's own count for the last call
+    assert a["totals"]["stable_chars"] == len(memory.build_stable_text())
+
+
+def test_every_token_figure_is_marked_as_an_estimate_and_states_its_basis():
+    def fn(page):
+        return (page.evaluate("[...document.querySelectorAll('#pmList .pm-item .n:not(.ch)')].map(n => n.firstChild.textContent)"),
+                page.locator("#pmList + .pm-note").inner_text())
+    ((tokens, note), errors, _), a, _ = _open(fn)
+    assert errors == []
+    assert tokens and all(t.startswith("≈") or t == "—" for t in tokens)
+    assert "characters / 4" in note and str(a["calibration"]["ratio"]) in note
+
+
+def test_a_layer_can_be_read_and_the_whole_prompt_downloaded():
+    def fn(page):
+        page.locator("#pmBar .pm-seg[data-id='soul']").click()
+        page.wait_for_function("document.getElementById('pmText').textContent.indexOf('# Soul') === 0")
+        return (page.locator("#pmInspTitle").inner_text(), page.locator("#pmText").inner_text(),
+                page.locator("#pmDownloadAll").get_attribute("href"), page.locator("#pmCopyLayer").count(),
+                page.locator("#pmList .pm-item[data-id='constitution'] .pm-switch").count(),
+                page.locator("#pmList .pm-item[data-id='soul'] .pm-switch").get_attribute("aria-checked"))
+    ((title, text, href, copy, locked_switch, soul_on), errors, _), _, _ = _open(fn)
+    assert errors == []
+    assert title == "Identity & voice" and text.startswith("# Soul")
+    assert href == "/api/prompt/download" and copy == 1
+    assert locked_switch == 0 and soul_on == "true"             # the constitution has no switch at all
+
+
+def test_a_quickset_is_previewed_then_applied_or_discarded():
+    def fn(page):
+        before = page.evaluate(WIDTHS)
+        page.locator("[data-quickset='raw']").click()
+        page.wait_for_selector("#pmPending")
+        page.wait_for_function("document.querySelector('#pmBar .pm-seg[data-id=\"soul\"]').getBoundingClientRect().width < 0.5")
+        staged = (page.locator("#pmPending").inner_text(), page.locator("#pmCacheChip").get_attribute("class"))
+        page.locator("#pmDiscard").click()
+        page.wait_for_function("!document.getElementById('pmPending')")
+        page.wait_for_function("document.querySelector('#pmBar .pm-seg[data-id=\"soul\"]').getBoundingClientRect().width > 1")
+        page.locator("[data-quickset='raw']").click()
+        page.locator("#pmApply").click()
+        page.wait_for_function("!document.getElementById('pmPending')")
+        return before, staged, page.locator(".pm-set[aria-pressed='true']").get_attribute("data-quickset")
+    ((before, (pending, chip), pressed), errors, calls), a, memory = _open(fn)
+    assert errors == []
+    assert before["soul"] > 1
+    assert "RAW" in pending and "writes about" in pending and "warn" in chip
+    assert ("POST", "/api/prompt/layers") in calls and pressed == "raw"
+    assert a["active_quickset"] == "raw" and "# Soul" not in memory.build_stable_text()
+
+
+def test_it_fits_a_phone():
+    def fn(page):
+        return page.evaluate("document.documentElement.scrollWidth - innerWidth"), page.locator("#pmBar").bounding_box()["width"]
+    ((over, bar), errors, _), _, _ = _open(fn, viewport=(375, 812))
+    assert errors == [] and over <= 0 and bar > 250
+
+
+
+def test_the_request_inspector_keeps_exactly_what_the_next_call_assembles():
+    def fn(page):
+        page.wait_for_selector("#pmArm")
+        idle = page.locator("#pmCapture").inner_text()
+        page.locator("#pmArm").click()
+        page.wait_for_selector("#pmCaptureNote")
+        return idle, page.locator("#pmCaptureNote").inner_text(), page.locator("#pmDownloadCapture").count()
+    ((idle, note, download), errors, calls), _, memory = _open(fn)
+    assert errors == []
+    assert "Nothing captured yet" in idle
+    total = len(memory.build_stable_text()) + len(memory.build_dynamic_text())     # the stable block and the tail
+    assert f"2 system blocks, {total:,} characters, 1 marked for the cache" in note
+    assert ("POST", "/api/next-ui/inspector") in calls and download == 1

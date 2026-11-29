@@ -1,0 +1,34 @@
+# What the RELEASED Windows shell bundles. Read by packaging/release.py
+# (requirements_platforms) to tell whether a requirements.txt change would
+# make this shell bundle anything different. A package absent here is
+# treated conservatively (any change to it fires the Windows lane).
+#
+# Source: MSIX MillenionAB.AedelgardBody 0.25.29.0 as installed on Windows 11,
+# read 2026-10-02 from the frozen exe itself: *.dist-info names in
+# the install dir, plus __version__ constants disassembled out of the PYZ
+# (anthropic._version, httpx.__version__, dotenv.version, mempalace, tzdata,
+# PIL._version). Not a pip freeze of the build env: the Windows lane should
+# write that here at its next build and replace this file.
+anthropic==0.116.0
+httpx==0.28.1
+python-dotenv==1.2.2
+mempalace==3.8.0
+tzdata==2026.2
+pillow==12.3.0
+attrs==26.1.0
+click==8.4.2
+cryptography==49.0.0
+discord.py==2.7.1
+flask==3.1.3
+importlib-metadata==8.7.1
+itsdangerous==2.2.0
+jsonschema==4.26.0
+markupsafe==3.0.3
+numpy==2.5.0
+opentelemetry-api==1.43.0
+opentelemetry-exporter-otlp-proto-grpc==1.43.0
+opentelemetry-sdk==1.43.0
+pydantic==2.13.4
+tqdm==4.68.3
+websockets==16.0
+werkzeug==3.1.8

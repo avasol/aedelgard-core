@@ -1,0 +1,12 @@
+{
+  "version": "1.28.153-mind",
+  "name": "REMEMBERED CHIPS, MODULAR TOWER & PR TEST GATE",
+  "codename": "REMEMBERED CHIPS, MODULAR TOWER & PR TEST GATE",
+  "date": "2026-11-29",
+  "summary": "Replies in Tower chat now show the exact memories they drew on with inline Forget and Update actions, create_tower is split into 11 focused tower/app_*.py modules, and every pull request runs the full Linux release test gate automatically.",
+  "lines": [
+    "Remembered chips & inline memory correction (75f7ef9, tower/recall_routes.py & tower/static/remembered.{js,css}): assistant replies surface the palace drawers they drew on via a single /api/recall/summary fetch, with approval-guarded Forget (retire_drawer) and Update (supersede_drawer) actions by exact drawer_id.",
+    "Modular Tower route groups (51a1faf, tower/app_*.py & harness/code_health.py): moved 23 route groups verbatim out of create_tower into 11 focused modules (app_backup, app_channels, app_controls, app_extensions, app_keys, app_mind, app_notices, app_palace, app_scars, app_setup, app_views), lowering tower/app.py ceilings to prevent future bloat.",
+    "Automated Linux PR test gate (8612ced, .github/workflows/tests.yml): every pull request now runs packaging/test_gate.py on Linux with vendored mempalace overlays and isolated failure traceback reruns."
+  ]
+}

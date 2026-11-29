@@ -1,0 +1,37 @@
+/* THE REMEMBERED CHIPS (tower/static/remembered.js): the memories a reply drew
+   on, under the reply. Amber is the palace's colour throughout the Tower. */
+.rem{margin:.55rem 0 .15rem;padding-top:.5rem;border-top:1px solid var(--line)}
+.rem[hidden]{display:none}
+.rem-row{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
+.rem-lbl{display:inline-flex;align-items:center;gap:.3rem;font-size:.78rem;color:var(--amber);margin-right:.15rem}
+.rem-ico{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.rem-chip{font:inherit;font-size:.78rem;line-height:1.3;color:var(--ink);cursor:pointer;
+  background:rgba(var(--amber-rgb),.07);border:1px solid rgba(var(--amber-rgb),.35);border-radius:8px;
+  padding:.18rem .55rem;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rem-chip:hover{border-color:rgba(var(--amber-rgb),.7)}
+.rem-chip:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.rem-chip[aria-expanded="true"]{border-color:var(--amber);background:rgba(var(--amber-rgb),.14)}
+.rem-chip.rem-off{color:var(--muted);text-decoration:line-through;border-style:dashed;background:none}
+.rem-more{font-size:.76rem;color:var(--muted)}
+.rem-card{margin-top:.5rem;border:1px solid rgba(var(--ink-rgb),.14);border-radius:8px;
+  background:var(--surface-1);padding:.6rem .75rem}
+.rem-card[hidden]{display:none}
+.rem-meta{font-family:'JetBrains Mono',monospace;font-size:.7rem;color:var(--muted);margin-bottom:.35rem}
+.rem-text{font-size:.84rem;line-height:1.6;color:var(--ink-dim);white-space:pre-wrap;word-break:break-word;
+  max-height:14rem;overflow:auto}
+.rem-note{font-size:.78rem;margin-top:.45rem;color:var(--ink-dim)}
+.rem-note:empty{display:none}
+.rem-note.rem-err{color:#d98a8a}
+.rem-note.rem-done{color:var(--amber)}
+.rem-acts{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.45rem;margin-top:.55rem}
+.rem-acts:empty{display:none}
+.rem-btn{font:inherit;font-size:.78rem;color:var(--ink);cursor:pointer;text-decoration:none;
+  background:none;border:1px solid rgba(var(--ink-rgb),.2);border-radius:8px;padding:.25rem .65rem}
+.rem-btn:hover{border-color:rgba(var(--ink-rgb),.45)}
+.rem-btn:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.rem-btn:disabled{opacity:.55;cursor:default}
+.rem-btn.rem-primary{border-color:rgba(var(--amber-rgb),.6);color:var(--amber)}
+.rem-field{font:inherit;font-size:.82rem;color:var(--ink);background:var(--bg);flex:1 1 16rem;min-width:0;
+  border:1px solid rgba(var(--ink-rgb),.2);border-radius:8px;padding:.3rem .55rem}
+.rem-field:focus{outline:none;border-color:var(--amber)}
+.rem-area{flex-basis:100%;line-height:1.5;resize:vertical}

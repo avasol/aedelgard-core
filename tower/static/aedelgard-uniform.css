@@ -1,0 +1,551 @@
+:root {
+  --bg: #0a0908;
+  --panel: #100e0b;
+  --ink: #cdc4b5;
+  --amber: #e8b878;
+  --line: rgba(245,235,220,.08);
+  --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --sans: 'Schibsted Grotesk', system-ui, sans-serif;
+  /* Aedelgard design system roles: strong ink for headings, dim for nav,
+     faint for labels (5.2:1 on --panel); radii step by importance. */
+  --ink-strong: #f1ece2;
+  --ink-dim: #b5ab9b;
+  --faint: #857c6d;
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --side-w: 220px;
+  /* THE LIVERY tokens (harness/livery_picker.py re-declares these on the root).
+     These defaults ARE Obsidian Gold. */
+  --surface-1: #0d0c0a;
+  --surface-2: #161310;
+  --surface-3: #14110d;
+  --ink-bright: #e4ddd0;
+  --muted: #8a8170;
+  --amber-rgb: 232,184,120;
+  --ink-rgb: 245,235,220;
+  --on-amber: #211c14;
+  /* Semantic status, so a green/amber/red reading is always drawn from the
+     livery worn rather than a literal baked into a shared sheet. */
+  --ok: #9fd29a;
+  --ok-rgb: 159,210,154;
+  --warn: #e8c987;
+  --warn-rgb: 232,201,135;
+  --bad: #d98a8a;
+  --bad-rgb: 217,138,138;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+body.maya-shell {
+  padding-left: 220px !important;
+}
+body.maya-shell #mayaSidebar {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  bottom: 0 !important;
+  width: 220px !important;
+  height: 100vh !important;
+  background: var(--panel) !important;
+  border-right: 1px solid rgba(var(--ink-rgb),.1) !important;
+  padding: 14px 10px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  z-index: 3000 !important;
+  box-sizing: border-box !important;
+}
+body.maya-shell #mayaSidebar #aeAnchor {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 4px 8px 14px 8px !important;
+  margin: 0 0 8px 0 !important;
+  border-bottom: 1px solid rgba(var(--ink-rgb),.08) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  cursor: default !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+body.maya-shell #mayaSidebar button[data-door] {
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ink-dim);
+  padding: 9px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  font: 500 13px 'Schibsted Grotesk', system-ui, sans-serif;
+  width: 100%;
+  box-sizing: border-box;
+  transition: background .14s ease, color .14s ease, border-color .14s ease;
+}
+body.maya-shell #mayaSidebar button[data-door]:hover,
+body.maya-shell #mayaSidebar button[data-door].active {
+  background: var(--surface-2);
+  color: var(--ink-strong);
+  border-color: rgba(var(--amber-rgb),.38);
+}
+body.maya-shell .keybar,
+body.maya-shell .stage,
+body.maya-shell #headingCanopy,
+body.maya-shell .ephemeral {
+  box-sizing: border-box;
+}
+body.maya-shell .mem-ovl {
+  left: 220px !important;
+  z-index: 2500 !important;
+}
+.ws-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface-3);
+  border: 1px solid rgba(var(--ink-rgb),.12);
+  border-radius: 8px;
+  padding: 3px;
+}
+.ws-mode-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ink-dim);
+  padding: 6px 13px;
+  border-radius: 6px;
+  font: 500 12.5px 'Schibsted Grotesk', system-ui, sans-serif;
+  cursor: pointer;
+}
+.ws-mode-tab.active {
+  background: rgba(var(--amber-rgb),.14);
+  color: var(--ink-strong);
+  border-color: rgba(var(--amber-rgb),.4);
+}
+.maya-ws-canvas {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 28px 36px;
+  background: var(--bg);
+  color: var(--ink-strong);
+  box-sizing: border-box;
+}
+.maya-ws-canvas[hidden] {
+  display: none !important;
+}
+.mwc-wrap {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.mwc-card {
+  background: var(--surface-2);
+  border: 1px solid rgba(var(--ink-rgb),.12);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+.mwc-grid-2 {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 14px;
+}
+.mwc-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.mwc-step {
+  background: var(--surface-3);
+  border: 1px solid rgba(var(--ink-rgb),.1);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   THE ONE SHELL (2026-11-16; the sub-pages' own sidebar retired 2026-11-20).
+   Chat's #mayaSidebar is the only sidebar; a page the shell opens is framed in
+   its canvas. Below 860px the sidebar slides in as a drawer from a menu
+   button. Icons: one hairline set, 1.5px stroke, drawn in currentColor — the
+   keystone's own line weight.
+   ════════════════════════════════════════════════════════════════════════ */
+.ae-ico{width:16px;height:16px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+/* framed in the shell (?embed=1), a page never offers a second way to chat */
+body.ae-embedded .footnav,
+body.ae-embedded .aenav,
+body.ae-embedded .ae-back,
+body.ae-embedded .top > img,
+body.ae-embedded .top a.btn[href="/chat"]{display:none}
+.ae-nav-toggle{display:none;align-items:center;justify-content:center;width:36px;height:36px;margin-left:auto;background:transparent;border:1px solid var(--line);border-radius:var(--radius-sm);color:var(--ink);cursor:pointer}
+.ae-nav-toggle:hover{border-color:rgba(var(--amber-rgb),.4);color:var(--amber)}
+.ae-nav-toggle .ae-ico{width:18px;height:18px}
+
+/* the sidebar's doors */
+body.maya-shell #mayaSidebar button[data-door]{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid transparent;border-radius:var(--radius-sm);background:transparent;color:var(--ink-dim);font:500 13px/1.3 var(--sans);text-align:left;text-decoration:none;cursor:pointer;transition:background .14s ease,color .14s ease,border-color .14s ease}
+#mayaSidebar button[data-door] .ae-ico{color:var(--faint);transition:color .14s ease}
+body.maya-shell #mayaSidebar button[data-door]:hover{background:rgba(var(--ink-rgb),.04);color:var(--ink-strong);border-color:transparent}
+#mayaSidebar button[data-door]:hover .ae-ico{color:var(--ink)}
+body.maya-shell #mayaSidebar button[data-door].active{background:rgba(var(--amber-rgb),.08);color:var(--ink-strong);border-color:rgba(var(--amber-rgb),.26);font-weight:500}
+#mayaSidebar button[data-door].active .ae-ico{color:var(--amber)}
+#mayaSidebar button[data-door]:focus-visible,
+.ae-nav-toggle:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+/* chat: the sidebar's quiet brand */
+body.maya-shell #mayaSidebar{overflow-y:auto}
+body.maya-shell #mayaSidebar .ae-logo{width:32px !important;height:32px !important;filter:none !important}
+
+@media (max-width:860px){
+  /* chat: the sidebar slides in over the page */
+  body.maya-shell{padding-left:0 !important}
+  body.maya-shell #mayaSidebar{width:260px !important;transform:translateX(-100%);transition:transform .2s ease}
+  body.maya-shell.ae-nav-open #mayaSidebar{transform:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.6)}
+  body.maya-shell .mem-ovl{left:0 !important}
+  body.maya-shell .ae-nav-toggle{display:inline-flex;position:fixed;top:10px;left:10px;z-index:3100;margin:0;background:var(--panel)}
+  body.maya-shell .keybar{padding-left:58px}
+  body.maya-shell.ae-nav-open .ae-nav-toggle{left:272px}
+}
+@media (max-width:640px){
+  /* chat header: the picker grid becomes one wrapping row; icons carry the labels */
+  body.maya-shell .brain-top{display:flex;flex-wrap:wrap;gap:8px;margin-left:0;width:100%}
+  body.maya-shell .brain-top .kf-label{display:none}
+  body.maya-shell #headingField{min-width:0;max-width:100%}
+  body.maya-shell #headingField select{max-width:100%}
+  body.maya-shell #statusLine{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media (max-width:640px){
+  /* shared page grids collapse to one column */
+  .row .card{min-width:100%}
+  .main{padding-left:16px;padding-right:16px}
+  .top{flex-wrap:wrap;row-gap:8px}
+  .browser{flex-direction:column;height:auto}
+  .filelist{flex-basis:auto;max-height:240px;border-right:0;border-bottom:1px solid var(--line)}
+}
+@media (prefers-reduced-motion:reduce){
+  body.maya-shell #mayaSidebar{transition:none}
+}
+
+/* chat header controls wear the same icon set */
+#brainPill .ae-ico,#thinkToggle .ae-ico{width:14px;height:14px;margin-right:7px;color:var(--amber)}
+#aeGear .ae-ico{width:16px;height:16px}
+
+/* page buttons read in the sans; mono stays for labels and figures */
+body:not(.maya-shell) .btn{font-family:var(--sans);font-size:13px;font-weight:500;border-radius:var(--radius-sm)}
+body:not(.maya-shell) .btn.primary{font-weight:600}
+
+/* ════════════════════════════════════════════════════════════════════════
+   THE TRIAD SHELL (2026-11-21). Mind · Memory · Knowledge sits at the head
+   of .keybar; the left rail scopes itself to the open pillar; every surface
+   mounts in-place inside #mayaWorkspaceCanvas — zero frame switching. The
+   version badges, the readiness ticker and hidden doors stay in the DOM for
+   the tests and the listeners, but are visually tucked into the ⚙ cog.
+   ════════════════════════════════════════════════════════════════════════ */
+.triad-tabs{display:inline-flex;align-items:center;gap:4px;background:var(--surface-3);border:1px solid rgba(var(--ink-rgb),.12);border-radius:8px;padding:3px}
+.triad-tab{background:transparent;border:1px solid transparent;color:var(--ink-dim);padding:6px 13px;border-radius:6px;font:500 12.5px 'Schibsted Grotesk',system-ui,sans-serif;cursor:pointer;transition:background .14s ease,color .14s ease,border-color .14s ease}
+.triad-tab:hover{color:var(--ink-strong)}
+.triad-tab.active{background:rgba(var(--amber-rgb),.14);color:var(--ink-strong);border-color:rgba(var(--amber-rgb),.4)}
+.triad-tab:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.triad-tabs[hidden],
+.ws-mode-tabs[hidden]{display:none !important}
+body.maya-shell #mayaSidebar button[data-door][hidden]{display:none !important}
+body.maya-shell #mayaSidebar #aeAnchor .ae-ver,
+body.maya-shell #mayaSidebar #aeAnchor #aeWordSub{display:none !important}
+body.maya-shell #statusLine{height:0 !important;opacity:0 !important;overflow:hidden !important;pointer-events:none !important;margin:0 !important;padding:0 !important;border:0 !important}
+/* the triad bar stays above any docked overlay, so Memory/Timeline never
+   swallows a pillar click */
+body.maya-shell .keybar{position:relative;z-index:2600}
+/* embedded sub-surfaces fill the whole canvas: no frame, no gutter, no
+   scrollbar of their own — the iframe is the surface. */
+.maya-embed-frame{width:100%;height:100%;flex:1;min-height:0;border:0;border-radius:0;background:var(--bg);display:block}
+.maya-ws-canvas:has(.maya-embed-frame){padding:0 !important;overflow:hidden !important;display:flex;flex-direction:column}
+.maya-ws-canvas > .mwc-wrap:has(> .maya-embed-frame),
+#mayaViewPalace,
+#mayaViewBackup,
+#mayaViewScars,
+#mayaViewMedia{max-width:none !important;width:100%;height:100%;flex:1;min-height:0;margin:0 !important;gap:0}
+.ae-gear-meta{font-family:var(--mono);font-size:10.5px;line-height:1.5;color:var(--muted);letter-spacing:.05em;padding:0 12px 8px;text-transform:none}
+
+/* embedded sub-surfaces (?embed=1 / iframed) fill their frame */
+body.ae-embedded{padding-left:0 !important}
+
+/* ════════════════════════════════════════════════════════════════════════
+   THE GOLD TILE. The keystone in ground-coloured hairlines on an accent tile.
+   Inline SVG, so it wears the livery: the tile is --amber, the lines --bg.
+   ════════════════════════════════════════════════════════════════════════ */
+.ae-tile{flex-shrink:0}
+.ae-tile rect{fill:var(--amber)}
+.ae-tile path{fill:none;stroke:var(--bg);stroke-width:1.25;stroke-linecap:square;stroke-linejoin:miter;vector-effect:non-scaling-stroke}
+.ae-tile circle{fill:var(--bg)}
+body.maya-shell #mayaSidebar .ae-logo.ae-tile{width:26px !important;height:30px !important}
+
+/* ════════════════════════════════════════════════════════════════════════
+   THE SIGNAL BAR (tower/static/signal-bar.js). One row: the triad on the
+   left, the cog on the far right, signals between. A signal is quiet while
+   all is well and speaks only when something changed.
+   ════════════════════════════════════════════════════════════════════════ */
+body.maya-shell .keybar{flex-wrap:nowrap;gap:8px;padding:9px 14px;min-height:54px;box-sizing:border-box}
+/* the picker grid dissolves: its children join the bar's own row */
+body.maya-shell .brain-top{display:contents}
+body.maya-shell .brain-top .kf-label,
+body.maya-shell #missionModeLink{display:none}
+body.maya-shell #brainField,
+body.maya-shell #droneField{flex:0 3 auto;min-width:0}
+
+.sig-chip,
+body.maya-shell #brainPill,
+body.maya-shell #dronePill,
+body.maya-shell #headingField,
+body.maya-shell #aeGear{display:inline-flex;align-items:center;gap:7px;height:34px;min-height:34px;box-sizing:border-box;padding:0 10px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--ink-dim);font:500 12.5px/1 var(--sans);white-space:nowrap;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}
+.sig-chip:hover,
+body.maya-shell #brainPill:hover,
+body.maya-shell #dronePill:hover,
+body.maya-shell #headingField:hover,
+body.maya-shell #aeGear:hover{border-color:rgba(var(--amber-rgb),.4);color:var(--ink-strong);background:rgba(var(--amber-rgb),.06)}
+.sig-chip:focus-visible,
+body.maya-shell #brainPill:focus-visible,
+body.maya-shell #dronePill:focus-visible,
+body.maya-shell #aeGear:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.sig-chip .ae-ico,
+body.maya-shell #dronePill .ae-ico,
+.sig-dial-ico .ae-ico{width:15px;height:15px;flex-shrink:0;color:var(--faint)}
+.sig-dial-ico{display:inline-flex}
+.sig-text{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sig-text:empty{display:none}
+
+/* the lead chip takes the room that is left and names whose move it is */
+#sigLead{flex:1 1 220px;min-width:150px;justify-content:flex-start;color:var(--ink-strong)}
+#sigLead[data-state="idle"]{color:var(--ink-dim)}
+#sigLead[data-state="idle"] .ae-ico{color:var(--ok)}
+#sigLead[data-state="mind"] .ae-ico{color:var(--amber);animation:sigTurn 2.4s linear infinite}
+#sigLead[data-state="watch"] .ae-ico{color:var(--ok)}
+.sig-chip[data-state="you"]{border-color:rgba(var(--amber-rgb),.5);background:rgba(var(--amber-rgb),.1);color:var(--amber)}
+.sig-chip[data-state="warn"]{border-color:rgba(var(--warn-rgb),.5);background:rgba(var(--warn-rgb),.1);color:var(--warn)}
+.sig-chip[data-state="you"] .ae-ico{color:var(--amber)}
+.sig-chip[data-state="warn"] .ae-ico{color:var(--warn)}
+.sig-chip[data-state="bad"],
+.sig-chip[data-state="offline"]{border-color:rgba(var(--bad-rgb),.5);background:rgba(var(--bad-rgb),.1);color:var(--bad)}
+.sig-chip[data-state="bad"] .ae-ico,
+.sig-chip[data-state="offline"] .ae-ico{color:var(--bad)}
+@keyframes sigTurn{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#sigLead[data-state="mind"] .ae-ico{animation:none}}
+
+/* brain: the model's name and how full its context is */
+body.maya-shell #brainField,
+body.maya-shell #droneField{display:flex}
+body.maya-shell #brainPill{max-width:190px;min-width:0;flex:0 1 auto}
+body.maya-shell #brainLabel,
+body.maya-shell #droneLabel{overflow:hidden;text-overflow:ellipsis;min-width:0}
+body.maya-shell #brainPill .ae-ico{margin-right:0}
+.sig-meter{display:inline-block;width:30px;height:4px;border-radius:2px;background:rgba(var(--ink-rgb),.16);overflow:hidden;flex-shrink:0}
+.sig-meter b{display:block;height:100%;width:0;background:var(--ink-dim);transition:width .4s ease}
+.sig-meter[data-level="warn"] b{background:var(--warn)}
+.sig-meter[data-level="bad"] b{background:var(--bad)}
+body.maya-shell #dronePill{max-width:150px;min-width:0;flex:0 1 auto;font-family:var(--sans)}
+
+/* heading: the picker stays a real select, dressed as a chip */
+body.maya-shell #headingField{padding:0 4px 0 10px;gap:4px;flex:0 3 auto;min-width:0}
+body.maya-shell #headingField .compass-dial{background:transparent;border:0;outline:0;height:30px;max-width:140px;min-width:0;padding:0 2px;color:inherit;font:inherit;cursor:pointer}
+body.maya-shell #headingField .compass-dial:focus-visible{outline:2px solid var(--amber);outline-offset:1px;border-radius:4px}
+
+/* the cog sits last, far right, and its menu opens beneath it */
+body.maya-shell #aeGear{width:34px;padding:0;justify-content:center;flex-shrink:0;order:99;color:var(--ink-dim)}
+body.maya-shell #aeGear[aria-expanded="true"]{color:var(--amber);border-color:rgba(var(--amber-rgb),.5)}
+body.maya-shell .ae-menu{left:auto;right:10px;top:calc(100% + 6px);max-height:calc(100vh - 76px);max-height:calc(100dvh - 76px);overflow-y:auto;scrollbar-width:thin}
+
+/* harness settings, inside the cog */
+.ae-harness{margin:2px 4px 6px;padding:4px 8px 8px;border:1px solid var(--line);border-radius:var(--radius-md);background:rgba(var(--ink-rgb),.022)}
+.ae-hrow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 0}
+.ae-hrow + .ae-hrow{border-top:1px solid var(--line)}
+.ae-hlabel{flex:0 0 68px;font:500 12.5px/1.2 var(--sans);color:var(--ink-strong)}
+.ae-harness #thinkDrop{display:flex !important;position:static;flex-wrap:wrap;gap:4px;width:auto;max-width:none;padding:0;border:0;background:none;box-shadow:none;flex:1;min-width:0}
+.ae-harness #thinkDrop:empty{display:none !important}
+.ae-hlink{height:28px;padding:0 9px;border:1px solid var(--line);border-radius:6px;background:none;font:500 12px/1 var(--sans);color:var(--ink);cursor:pointer}
+.ae-hlink:hover,.ae-hlink:focus-visible{border-color:rgba(var(--amber-rgb),.4);color:var(--ink-strong);outline:none}
+.ae-harness #thinkDrop .think-item{display:inline-flex;width:auto;height:28px;align-items:center;padding:0 9px;border:1px solid var(--line);border-radius:6px;font:500 12px/1 var(--sans);color:var(--ink-dim)}
+.ae-harness #thinkDrop .think-item:hover{border-color:rgba(var(--amber-rgb),.4);color:var(--ink-strong)}
+.ae-harness #thinkDrop .think-item[aria-checked="true"]{background:rgba(var(--amber-rgb),.14);border-color:rgba(var(--amber-rgb),.45);color:var(--ink-strong)}
+/* the plain on/off toggle shows only when the body offers no levels */
+.ae-harness #thinkToggle{display:none}
+.ae-harness:has(#thinkDrop:empty) #thinkToggle{display:inline-flex}
+.ae-liveries{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
+.ae-livery{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 9px 0 5px;background:none;border:1px solid var(--line);border-radius:6px;font:500 12px/1 var(--sans);color:var(--ink-dim);cursor:pointer}
+.ae-livery i{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px;border:1px solid;box-sizing:border-box}
+.ae-livery u{width:8px;height:8px;border-radius:50%;text-decoration:none}
+.ae-livery:hover{border-color:rgba(var(--amber-rgb),.4);color:var(--ink-strong)}
+.ae-livery[aria-checked="true"]{border-color:rgba(var(--amber-rgb),.5);background:rgba(var(--amber-rgb),.1);color:var(--ink-strong)}
+.ae-livery:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.ae-menu .ae-mhead-go{margin-top:2px}
+
+/* narrower: names give way to icons, the lead chip keeps its words */
+@media (max-width:1280px){
+  body.maya-shell #brainPill{max-width:150px}
+  body.maya-shell #headingField .compass-dial{max-width:120px}
+  body.maya-shell #dronePill{max-width:120px}
+}
+@media (max-width:1180px){
+  /* the names step aside; the icon, the meter and the tooltip remain */
+  body.maya-shell #droneLabel,
+  body.maya-shell #dronePill .chip-caret,
+  body.maya-shell #brainLabel,
+  body.maya-shell #brainPill .chip-caret{display:none}
+  /* icon-sized now: they hold their size; the lead chip and the heading give way */
+  body.maya-shell #brainField,
+  body.maya-shell #droneField{flex-shrink:0}
+  body.maya-shell #sigLead{min-width:110px}
+}
+@media (max-width:1100px){
+  body.maya-shell #sigMemory .sig-text,
+  body.maya-shell #sigVault .sig-text{display:none}
+}
+@media (max-width:640px){
+  /* two rows: the triad and the cog, then the signals */
+  body.maya-shell .keybar{flex-wrap:wrap;row-gap:8px;padding:9px 12px 9px 58px}
+  body.maya-shell .triad-tabs{min-width:0}
+  body.maya-shell .triad-tab{padding:6px 9px}
+  body.maya-shell #headingField .compass-dial{max-width:none;width:100%}
+  body.maya-shell .sig-meter{display:none}
+  body.maya-shell .ae-menu{right:8px;left:8px;max-width:none;min-width:0}
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   THE LIVERY LAYER. The shared chat sheet (aedelgard-chat.css) now reads the
+   same livery tokens as everything else, so these restatements are belt and
+   braces: they pin its main surfaces for any page or vendored sheet that still
+   arrives with literals. Under Obsidian Gold they resolve to the shared sheet's
+   own values, so the default look is unchanged to the pixel.
+   ════════════════════════════════════════════════════════════════════════ */
+html[data-livery]:not([data-livery="obsidian-gold"]) body{background:var(--bg);color:var(--ink)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .composer{background:var(--surface-1);border-top-color:var(--line)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .cwrap{background:var(--surface-2);border-color:rgba(var(--ink-rgb),.16)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .cwrap textarea,
+html[data-livery]:not([data-livery="obsidian-gold"]) .cwrap > #input{color:var(--ink-strong)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .send{background:var(--amber);color:var(--on-amber)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .send:disabled{background:rgba(var(--amber-rgb),.55);color:var(--on-amber)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .msg{border-color:rgba(var(--ink-rgb),.09);background:rgba(var(--ink-rgb),.022)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .msg.user .role-badge{background:var(--amber);color:var(--on-amber);border-color:rgba(var(--amber-rgb),.85)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .msg.assistant .role-badge{background:rgba(var(--amber-rgb),.12);color:var(--amber);border-color:rgba(var(--amber-rgb),.32)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .body{color:var(--ink-bright)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .msg.user .body{color:var(--ink)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .body h1,
+html[data-livery]:not([data-livery="obsidian-gold"]) .body h2,
+html[data-livery]:not([data-livery="obsidian-gold"]) .body h3,
+html[data-livery]:not([data-livery="obsidian-gold"]) .body strong,
+html[data-livery]:not([data-livery="obsidian-gold"]) .empty h1{color:var(--ink-strong)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .body pre{background:var(--surface-1);color:var(--ink-bright)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .body code{background:var(--surface-2)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .cachepanel{background:var(--surface-1)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .panel-toggle{background:var(--surface-2)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .ctx-rail{background:var(--panel)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .ctx-fill{background:var(--amber)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .panel-head{color:var(--amber)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .msg .msg-menu{background:var(--surface-3)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .triad-tabs{background:var(--surface-3);border-color:rgba(var(--ink-rgb),.12)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .triad-tab{color:var(--ink-dim)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .triad-tab:hover,
+html[data-livery]:not([data-livery="obsidian-gold"]) .triad-tab.active{color:var(--ink-strong)}
+html[data-livery]:not([data-livery="obsidian-gold"]) body.maya-shell #mayaSidebar{background:var(--panel) !important;border-right-color:rgba(var(--ink-rgb),.1) !important}
+html[data-livery]:not([data-livery="obsidian-gold"]) .tb-btn{color:var(--amber)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .compass-dial{color:var(--amber)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .maya-ws-canvas{background:var(--bg);color:var(--ink-strong)}
+html[data-livery]:not([data-livery="obsidian-gold"]) .mwc-card{background:var(--surface-2);border-color:rgba(var(--ink-rgb),.12)}
+
+/* the doors (aedelgard-nav.js): drawn from the body's own reports */
+.mwc-title{margin:4px 0;color:var(--ink-strong);font-weight:600}
+h2.mwc-title{font-size:20px}h3.mwc-title{font-size:15px}
+.mwc-eyebrow{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--amber)}
+.mwc-note{margin:4px 0 0;color:var(--muted);font-size:12.5px;line-height:1.5}
+.mwc-value{margin:6px 0 0;color:var(--ink-strong);font-size:16px}
+.mwc-chip{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:9px;border:1px solid var(--line);font-size:10.5px;font-weight:400;color:var(--muted);letter-spacing:.04em}
+.mwc-option{display:block;width:100%;text-align:left;margin-top:8px;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font:inherit;cursor:pointer}
+.mwc-option:hover,.mwc-option:focus-visible{border-color:rgba(var(--amber-rgb),.6);outline:none}
+.mwc-option small{display:block;margin-top:3px;color:var(--muted);font-size:12px}
+.mwc-check{margin-top:6px}.mwc-check.ok strong{color:var(--ok)}.mwc-check.bad strong{color:var(--bad)}
+.mwc-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mwc-row > strong{flex:1 1 200px;min-width:0}
+.mwc-stack{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.mwc-input{flex:1 1 220px;min-width:0;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+.mwc-input:focus-visible{outline:none;border-color:rgba(var(--amber-rgb),.6)}
+.mwc-wrap .tb-btn[aria-pressed="true"]{border-color:var(--amber);color:var(--amber)}
+@media (max-width:760px){.mwc-grid-2,.mwc-grid-3{grid-template-columns:1fr}}
+
+/* signal bar: order of the row, and the elements it re-states stay out of flow */
+body.maya-shell .keybar > .triad-tabs{order:0;flex-shrink:0}
+body.maya-shell #sigLead{order:1}
+body.maya-shell #brainField{order:2}
+body.maya-shell #headingField{order:3}
+body.maya-shell #droneField{order:4}
+body.maya-shell #tideChip{order:5;height:34px;box-sizing:border-box;flex-shrink:0}
+body.maya-shell #sigMemory{order:6}
+body.maya-shell #sigVault{order:7}
+body.maya-shell #statusLine{position:absolute !important;width:0 !important}
+body.maya-shell #shadowDot{position:absolute;opacity:0;pointer-events:none}
+@media (max-width:640px){
+  /* phone: the triad and the cog; then whose move it is; then the signals */
+  body.maya-shell .keybar > .triad-tabs{order:1;flex:1 1 auto}
+  body.maya-shell #aeGear{order:2}
+  body.maya-shell #sigLead{order:3;flex:1 1 120px;min-width:0;margin-left:-44px}
+  body.maya-shell #brainField{order:4}
+  body.maya-shell #droneField{order:5}
+  body.maya-shell #tideChip{order:6}
+  body.maya-shell #sigMemory{order:7}
+  body.maya-shell #sigVault{order:8}
+  body.maya-shell #headingField{order:9;flex:1 1 100%;margin-left:-44px}
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   THE ENGINE BLOCK (signal-bar.js). The foot of the sidebar: which brain and
+   which drone carry the mind, where this mind lives, and the runes.
+   ════════════════════════════════════════════════════════════════════════ */
+body.maya-shell #mayaSidebar .ae-engine{order:99;margin-top:auto;display:flex;flex-direction:column;gap:6px;padding:12px 2px 2px;border-top:1px solid var(--line)}
+body.maya-shell.ae-engine-docked #aeEngine #brainField,
+body.maya-shell.ae-engine-docked #aeEngine #droneField{display:flex;align-items:center;gap:8px;min-width:0;width:100%}
+body.maya-shell.ae-engine-docked #aeEngine #brainPill,
+body.maya-shell.ae-engine-docked #aeEngine #dronePill{flex:1 1 auto;min-width:0;max-width:none;justify-content:flex-start}
+body.maya-shell.ae-engine-docked #aeEngine #brainField,
+body.maya-shell.ae-engine-docked #aeEngine #droneField{order:0}
+body.maya-shell.ae-engine-docked #aeEngine .sig-meter{width:24px}
+body.maya-shell.ae-engine-docked #aeEngine #brainLabel,
+body.maya-shell.ae-engine-docked #aeEngine #droneLabel{display:block;flex:1 1 auto;text-align:left}
+body.maya-shell.ae-engine-docked #aeEngine .chip-caret{display:inline-block;margin-left:auto}
+/* the pickers open upward, clear of the sidebar's own scroll */
+body.maya-shell.ae-engine-docked #aeEngine .brain-drop{position:fixed;top:auto;right:auto;left:12px;bottom:calc(var(--engine-h, 150px) + 24px);max-height:calc(100vh - var(--engine-h, 150px) - 44px);max-height:calc(100dvh - var(--engine-h, 150px) - 44px);overflow-y:auto;z-index:3200}
+.ae-engine-foot{order:9;display:flex;flex-direction:column;gap:2px;padding:4px 8px 0}
+.ae-engine-meta{display:flex;align-items:center;gap:7px;font:10px/1.5 var(--mono);letter-spacing:.03em;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ae-engine-dot{width:6px;height:6px;border-radius:50%;background:var(--ok);flex-shrink:0}
+.ae-engine-meta[data-online="no"] .ae-engine-dot{background:var(--bad)}
+.ae-engine-runes{padding:6px 0 4px;font-size:11px;letter-spacing:.16em;color:rgba(var(--ink-rgb),.2);user-select:none;cursor:default;transition:color .25s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ae-engine-runes:hover{color:var(--amber)}
+/* narrow: the drawer keeps the foot; the pickers are back in the bar */
+body.maya-shell:not(.ae-engine-docked) #mayaSidebar .ae-engine{padding-top:8px}
+/* in the engine block the icons lead; the words would squeeze the model's name */
+body.maya-shell #aeEngine .kf-label{display:none}
+/* in the engine block the context meter is a hairline along the chip's foot, so the model's name has the row */
+body.maya-shell.ae-engine-docked #aeEngine #brainPill{position:relative}
+body.maya-shell.ae-engine-docked #aeEngine .sig-meter{position:absolute;left:9px;right:9px;bottom:3px;width:auto;height:2px}
+
+/* ════════════════════════════════════════════════════════════════════════
+   THE KEPT FLAME. The point at the heart of the keystone shows the mind's
+   state (signal-bar.js sets body[data-pulse]): it breathes while the mind
+   works, beats slowly while it waits on you, and goes out when the body
+   cannot be reached. Still, under reduced motion.
+   ════════════════════════════════════════════════════════════════════════ */
+.ae-tile circle{transform-box:fill-box;transform-origin:center;transition:opacity .4s ease}
+.ae-tile rect{transition:opacity .4s ease}
+body[data-pulse="mind"] #mayaSidebar .ae-tile circle{animation:aeFlame 1.5s ease-in-out infinite}
+body[data-pulse="you"] #mayaSidebar .ae-tile circle{animation:aeFlame 3.2s ease-in-out infinite}
+body[data-pulse="offline"] #mayaSidebar .ae-tile circle{opacity:0}
+body[data-pulse="offline"] #mayaSidebar .ae-tile rect{opacity:.45}
+@keyframes aeFlame{0%,100%{transform:scale(1)}50%{transform:scale(2.3)}}
+@media (prefers-reduced-motion:reduce){
+  body[data-pulse] #mayaSidebar .ae-tile circle{animation:none}
+  body[data-pulse="mind"] #mayaSidebar .ae-tile circle{transform:scale(1.8)}
+}
+/* a remembered brain name, not yet confirmed by the body */
+#brainPill[data-unconfirmed] #brainLabel{opacity:.6}

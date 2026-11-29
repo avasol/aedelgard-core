@@ -1,0 +1,44 @@
+# PINNED below 1.0 (2026-10-02): anthropic 1.x swapped httpx for httpx2. The
+# Mac shell v0.26.6 was built fresh, pulled 1.11, and crashed on every boot.
+# A shell bundles whatever pip resolved on build day, so an open upper bound
+# means each platform ships a different SDK. Lift the pin deliberately, with
+# the gate, never by drift.
+anthropic>=0.52.0,<1
+# Used directly by harness/providers.py (broker + OpenAI-dialect clients).
+# It used to arrive transitively via anthropic; 1.x no longer brings it.
+httpx>=0.27,<1
+discord.py>=2.5.0
+Flask>=3.0.0
+python-dotenv>=1.0.0
+mempalace==3.8.0  # PINNED EXACT (2026-08-26): vendor/mempalace_patches hand-patches miner.py+searcher.py; bumping requires re-applying the Living Memory extension (see vendor/mempalace_patches/README.md) — never let >= silently drift this
+
+# IANA tz database for zoneinfo on Windows (no system tz db) — body packaging
+tzdata
+
+# Native app window for the body (Windows/macOS). Optional: the launcher
+# falls back to the system browser if it (or its OS backend) is unavailable.
+# Installed per-OS in CI, not here, to avoid Linux GTK bundling complexity.
+
+# Native presence stack (Windows body: WebView2 embedded window + system tray).
+# body_launch.py degrades SILENTLY to browser/headless without these — they are
+# load-bearing for the v0.6.x "native presence" feature. (v0.6.0 shipped hollow
+# because they were absent here; pyinstaller hiddenimports bundle nothing that
+# pip never installed.)
+pywebview; sys_platform == "win32"
+pystray; sys_platform == "win32"
+pillow; sys_platform == "win32"
+# The blind vault (harness/mind_sync.py) seals with AES-256-GCM + HKDF.
+# Absent from here = absent from the frozen body = "No module named
+# 'cryptography'" on Seal & push (field report 2026-07-08, v0.7.1..v0.9.1
+# shipped the vault hollow — the v0.6.0 lesson, second verse).
+cryptography
+
+# WinRT projection for the MSIX StartupTask heal (body_launch, v0.21.1 THE
+# KEPT DAWN). Windows preserves the recorded StartupTask state across package
+# updates, so pre-v0.17.0 installs (Enabled=false era) never auto-start no
+# matter what the manifest declares — the heal needs the live API. Absent =>
+# the heal degrades to a log line (the v0.6.0 lesson: hiddenimports bundle
+# nothing that pip never installed).
+winrt-runtime; sys_platform == "win32"
+winrt-Windows.ApplicationModel; sys_platform == "win32"
+winrt-Windows.Foundation; sys_platform == "win32"

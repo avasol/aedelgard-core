@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Media — Aedelgard</title>
+<style>
+/* The media page wears the same cloth as the Tower: aedelgard-chat.css tokens. */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--amber:#e8b878;--ink:#cdc4b5;--bg:#0a0908;--panel:#100e0b;--line:rgba(245,235,220,.08);--mono:'JetBrains Mono',ui-monospace,Consolas,monospace;--sans:'Schibsted Grotesk',system-ui,sans-serif}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+a{color:var(--amber)}
+.top{display:flex;align-items:center;gap:14px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel);flex-shrink:0}
+.wordmark{font-size:17px;font-weight:600;color:var(--ink-strong);letter-spacing:-.02em}
+.wordmark small{display:block;font-family:var(--mono);font-size:9.5px;color:#6b6353;letter-spacing:.04em}
+.top .spacer{flex:1}
+.pill{font-family:var(--mono);font-size:10.5px;color:#8d8474;border:1px solid var(--line);border-radius:99px;padding:4px 11px}
+.btn{background:var(--surface-2);border:1px solid var(--line);border-radius:9px;color:var(--ink-bright);font-family:var(--mono);font-size:12px;padding:8px 14px;cursor:pointer;transition:.15s}
+.btn:hover{border-color:rgba(var(--amber-rgb),.4);color:var(--amber)}
+.btn.primary{background:var(--amber);color:#211c14;border-color:transparent;font-weight:600}
+.btn.primary:hover{filter:brightness(1.08);color:#211c14}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.main{flex:1;overflow-y:auto;padding:34px 22px 60px}
+.wrap{max-width:1100px;margin:0 auto}
+h2.sec{font-size:13px;font-family:var(--mono);letter-spacing:.14em;color:var(--amber);margin:38px 0 6px;text-transform:uppercase}
+h2.sec:first-child{margin-top:0}
+p.lede{font-size:14.5px;color:#9a9082;line-height:1.6;margin:0 0 16px;max-width:640px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:18px 20px;margin-bottom:14px}
+.k{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:#6b6353;text-transform:uppercase;margin-bottom:6px}
+.v{font-size:15px;color:var(--ink-bright)}
+.note{font-family:var(--mono);font-size:10.5px;color:#6b6353;line-height:1.6;margin-top:10px}
+/* filters */
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.chip{background:var(--surface-2);border:1px solid var(--line);border-radius:99px;color:#8d8474;font-family:var(--mono);font-size:11.5px;padding:6px 13px;cursor:pointer;transition:.15s}
+.chip:hover{border-color:rgba(var(--amber-rgb),.4);color:var(--amber)}
+.chip.on{background:rgba(var(--amber-rgb),.1);border-color:rgba(var(--amber-rgb),.5);color:var(--amber)}
+.searchrow{display:flex;gap:10px;margin-bottom:20px}
+.keeprow{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center;font-size:13px}
+.keeprow input[type=text]{flex:1;min-width:220px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--ink);font-family:var(--mono);font-size:12px;padding:8px 10px}
+.keeprow .note{margin:0}
+.searchrow input{flex:1;background:var(--surface-2);border:1px solid var(--line);border-radius:9px;color:#ece4d6;font-family:var(--sans);font-size:14px;padding:10px 14px;outline:none}
+.searchrow input:focus{border-color:rgba(var(--amber-rgb),.4)}
+/* timeline */
+.day{margin:26px 0 10px;font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--amber);text-transform:uppercase}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:10px;transition:border-color .3s,box-shadow .3s}
+.tile.flash{border-color:rgba(var(--amber-rgb),.7);box-shadow:0 0 0 2px rgba(var(--amber-rgb),.25)}
+.tile .box{aspect-ratio:1 / 1;width:100%;border-radius:8px;overflow:hidden;background:var(--surface-2);display:flex;align-items:center;justify-content:center}
+.tile .box img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.tile .box audio{width:100%;padding:0 6px}
+.tile .box .name{font-size:13px;color:var(--ink-bright);padding:10px;text-align:center;word-break:break-word;overflow:hidden}
+.tile .cap{font-size:12.5px;color:var(--ink);line-height:1.45;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile .sub{font-family:var(--mono);font-size:10.5px;color:#8d8474;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile details{margin:6px 0}
+.tile details summary{cursor:pointer;font-family:var(--mono);font-size:10.5px;color:#8d8474}
+.tile details .p{font-size:12px;color:#b3aa9b;line-height:1.5;white-space:pre-wrap;margin-top:5px}
+.tile details .prov{font-family:var(--mono);font-size:10.5px;color:#8d8474;margin-top:5px}
+.tile details .meta{font-family:var(--mono);font-size:10px;color:#6b6353;margin-top:5px}
+.tile .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tile .row .btn{font-size:10.5px;padding:5px 9px;border-radius:7px}
+/* the full-size viewer */
+#viewer{position:fixed;inset:0;z-index:50;background:rgba(6,5,4,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;cursor:zoom-out}
+#viewer[hidden]{display:none}
+#viewer img{max-width:92vw;max-height:88vh;object-fit:contain;border-radius:8px;cursor:default}
+#viewer .vmeta{max-width:92vw;text-align:center}
+#viewer .vcap{font-size:14px;color:var(--ink-bright);line-height:1.5}
+#viewer .vprompt{font-family:var(--mono);font-size:11px;color:#8d8474;line-height:1.5;margin-top:6px;white-space:pre-wrap}
+#viewer .vclose{position:absolute;top:16px;right:20px;background:var(--surface-2);border:1px solid var(--line);border-radius:9px;color:var(--ink-bright);font-size:20px;line-height:1;padding:6px 12px;cursor:pointer}
+#viewer .vclose:hover{border-color:rgba(var(--amber-rgb),.4);color:var(--amber)}
+.footnav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:34px 0 6px;padding-top:20px;border-top:1px solid var(--line)}
+.footnav a{display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border:1px solid var(--line);border-radius:9px;font-family:var(--mono);font-size:12.5px;font-weight:600;color:var(--ink-bright);text-decoration:none;background:var(--surface-2)}
+.footnav a:hover{border-color:rgba(var(--amber-rgb),.4);color:var(--amber)}
+.footnav a.home{border-color:rgba(var(--amber-rgb),.5);color:var(--amber);background:rgba(var(--amber-rgb),.06)}
+.footer{font-family:var(--mono);font-size:10px;color:#5f594c;text-align:center;padding:20px 0 4px}
+</style>
+<link rel="stylesheet" href="/static/aedelgard-uniform.css">
+</head>
+<body>
+<header class="top">
+  <div class="wordmark">Aedelgard<small>the library — everything made or received</small></div>
+  <span class="pill">local · private</span>
+  <div class="spacer"></div>
+  <button class="btn" onclick="location.href='/chat'">Chat</button>
+</header>
+
+<div class="main"><div class="wrap">
+  <h2 class="sec">Media</h2>
+  <p class="lede">Every image, sound and document your mind made or was given — kept on this
+  disk, in the open, by day. Open one, take a copy, or let it go.</p>
+
+  <div class="card" id="mediaSettings">
+    <div class="k">Keeping</div>
+    <div class="keeprow">
+      <label><input type="checkbox" id="mediaKeepPrompts"> Keep prompts</label>
+      <label for="mediaMirror">Copy every item to a folder</label>
+      <input id="mediaMirror" type="text" placeholder="An absolute folder path. Leave empty to turn copying off.">
+      <button class="btn" id="mediaSettingsSave" onclick="saveMediaSettings()">Save</button>
+      <span class="note" id="mediaSettingsMsg" role="status"></span>
+    </div>
+  </div>
+
+  <div class="filters" id="kindchips">
+    <button class="chip on" data-kind="">All</button>
+    <button class="chip" data-kind="image">Images</button>
+    <button class="chip" data-kind="audio">Sound</button>
+    <button class="chip" data-kind="document">Documents</button>
+  </div>
+  <div class="filters" id="originchips">
+    <button class="chip on" data-origin="">All</button>
+    <button class="chip" data-origin="made">Made</button>
+    <button class="chip" data-origin="received">Received</button>
+    <button class="chip" data-origin="imported">Imported</button>
+  </div>
+  <div class="searchrow">
+    <input id="q" placeholder="Search captions, prompts, names, sources…"
+           onkeydown="if(event.key==='Enter'){resetTimeline()}">
+    <button class="btn" onclick="resetTimeline()">Search</button>
+  </div>
+
+  <div id="timeline"><div class="note">loading…</div></div>
+  <div style="margin-top:18px"><button class="btn" id="more" style="display:none" onclick="loadMore()">Load more</button></div>
+
+  <template id="prompt-tpl"><details><summary>prompt</summary></details></template>
+
+  <nav class="footnav">
+    <a class="home" href="/chat">← Return to chat</a>
+    <a href="/">Status</a>
+  </nav>
+  <div class="footer">served by your own body at 127.0.0.1 — nothing here leaves this machine</div>
+</div></div>
+
+<div id="viewer" hidden>
+  <button class="vclose" id="viewer-close" aria-label="Close">×</button>
+  <img id="viewer-img" alt="">
+  <div class="vmeta">
+    <div class="vcap" id="viewer-cap"></div>
+    <div class="vprompt" id="viewer-prompt"></div>
+  </div>
+</div>
+
+<script>
+let KIND='', ORIGIN='', NEXT_BEFORE=null, LOADING=false;
+let IMAGES=[], VIEW_IDX=-1;
+
+function pickKind(btn){
+  KIND=btn.dataset.kind||'';
+  document.querySelectorAll('#kindchips .chip').forEach(c=>c.classList.toggle('on',c===btn));
+  resetTimeline();
+}
+function pickOrigin(btn){
+  ORIGIN=btn.dataset.origin||'';
+  document.querySelectorAll('#originchips .chip').forEach(c=>c.classList.toggle('on',c===btn));
+  resetTimeline();
+}
+document.querySelectorAll('#kindchips .chip').forEach(b=>b.onclick=()=>pickKind(b));
+document.querySelectorAll('#originchips .chip').forEach(b=>b.onclick=()=>pickOrigin(b));
+
+function mediaUrl(it){ return '/api/media/'+encodeURIComponent(it.id); }
+
+/* ── the full-size viewer ─────────────────────────────────────────── */
+function openViewer(it){
+  VIEW_IDX=IMAGES.findIndex(x=>x.id===it.id);
+  if(VIEW_IDX<0){IMAGES.push(it); VIEW_IDX=IMAGES.length-1;}
+  renderViewer();
+  document.getElementById('viewer').hidden=false;
+}
+function renderViewer(){
+  const it=IMAGES[VIEW_IDX]; if(!it)return;
+  const img=document.getElementById('viewer-img');
+  img.src=mediaUrl(it);
+  img.alt=it.caption||it.name||'image';
+  document.getElementById('viewer-cap').textContent=it.caption||'';
+  document.getElementById('viewer-prompt').textContent=it.prompt||it.revised_prompt||'';
+}
+function closeViewer(){ document.getElementById('viewer').hidden=true; }
+function stepViewer(d){
+  if(!IMAGES.length)return;
+  VIEW_IDX=(VIEW_IDX+d+IMAGES.length)%IMAGES.length;
+  renderViewer();
+}
+document.getElementById('viewer').onclick=closeViewer;
+document.getElementById('viewer-close').onclick=closeViewer;
+document.addEventListener('keydown',e=>{
+  const v=document.getElementById('viewer');
+  if(v.hidden)return;
+  if(e.key==='Escape')closeViewer();
+  else if(e.key==='ArrowLeft')stepViewer(-1);
+  else if(e.key==='ArrowRight')stepViewer(1);
+});
+
+function buildCard(it){
+  const c=document.createElement('div');
+  c.className='tile'; c.id='m-'+it.id;
+  const box=document.createElement('div'); box.className='box';
+  if(it.kind==='image'){
+    const img=document.createElement('img');
+    img.setAttribute('loading','lazy');  /* loading="lazy" */
+    img.src=mediaUrl(it);
+    img.alt=it.caption||it.name||'image';
+    img.onclick=()=>openViewer(it);
+    box.appendChild(img);
+  } else if(it.kind==='audio'){
+    const au=document.createElement('audio');
+    au.controls=true; au.src=mediaUrl(it);
+    box.appendChild(au);
+  } else {
+    const nm=document.createElement('div'); nm.className='name';
+    nm.textContent=it.name||'document'; box.appendChild(nm);
+  }
+  c.appendChild(box);
+  const cap=document.createElement('div'); cap.className='cap';
+  cap.textContent=it.caption||'';
+  c.appendChild(cap);
+  const gen=it.generator||{};
+  const genline=[gen.backend,gen.model].filter(Boolean).join(' · ');
+  const subline=genline||it.origin||'';
+  if(subline){
+    const s=document.createElement('div'); s.className='sub'; s.textContent=subline; c.appendChild(s);
+  }
+  /* <details> holds the prompt, the vendor's revised prompt, provenance and time */
+  const det=document.getElementById('prompt-tpl').content.firstChild.cloneNode(true);
+  if(it.prompt){
+    const p=document.createElement('div'); p.className='p'; p.textContent=it.prompt; det.appendChild(p);
+  }
+  if(it.revised_prompt){
+    const rp=document.createElement('div'); rp.className='p';
+    rp.textContent='revised: '+it.revised_prompt; det.appendChild(rp);
+  }
+  if(it.based_on){
+    const b=document.createElement('div'); b.className='prov';
+    const a=document.createElement('a'); a.href='#m-'+it.based_on; a.textContent='based on';
+    a.onclick=()=>{
+      const el=document.getElementById('m-'+it.based_on);
+      if(el){el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'),1200);}
+    };
+    b.appendChild(a); det.appendChild(b);
+  }
+  const prov=[it.channel,it.brain].filter(Boolean).join(' · ');
+  if(prov){
+    const pv=document.createElement('div'); pv.className='prov'; pv.textContent=prov; det.appendChild(pv);
+  }
+  const meta=document.createElement('div'); meta.className='meta';
+  const when=it.ts?new Date(it.ts).toLocaleString():'';
+  const size=it.size?((it.size/1024).toFixed(1)+' kB'):'';
+  meta.textContent=[when,size,it.origin].filter(Boolean).join(' · ');
+  det.appendChild(meta);
+  c.appendChild(det);
+  const row=document.createElement('div'); row.className='row';
+  const open=document.createElement('button'); open.className='btn'; open.textContent='Open';
+  open.onclick=()=>window.open(mediaUrl(it),'_blank');
+  const dl=document.createElement('button'); dl.className='btn'; dl.textContent='Download';
+  dl.onclick=()=>{location.href=mediaUrl(it)+'?download=1'};
+  const del=document.createElement('button'); del.className='btn'; del.textContent='Delete';
+  del.style.borderColor='#4a2a2c'; del.style.color='#d98a8a';
+  del.onclick=async()=>{
+    if(!confirm('Delete this '+(it.kind||'item')+'? This cannot be undone.'))return;
+    const rr=await fetch(mediaUrl(it),{method:'DELETE'});
+    if(rr.ok){const el=document.getElementById('m-'+it.id); if(el)el.remove();}
+    else{const j=await rr.json().catch(()=>({}));alert(j.error||'could not delete')}
+  };
+  row.appendChild(open); row.appendChild(dl); row.appendChild(del);
+  c.appendChild(row);
+  return c;
+}
+
+function appendItems(items){
+  const tl=document.getElementById('timeline');
+  let lastDay=null, grid=null;
+  items.forEach(it=>{
+    const day=it.day||(it.ts?it.ts.slice(0,10):'');
+    if(day!==lastDay){
+      const h=document.createElement('h3'); h.className='day'; h.textContent=day||'undated';
+      tl.appendChild(h);
+      grid=document.createElement('div'); grid.className='grid';
+      tl.appendChild(grid);
+      lastDay=day;
+    }
+    if(it.kind==='image')IMAGES.push(it);
+    grid.appendChild(buildCard(it));
+  });
+}
+
+async function fetchPage(before){
+  const p=new URLSearchParams();
+  if(KIND)p.set('kind',KIND);
+  if(ORIGIN)p.set('origin',ORIGIN);
+  const q=document.getElementById('q').value.trim();
+  if(q)p.set('q',q);
+  if(before)p.set('before',before);
+  const r=await fetch('/api/media?'+p.toString());
+  return await r.json();
+}
+
+async function resetTimeline(){
+  const tl=document.getElementById('timeline');
+  tl.innerHTML='<div class="note">loading…</div>';
+  NEXT_BEFORE=null; IMAGES=[];
+  try{
+    const d=await fetchPage(null);
+    tl.innerHTML='';
+    const items=d.items||[];
+    if(!items.length){tl.innerHTML='<div class="note">Nothing made or received yet.</div>';}
+    else{appendItems(items);}
+    NEXT_BEFORE=d.next_before||null;
+    document.getElementById('more').style.display=NEXT_BEFORE?'inline-block':'none';
+  }catch(e){tl.innerHTML='<div class="note">media unavailable</div>'}
+}
+
+async function loadMore(){
+  if(LOADING||!NEXT_BEFORE)return;
+  LOADING=true;
+  try{
+    const d=await fetchPage(NEXT_BEFORE);
+    appendItems(d.items||[]);
+    NEXT_BEFORE=d.next_before||null;
+    document.getElementById('more').style.display=NEXT_BEFORE?'inline-block':'none';
+  }catch(e){}
+  LOADING=false;
+}
+
+async function loadMediaSettings(){
+  try{
+    const j=await (await fetch('/api/media/settings')).json();
+    document.getElementById('mediaKeepPrompts').checked=!!j.keep_prompts;
+    document.getElementById('mediaMirror').value=j.mirror_dir||'';
+  }catch(e){}
+}
+async function saveMediaSettings(){
+  const m=document.getElementById('mediaSettingsMsg');
+  const body={keep_prompts:document.getElementById('mediaKeepPrompts').checked,
+              mirror_dir:document.getElementById('mediaMirror').value.trim()};
+  try{
+    const r=await fetch('/api/media/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j=await r.json().catch(()=>({}));
+    m.textContent=r.ok?'Saved':(j.error||'Could not save.');
+  }catch(e){m.textContent='Aedelgard did not answer.';}
+  setTimeout(()=>{m.textContent='';},2500);
+}
+
+resetTimeline();
+loadMediaSettings();
+</script>
+<script>(function(){fetch('/static/aedelgard-nav.js').then(function(r){var ct=(r.headers.get('content-type')||'');if(r.ok&&ct.indexOf('javascript')!==-1)return r.text();return '';}).then(function(code){if(code){var s=document.createElement('script');s.textContent=code;document.body.appendChild(s);}}).catch(function(){});})();</script>
+</body>
+</html>

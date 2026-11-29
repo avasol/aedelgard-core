@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The palace — Aedelgard</title>
+<style>
+/* The palace, walked. Tokens come from aedelgard-uniform.css; this sheet is
+   only the stage, its overlays and the reading panel. */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;display:flex;height:100vh;height:100dvh;overflow:hidden}
+button{font:inherit;color:inherit}
+kbd{font:10px/1.5 var(--mono);color:var(--ink-dim);border:1px solid var(--line);border-radius:4px;padding:0 5px;background:rgba(var(--ink-rgb),.03)}
+.pl-stage{position:relative;flex:1;min-width:0;overflow:hidden;background:var(--bg)}
+.pl-stage canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none;outline:none}
+.pl-stage canvas:active{cursor:grabbing}
+.pl-nogl canvas{display:none}
+/* overlays */
+.pl-hud{position:absolute;left:16px;right:16px;top:14px;display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px 12px;pointer-events:none;z-index:12}
+.pl-hud > *{pointer-events:auto}
+.pl-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:34px;padding:0 10px;background:rgba(16,14,11,.82);border:1px solid var(--line);border-radius:var(--radius-sm);font:500 13px/1.3 var(--sans);color:var(--ink-dim);min-width:0}
+.pl-crumbs button{background:none;border:0;padding:2px 0;color:var(--ink-strong);cursor:pointer;border-bottom:1px solid transparent}
+.pl-crumbs button:hover{color:var(--amber);border-bottom-color:rgba(var(--amber-rgb),.5)}
+.pl-crumbs i{color:var(--faint);font-style:normal}
+.pl-crumbs em{font:11px/1.4 var(--mono);color:var(--faint);font-style:normal;margin-left:6px}
+.pl-tools{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.pl-find{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;background:rgba(16,14,11,.82);border:1px solid var(--line);border-radius:var(--radius-sm)}
+.pl-find:focus-within{border-color:rgba(var(--amber-rgb),.45)}
+.pl-find svg{color:var(--faint)}
+.pl-find input{width:150px;background:none;border:0;outline:0;color:var(--ink-strong);font:13px var(--sans)}
+.pl-find input::placeholder{color:var(--faint)}
+.pl-layers{display:flex;gap:2px;padding:2px;background:rgba(16,14,11,.82);border:1px solid var(--line);border-radius:var(--radius-sm)}
+.pl-layers button{height:28px;padding:0 10px;background:none;border:0;border-radius:5px;font:500 12px var(--sans);color:var(--faint);cursor:pointer}
+.pl-layers button[aria-pressed="true"]{background:rgba(var(--amber-rgb),.1);color:var(--ink-strong)}
+.pl-legend{position:absolute;left:16px;bottom:14px;right:16px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+.pl-legend button{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;background:rgba(16,14,11,.82);border:1px solid var(--line);border-radius:99px;font:11px var(--mono);color:var(--ink-dim);cursor:pointer}
+.pl-legend button[aria-pressed="false"]{opacity:.4;text-decoration:line-through}
+.pl-legend i,.pl-chip i{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.pl-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.pl-labels > *{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform}
+.pl-wing{font:500 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.pl-room,.pl-entity{pointer-events:auto;display:inline-flex;align-items:baseline;gap:7px;padding:3px 8px;background:rgba(10,9,8,.55);border:1px solid transparent;border-radius:6px;font:500 12px/1.3 var(--sans);color:var(--ink-strong);cursor:pointer}
+.pl-room span{font:10px var(--mono);color:var(--faint)}
+.pl-entity{font:11px/1.3 var(--mono);color:var(--ink-dim);padding:2px 6px}
+.pl-room:hover,.pl-entity:hover{border-color:rgba(var(--amber-rgb),.4);color:var(--amber)}
+.pl-tip{position:absolute;left:0;top:0;max-width:280px;padding:5px 9px;background:var(--surface-3);border:1px solid var(--line);border-radius:6px;font:12px/1.45 var(--sans);color:var(--ink-strong);pointer-events:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-notice{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);max-width:min(520px,90%);padding:8px 14px;background:var(--surface-3);border:1px solid rgba(var(--amber-rgb),.35);border-radius:var(--radius-sm);font:13px/1.45 var(--sans);color:var(--ink-strong)}
+/* the reading panel */
+.pl-side{position:fixed;top:62px;right:16px;width:340px;max-height:calc(100vh - 82px);height:auto;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius-md);background:rgba(16,14,11,.84);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);min-height:0;z-index:10;box-shadow:0 16px 40px rgba(0,0,0,.55)}
+.pl-close{display:none;position:absolute;top:8px;right:8px;width:32px;height:32px;background:none;border:1px solid var(--line);border-radius:var(--radius-sm);color:var(--ink-dim);cursor:pointer;font-size:16px;line-height:1}
+.pl-panel{flex:1;overflow-y:auto;padding:22px 20px 28px;scrollbar-width:thin}
+.pl-panel[aria-busy="true"]{opacity:.6}
+.pl-eyebrow{font:500 10px/1.5 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--amber);margin:22px 0 8px}
+.pl-eyebrow:first-child{margin-top:0}
+.pl-title{font-size:21px;font-weight:600;letter-spacing:-.02em;color:var(--ink-strong);margin-bottom:10px;overflow-wrap:anywhere}
+.pl-dim{font-size:13.5px;line-height:1.6;color:var(--ink-dim)}
+.pl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font:11px var(--mono);color:var(--faint);margin-bottom:12px}
+.pl-chip{display:inline-flex;align-items:center;gap:6px;color:var(--ink-dim);font:11px var(--mono)}
+.pl-where{color:var(--ink-dim)}
+.pl-stale{color:#d98a7a;border:1px solid rgba(217,138,122,.35);border-radius:99px;padding:0 7px}
+.pl-text{font-size:14px;line-height:1.7;color:var(--ink-bright);white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow-y:auto;padding:12px 14px;background:rgba(var(--ink-rgb),.022);border:1px solid var(--line);border-radius:var(--radius-md);scrollbar-width:thin}
+.pl-facts{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:12px;font-size:12.5px}
+.pl-facts dt{font:10px/1.9 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.pl-facts dd{color:var(--ink-dim);overflow-wrap:anywhere}
+.pl-link{background:none;border:0;padding:0;color:var(--amber);cursor:pointer;font-size:12.5px;text-align:left}
+.pl-link:hover{text-decoration:underline}
+.pl-ents{display:flex;flex-wrap:wrap;gap:6px}
+.pl-ent{font:11px/1 var(--mono);color:var(--ink-dim);background:none;border:1px solid var(--line);border-radius:99px;padding:5px 9px}
+button.pl-ent{cursor:pointer;color:var(--ink-strong);border-color:rgba(var(--amber-rgb),.3)}
+button.pl-ent:hover{color:var(--amber);border-color:var(--amber)}
+.pl-hits,.pl-triples,.pl-halls,.pl-keys{list-style:none}
+.pl-hits li{border-top:1px solid var(--line)}
+.pl-hits li:last-child{border-bottom:1px solid var(--line)}
+.pl-hits button{display:block;width:100%;text-align:left;background:none;border:0;padding:10px 4px;cursor:pointer}
+.pl-hits button:hover{background:rgba(var(--amber-rgb),.05)}
+.pl-hit-top{display:flex;align-items:center;gap:8px;font:11px var(--mono);color:var(--faint)}
+.pl-dist{margin-left:auto}
+.pl-prev{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px;font-size:13px;line-height:1.5;color:var(--ink-dim)}
+.pl-hits button:hover .pl-prev{color:var(--ink-strong)}
+.pl-back{margin-top:18px;height:34px;padding:0 14px;background:none;border:1px solid var(--line);border-radius:var(--radius-sm);font:500 13px var(--sans);color:var(--ink-strong);cursor:pointer}
+.pl-back:hover{border-color:rgba(var(--amber-rgb),.45);color:var(--amber)}
+.pl-triples li{display:grid;gap:2px;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px;color:var(--ink-strong)}
+.pl-triples em{font:11.5px var(--mono);color:#9fd29a;font-style:normal}
+.pl-triples small{font:10.5px var(--mono);color:var(--faint)}
+.pl-triples li.ended > span{color:var(--faint);text-decoration:line-through}
+.pl-halls li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);font:11px var(--mono);color:var(--faint)}
+.pl-halls{margin-top:14px}
+.pl-keys{margin-top:16px;display:grid;gap:8px;font-size:12.5px;color:var(--ink-dim)}
+.pl-stage:focus-within canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--amber)}
+.pl-panel button:focus-visible,.pl-hud button:focus-visible,.pl-legend button:focus-visible,.pl-labels button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+@media (max-width:860px){
+  body{flex-direction:column}
+     .pl-side{position:relative;top:auto;right:auto;flex:0 0 auto;width:auto;max-height:34vh;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
+  body.pl-has-detail .pl-side{max-height:58vh}
+  body.pl-has-detail .pl-close{display:block}
+  .pl-panel{padding:16px 16px 22px}
+  .pl-text{max-height:26vh}
+  .pl-hud{flex-wrap:wrap;left:12px;right:12px;top:10px}
+  .pl-tools{margin-left:0;justify-content:flex-start}
+  .pl-find input{width:110px}
+  .pl-legend{left:12px;right:12px;bottom:10px;flex-wrap:nowrap;overflow-x:auto;pointer-events:auto;scrollbar-width:none}
+  .pl-legend button{flex-shrink:0}
+}
+.pl-back{pointer-events:auto;align-self:flex-start;color:var(--amber);font:500 12.5px/1 var(--sans);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:7px 10px;background:rgba(16,14,11,.84)}
+.pl-back:hover{border-color:rgba(var(--amber-rgb),.5)}
+</style>
+<link rel="stylesheet" href="/static/aedelgard-uniform.css">
+</head>
+<body>
+
+<main class="pl-stage" id="palaceStage" aria-label="The memory palace in three dimensions">
+  <canvas id="palaceCanvas" tabindex="0" aria-label="3D map of memories. Use the list beside it to read and travel without the pointer."></canvas>
+  <div class="pl-labels" id="palaceLabels"></div>
+  <div class="pl-hud">
+    <a class="ae-back pl-back" href="/chat">&larr; Chat</a>
+    <nav class="pl-crumbs" id="palaceCrumbs" aria-label="Where you are"></nav>
+    <div class="pl-tools">
+      <form class="pl-find" id="palaceFind" role="search">
+        <svg class="ae-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5"/></svg>
+        <input id="palaceFindInput" type="search" placeholder="Find a memory" aria-label="Find memories containing these words" autocomplete="off">
+      </form>
+      <div class="pl-layers" id="palaceLayers" role="group" aria-label="Layers">
+        <button type="button" data-layer="drawers" aria-pressed="true">Drawers</button>
+        <button type="button" data-layer="kg" aria-pressed="true">Knowledge</button>
+      </div>
+    </div>
+  </div>
+  <div class="pl-legend" id="palaceLegend" role="group" aria-label="Halls"></div>
+  <div class="pl-tip" id="palaceTip" hidden></div>
+  <div class="pl-notice" id="palaceNotice" role="status" hidden></div>
+</main>
+<aside class="pl-side" aria-label="Reading panel">
+  <button type="button" class="pl-close" id="palaceClose" aria-label="Close">×</button>
+  <div class="pl-panel" id="palacePanel" aria-live="polite"><p class="pl-dim">Opening the palace…</p></div>
+</aside>
+
+<script src="/static/palace-3d.js"></script>
+{% for plugin in plugins %}<script src="/static/{{ plugin }}"></script>
+{% endfor %}<script>(function(){fetch('/static/aedelgard-nav.js').then(function(r){var ct=(r.headers.get('content-type')||'');if(r.ok&&ct.indexOf('javascript')!==-1)return r.text();return '';}).then(function(code){if(code){var s=document.createElement('script');s.textContent=code;document.body.appendChild(s);}}).catch(function(){});})();</script>
+</body>
+</html>

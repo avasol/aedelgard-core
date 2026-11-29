@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aedelgard — Guide</title>
+  <style>
+    :root {
+      --bg: #0a0908; --panel: #100e0b; --ink: #cdc4b5; --muted: #8d8474;
+      --line: rgba(245,235,220,.08); --gold: #e8b878; --gold-dim: #b98f55;
+      --ok: #7aad7a; --err: #d98a8a; --accent: #e8b878;
+      --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+      --sans: 'Schibsted Grotesk', system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; background: var(--bg);
+      color: var(--ink); font-family: var(--sans);
+      display: block;
+    }
+    .top { display: flex; align-items: center; gap: 14px; padding: 12px 20px;
+      border-bottom: 1px solid var(--line); background: var(--panel); flex-shrink: 0; }
+    .wordmark { font-size: 17px; font-weight: 600; color: var(--ink-strong); letter-spacing: -.02em; }
+    .wordmark small { display: block; font-family: var(--mono); font-size: 9.5px;
+      color: #6b6353; letter-spacing: .04em; }
+    .top .spacer { flex: 1; }
+    .btn { background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px;
+      color: var(--ink-bright); font-family: var(--mono); font-size: 12px; padding: 8px 14px;
+      cursor: pointer; transition: .15s; text-decoration: none; }
+    .btn:hover { border-color: rgba(var(--amber-rgb),.4); color: var(--accent); }
+    .wrap { width: 100%; max-width: 720px; margin: 2.5rem auto; padding: 0 1rem; }
+    .thesis { color: var(--gold); font-size: .82rem; letter-spacing: .12em;
+      text-transform: uppercase; margin: 0 0 1rem; }
+    h1 { margin: 0 0 .25rem; font-size: 1.5rem; font-weight: 650; }
+    .sub { color: var(--muted); margin: 0 0 1.4rem; font-size: .93rem; }
+    .ghead { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+    .ghead img { width: 46px; height: 46px; border-radius: 10px;
+      background: #f4efe6; padding: 7px; box-sizing: border-box; }
+    .status { color: var(--gold); font-size: .85rem; margin: .2rem 0 0; }
+    .youneed { color: var(--muted); font-size: .85rem; margin: .2rem 0 0; }
+    .weblink { display: inline-block; margin: 0 0 1.4rem; font-size: .88rem; }
+    .switch { display: flex; gap: .4rem; flex-wrap: wrap; margin: 0 0 1.4rem; }
+    .switch button { background: var(--surface-2); border: 1px solid var(--line);
+      border-radius: 9px; color: var(--muted); font-family: var(--sans);
+      font-size: .85rem; font-weight: 600; padding: .5rem .9rem; cursor: pointer; }
+    .switch button.on { color: var(--gold); border-color: rgba(var(--amber-rgb),.5);
+      background: rgba(var(--amber-rgb),.06); }
+    .step { background: var(--panel); border: 1px solid var(--line);
+      border-radius: 13px; padding: 1.1rem 1.2rem; margin-bottom: .8rem; }
+    .step .head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+    .step .label { font-weight: 600; }
+    .badge { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase;
+      padding: .12rem .5rem; border-radius: 20px; border: 1px solid var(--line);
+      color: var(--muted); }
+    .badge.mind { color: var(--accent); border-color: rgba(111,143,214,.45); }
+    .col { color: var(--ink); font-size: .9rem; line-height: 1.55; margin: .7rem 0 0; }
+    .col[hidden] { display: none; }
+    .steplink { display: inline-block; margin: .6rem 0 0; font-size: .88rem; }
+    .row { display: flex; gap: .6rem; margin-top: .8rem; flex-wrap: wrap; }
+    input[type=password] {
+      flex: 1; padding: .55rem .7rem; background: var(--surface-2); color: var(--ink);
+      border: 1px solid var(--line); border-radius: 8px; font-size: .9rem;
+      outline: none; min-width: 0;
+    }
+    input:focus { border-color: var(--accent); }
+    button { padding: .55rem 1rem; font-size: .88rem; font-weight: 600;
+      color: #1a1406; background: linear-gradient(180deg, var(--gold), var(--gold-dim));
+      border: none; border-radius: 8px; cursor: pointer; }
+    button.quiet { background: none; color: var(--accent); border: 1px solid var(--line); }
+    button:disabled { opacity: .5; cursor: default; }
+    .khealth { font-family: var(--mono); font-size: .78rem; color: var(--muted);
+      flex-basis: 100%; }
+    .khealth.err { color: var(--err); }
+    .pairout { font-size: .9rem; margin-top: .8rem; color: var(--ink); }
+    .pairout code { font-family: var(--mono); color: var(--gold); font-size: 1rem; }
+    .pairout.err { color: var(--err); }
+    .foot { color: var(--muted); font-size: .75rem; margin-top: 2rem; }
+    a { color: var(--accent); text-decoration: none; }
+    .aenav { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+      margin: 0 0 1.3rem; }
+    .aenav.bottom { margin: 2rem 0 0; padding-top: 1.3rem;
+      border-top: 1px solid var(--line); }
+    .aenav a { display: inline-flex; align-items: center; gap: 7px;
+      padding: .55rem 1rem; border: 1px solid var(--line); border-radius: 9px;
+      font-size: .88rem; font-weight: 600; color: var(--ink); text-decoration: none;
+      background: rgba(255,255,255,.02); }
+    .aenav a:hover { border-color: var(--gold); color: var(--gold); }
+    .aenav a.home { border-color: rgba(216,180,106,.5); color: var(--gold);
+      background: rgba(216,180,106,.06); }
+    .tpl input{background:transparent;border:1px solid var(--line, #3a332b);color:inherit;padding:.35rem .5rem;border-radius:6px;margin-right:.5rem}
+    .tpl .hint{display:block;font-size:.75rem;opacity:.7;margin:.25rem 0}
+    .tpl a[aria-disabled=true]{opacity:.45;pointer-events:none}
+  </style>
+<link rel="stylesheet" href="/static/aedelgard-uniform.css">
+</head>
+<body>
+  <div class="top"><img src="/static/logo-mark.svg" alt="" width="26" height="26"><div class="wordmark">Aedelgard<small>guide</small></div><div class="spacer"></div><a class="btn" href="/chat">Back to chat</a></div>
+  <div class="wrap">
+    <nav class="aenav">
+      <a class="home" href="/chat">← Return to chat</a>
+      <a href="/keys">Keys</a>
+      <a href="/">Status</a>
+    </nav>
+    {% if guide %}
+    <div class="ghead">
+      <img src="/guides/logos/{{ guide.logo }}" alt="">
+      <div>
+        <h1>{{ guide.title }}</h1>
+        <p class="status">{{ guide.status_text }}</p>
+        <p class="youneed">{{ guide.you_need }}</p>
+      </div>
+    </div>
+    <a class="weblink" href="{{ guide.web }}" target="_blank" rel="noopener noreferrer">Open this guide on aedelgard.com</a>
+
+    <div class="switch" id="colSwitch">
+      <button type="button" data-col="new">{{ columns.get('new', 'New to this') }}</button>
+      <button type="button" data-col="daily">{{ columns.get('daily', 'I use keys daily') }}</button>
+      <button type="button" data-col="how">{{ columns.get('how', 'How and why it works') }}</button>
+    </div>
+
+    {% for step in guide.steps %}
+    <div class="step" data-step="{{ step.id }}">
+      <div class="head">
+        <span class="label">{{ step.title }}</span>
+        {% if step.who == 'mind' %}<span class="badge mind">Your mind does this</span>{% endif %}
+      </div>
+      <p class="col" data-col="new">{{ step.new }}</p>
+      <p class="col" data-col="daily">{{ step.daily }}</p>
+      <p class="col" data-col="how">{{ step.how }}</p>
+      {% if step.link %}
+      {% if step.link.template_field %}
+      {% set f = step.link.template_field %}
+      <span class="tpl"><input type="text" name="{{ f.name }}" pattern="{{ f.pattern }}" placeholder="{{ f.label }}" aria-label="{{ f.label }}"><span class="hint">{{ f.where }}</span><a data-template="{{ step.link.url }}" aria-disabled="true" target="_blank" rel="noopener noreferrer">{{ step.link.label }}</a></span>
+      {% else %}
+      <a class="steplink" href="{{ step.link.url }}" target="_blank" rel="noopener noreferrer">{{ step.link.label }}</a>
+      {% endif %}
+      {% endif %}
+      {% if step.key %}
+      <div class="row">
+        <input type="password" data-slot="{{ step.key }}" autocomplete="off" placeholder="paste the key…">
+        <button type="button" data-save="{{ step.key }}">Save</button>
+        <button type="button" class="quiet" data-test-slot="{{ step.key }}">Test</button>
+        <span class="khealth" id="kh-{{ step.key }}"></span>
+      </div>
+      {% endif %}
+      {% if step.pair and guide.ext %}
+      <div class="row">
+        <button type="button" data-pair="{{ guide.ext }}">Pair</button>
+      </div>
+      <div class="pairout" id="pair-{{ guide.ext }}"></div>
+      {% endif %}
+    </div>
+    {% endfor %}
+
+    <p class="foot">{{ format_note }}</p>
+    {% else %}
+    <h1>Guide not found</h1>
+    <p class="sub">There is no guide here. Return to chat and try again.</p>
+    {% endif %}
+
+    <nav class="aenav bottom">
+      <a class="home" href="/chat">← Return to chat</a>
+      <a href="/keys">Keys</a>
+      <a href="/">Status</a>
+    </nav>
+  </div>
+
+  <script>
+    // The three-way switch: one column of every step at a time, remembered.
+    (function () {
+      var KEY = 'aeGuideCol';
+      var cols = ['new', 'daily', 'how'];
+      var chosen = localStorage.getItem(KEY) || 'new';
+      if (cols.indexOf(chosen) === -1) chosen = 'new';
+      function show(col) {
+        chosen = col;
+        localStorage.setItem(KEY, col);
+        document.querySelectorAll('#colSwitch button').forEach(function (b) {
+          b.classList.toggle('on', b.getAttribute('data-col') === col);
+        });
+        document.querySelectorAll('.col[data-col]').forEach(function (el) {
+          el.hidden = el.getAttribute('data-col') !== col;
+        });
+      }
+      document.querySelectorAll('#colSwitch button').forEach(function (b) {
+        b.addEventListener('click', function () { show(b.getAttribute('data-col')); });
+      });
+      show(chosen);
+    })();
+
+    function showHealth(slot, h) {
+      var span = document.getElementById('kh-' + slot);
+      if (!span) return;
+      var text;
+      if (h.status === 'ok') text = '✓ Working';
+      else if (h.status === 'failed') text = '⚠ Failed: ' + (h.reason || '');
+      else text = '… Could not reach: ' + (h.reason || '');
+      span.textContent = text;
+      span.classList.toggle('err', h.status === 'failed');
+    }
+
+    document.querySelectorAll('button[data-save]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var slot = btn.getAttribute('data-save');
+        var input = document.querySelector('input[data-slot="' + slot + '"]');
+        var value = (input && input.value || '').trim();
+        if (!value) { showHealth(slot, { status: 'failed', reason: 'Paste the key first.' }); return; }
+        btn.disabled = true;
+        try {
+          var r = await fetch('/api/keys', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: slot, key: value })
+          });
+          var j = await r.json();
+          if (!r.ok) { showHealth(slot, { status: 'failed', reason: j.error || 'Could not save the key.' }); return; }
+          if (input) input.value = '';
+          showHealth(slot, { status: 'ok', reason: '' });
+        } catch (err) {
+          showHealth(slot, { status: 'unreachable', reason: err.message });
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    document.querySelectorAll('button[data-test-slot]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var slot = btn.getAttribute('data-test-slot');
+        btn.disabled = true;
+        try {
+          var r = await fetch('/api/keys/' + slot + '/test', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+          });
+          var j = await r.json();
+          showHealth(slot, j);
+        } catch (err) {
+          showHealth(slot, { status: 'unreachable', reason: err.message });
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    document.querySelectorAll('button[data-pair]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var ext = btn.getAttribute('data-pair');
+        var out = document.getElementById('pair-' + ext);
+        btn.disabled = true;
+        try {
+          var r = await fetch('/api/channels/' + ext + '/pair', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+          });
+          var j = await r.json();
+          if (!r.ok) {
+            out.className = 'pairout err';
+            out.textContent = j.error || 'Could not start pairing.';
+            return;
+          }
+          out.className = 'pairout';
+          out.innerHTML = 'Send these three words to your bot: <code></code>';
+          out.querySelector('code').textContent = j.code || '';
+        } catch (err) {
+          out.className = 'pairout err';
+          out.textContent = err.message;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  </script>
+  <script>
+    (function () {
+      document.querySelectorAll('.tpl input[name]').forEach(function (input) {
+        var box = input.closest('.tpl');
+        var a = box && box.querySelector('a[data-template]');
+        if (!a) return;
+        var template = a.getAttribute('data-template');
+        function sync() {
+          var v = input.value;
+          if (v && input.checkValidity()) {
+            a.href = template.replace('{' + input.name + '}', encodeURIComponent(v));
+            a.removeAttribute('aria-disabled');
+          } else {
+            a.removeAttribute('href');
+            a.setAttribute('aria-disabled', 'true');
+          }
+        }
+        input.addEventListener('input', sync);
+        sync();
+      });
+    })();
+  </script>
+<script>(function(){fetch('/static/aedelgard-nav.js').then(function(r){var ct=(r.headers.get('content-type')||'');if(r.ok&&ct.indexOf('javascript')!==-1)return r.text();return '';}).then(function(code){if(code){var s=document.createElement('script');s.textContent=code;document.body.appendChild(s);}}).catch(function(){});})();</script>
+</body>
+</html>

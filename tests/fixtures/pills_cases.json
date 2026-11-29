@@ -1,0 +1,307 @@
+[
+ {
+  "name": "basic",
+  "text": "Done.\n\n[[options: Release | Fix]]",
+  "clean": "Done.",
+  "options": [
+   "Release",
+   "Fix"
+  ]
+ },
+ {
+  "name": "none",
+  "text": "Just a reply.\nTwo lines.",
+  "clean": "Just a reply.\nTwo lines.",
+  "options": []
+ },
+ {
+  "name": "before_chip",
+  "text": "Done.\n[[options: A | B]]\n\n🟠 **Your move**",
+  "clean": "Done.\n\n🟠 **Your move**",
+  "options": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "whitespace",
+  "text": "Hi\n  [[options:Go UI-2|Release ]]  ",
+  "clean": "Hi",
+  "options": [
+   "Go UI-2",
+   "Release"
+  ]
+ },
+ {
+  "name": "five_is_invalid",
+  "text": "x\n[[options: a | b | c | d | e]]",
+  "clean": "x\n[[options: a | b | c | d | e]]",
+  "options": []
+ },
+ {
+  "name": "empty_label_invalid",
+  "text": "x\n[[options: a | | b]]",
+  "clean": "x\n[[options: a | | b]]",
+  "options": []
+ },
+ {
+  "name": "label_121_invalid",
+  "text": "x\n[[options: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]]",
+  "clean": "x\n[[options: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]]",
+  "options": []
+ },
+ {
+  "name": "inline_ignored",
+  "text": "write [[options: A | B]] like this",
+  "clean": "write [[options: A | B]] like this",
+  "options": []
+ },
+ {
+  "name": "in_code_fence_ignored",
+  "text": "Syntax:\n```\n[[options: A | B]]\n```",
+  "clean": "Syntax:\n```\n[[options: A | B]]\n```",
+  "options": []
+ },
+ {
+  "name": "last_wins_all_removed",
+  "text": "[[options: Old]]\nBody\n[[options: New | Other]]",
+  "clean": "Body",
+  "options": [
+   "New",
+   "Other"
+  ]
+ },
+ {
+  "name": "duplicates_collapsed",
+  "text": "x\n[[options: Go | go | Go]]",
+  "clean": "x",
+  "options": [
+   "Go",
+   "go"
+  ]
+ },
+ {
+  "name": "wrong_keyword",
+  "text": "x\n[[choices: A]]",
+  "clean": "x\n[[choices: A]]",
+  "options": []
+ },
+ {
+  "name": "capitalized_options_accepted",
+  "text": "x\n[[Options: A | B]]",
+  "clean": "x",
+  "options": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "single",
+  "text": "Ready when you are.\n[[options: Release]]",
+  "clean": "Ready when you are.",
+  "options": [
+   "Release"
+  ]
+ },
+ {
+  "name": "forty_ok",
+  "text": "x\n[[options: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]]",
+  "clean": "x",
+  "options": [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ]
+ },
+ {
+  "name": "escaped_both_pairs",
+  "text": "Done.\n\n\\[\\[options: Release | Fix\\]\\]",
+  "clean": "Done.",
+  "options": [
+   "Release",
+   "Fix"
+  ]
+ },
+ {
+  "name": "escaped_open_only",
+  "text": "Done.\n\n\\[\\[options: Release | Fix]]",
+  "clean": "Done.",
+  "options": [
+   "Release",
+   "Fix"
+  ]
+ },
+ {
+  "name": "escaped_close_only",
+  "text": "Done.\n\n[[options: Release | Fix\\]\\]",
+  "clean": "Done.",
+  "options": [
+   "Release",
+   "Fix"
+  ]
+ },
+ {
+  "name": "escaped_single_backslash_each",
+  "text": "\\[\\[options: Go\\]\\]",
+  "clean": "",
+  "options": [
+   "Go"
+  ]
+ },
+ {
+  "name": "escaped_capitalized_accepted",
+  "text": "\\[\\[Options: Release\\]\\]",
+  "clean": "",
+  "options": [
+   "Release"
+  ]
+ },
+ {
+  "name": "escaped_and_raw_last_wins",
+  "text": "[[options: First]]\nmid\n\\[\\[options: Second\\]\\]",
+  "clean": "mid",
+  "options": [
+   "Second"
+  ]
+ },
+ {
+  "name": "label_41_valid_now",
+  "text": "x\n[[options: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb | Hold]]",
+  "clean": "x",
+  "options": [
+   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "Hold"
+  ]
+ },
+ {
+  "name": "label_120_valid",
+  "text": "x\n[[options: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc]]",
+  "clean": "x",
+  "options": [
+   "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  ]
+ },
+ {
+  "name": "real_reply_long_labels_valid",
+  "text": "Done.\n\n[[options: Answer the four questions and revoke the key | Next convoy items: duplicate render, worktree guard, header correction | Fix the 6 failing service tests | Hold]]",
+  "clean": "Done.",
+  "options": [
+   "Answer the four questions and revoke the key",
+   "Next convoy items: duplicate render, worktree guard, header correction",
+   "Fix the 6 failing service tests",
+   "Hold"
+  ]
+ },
+ {
+  "name": "long_labels_escaped_valid",
+  "text": "Done.\n\n\\[\\[options: Answer the four questions and revoke the key | Next convoy items: duplicate render, worktree guard, header correction | Fix the 6 failing service tests | Hold\\]\\]",
+  "clean": "Done.",
+  "options": [
+   "Answer the four questions and revoke the key",
+   "Next convoy items: duplicate render, worktree guard, header correction",
+   "Fix the 6 failing service tests",
+   "Hold"
+  ]
+ },
+ {
+  "name": "real_swedish_82_valid",
+  "text": "Vill du?\n\n[[options: Låt parsern bygga tabeller även utanför bilagor och känna igen \"Bilaga 1 Raskoder\" | Läs mig avsnitt B och D i ADR-007 i detalj | Inget mer just nu]]",
+  "clean": "Vill du?",
+  "options": [
+   "Låt parsern bygga tabeller även utanför bilagor och känna igen \"Bilaga 1 Raskoder\"",
+   "Läs mig avsnitt B och D i ADR-007 i detalj",
+   "Inget mer just nu"
+  ]
+ },
+ {
+  "name": "trailing_inline_sentence",
+  "text": "If you want, I can retry with a simpler prompt, or make it more abstract and faster to render. [[options: retry simpler | make it abstract | no thanks]]",
+  "clean": "If you want, I can retry with a simpler prompt, or make it more abstract and faster to render.",
+  "options": [
+   "retry simpler",
+   "make it abstract",
+   "no thanks"
+  ]
+ },
+ {
+  "name": "trailing_inline_escaped_and_period",
+  "text": "Done. \\[\\[options: Release | Hold\\]\\].",
+  "clean": "Done.",
+  "options": [
+   "Release",
+   "Hold"
+  ]
+ },
+ {
+  "name": "inline_backticks_ignored",
+  "text": "Use `[[options: A | B]]`",
+  "clean": "Use `[[options: A | B]]`",
+  "options": []
+ },
+ {
+  "name": "markdown_bold_wrapped_line",
+  "text": "Pick one:\n\n**[[options: Go | Wait]]**",
+  "clean": "Pick one:",
+  "options": [
+   "Go",
+   "Wait"
+  ]
+ },
+ {
+  "name": "spaces_around_keyword_and_colon",
+  "text": "Next?\n[[ options : Yes | No ]]",
+  "clean": "Next?",
+  "options": [
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "name": "fullwidth_cjk_delimiters",
+  "text": "次はどうしますか？\n［［options： 続ける ｜ やり直す］］",
+  "clean": "次はどうしますか？",
+  "options": [
+   "続ける",
+   "やり直す"
+  ]
+ },
+ {
+  "name": "escaped_pipe_delimiter",
+  "text": "Ready.\n[[options: Ship \\| Hold]]",
+  "clean": "Ready.",
+  "options": [
+   "Ship",
+   "Hold"
+  ]
+ },
+ {
+  "name": "zero_width_and_nbsp_normalized",
+  "text": "Ready.\r\n​[[options: Go​ | Hold﻿]]\r\n",
+  "clean": "Ready.",
+  "options": [
+   "Go",
+   "Hold"
+  ]
+ },
+ {
+  "name": "unicode_line_separator",
+  "text": "Ready. [[options: Go | Hold]]",
+  "clean": "Ready.",
+  "options": [
+   "Go",
+   "Hold"
+  ]
+ },
+ {
+  "name": "astral_emoji_120_codepoints_valid",
+  "text": "x\n[[options: 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀]]",
+  "clean": "x",
+  "options": [
+   "🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀"
+  ]
+ },
+ {
+  "name": "astral_emoji_121_codepoints_invalid",
+  "text": "x\n[[options: 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀]]",
+  "clean": "x\n[[options: 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀]]",
+  "options": []
+ }
+]

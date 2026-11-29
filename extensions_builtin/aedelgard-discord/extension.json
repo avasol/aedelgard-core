@@ -1,0 +1,26 @@
+{
+  "name": "aedelgard-discord",
+  "version": "1.0.0",
+  "title": "Discord",
+  "description": "Talk to your mind from Discord: direct messages, mentions in your server, slash commands and approval buttons, through your own Discord bot.",
+  "author": "Aedelgard",
+  "kind": "channel",
+  "body_min": "1.27.47",
+  "contributes": {
+    "layers": [],
+    "routines": [],
+    "tools": [],
+    "routes": [],
+    "hooks": [],
+    "channel": {"server": "server/main.py"}
+  },
+  "keyring_slots": [
+    {
+      "slot": "discord",
+      "label": "Discord bot token",
+      "why": "Your mind talks through your own Discord bot. Messages you send through Discord pass through Discord's servers.",
+      "get_url": "https://aedelgard.com/channels#discord"
+    }
+  ],
+  "requires": []
+}

@@ -1,0 +1,33 @@
+{
+  "name": "aedelgard-voice",
+  "version": "1.0.0",
+  "title": "Voice",
+  "description": "Lets your mind speak aloud in a voice you choose, through your own ElevenLabs account.",
+  "author": "Aedelgard",
+  "kind": "mcp",
+  "body_min": "1.27.46",
+  "contributes": {
+    "layers": [],
+    "routines": [],
+    "tools": [],
+    "routes": [],
+    "hooks": [],
+    "mcp": {
+      "server": "server/main.py",
+      "tools": {
+        "speak": {"tier": "green", "timeout": 90},
+        "list_voices": {"tier": "green", "timeout": 30},
+        "set_voice": {"tier": "green", "timeout": 10}
+      }
+    }
+  },
+  "keyring_slots": [
+    {
+      "slot": "elevenlabs",
+      "label": "ElevenLabs key",
+      "why": "Your mind speaks through your own ElevenLabs account; ElevenLabs bills you per character.",
+      "get_url": "https://elevenlabs.io/app/settings/api-keys"
+    }
+  ],
+  "requires": []
+}

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Private-name guard at commit time (docs/SPEC_convoy4.md H1.2).
+top=$(git rev-parse --show-toplevel) || exit 1
+files=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$files" ] && exit 0
+cd "$top" || exit 1
+while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    python3 "$top/packaging/check_private_names.py" "$f" || exit $?
+done <<EOF
+$files
+EOF
+exit 0

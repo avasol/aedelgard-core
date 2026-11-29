@@ -1,0 +1,7 @@
+# The drone's test environment for this repo (ONE PYTHON, docs/SPEC_drone_job_env.md §1).
+# Compiled with hashes into requirements.lock:
+#   uv pip compile requirements-test.in --universal --generate-hashes --python-version 3.13 -o requirements.lock
+# Installed into a venv built FROM Aedelgard's pinned runtime (/runtime venv), never the host.
+-r requirements.txt
+pytest==9.1.1
+playwright==1.58.0

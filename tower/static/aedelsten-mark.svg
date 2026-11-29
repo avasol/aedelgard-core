@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="384" height="420" viewBox="330 300 364 424"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Aedelsten cut-stone mark (transparent)</title>
+  <desc id="desc">A symmetric warm-amber cut stone drawn in hairlines: many facets run down to a single point, with restrained central light.</desc>
+
+  <defs>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e8b878" stop-opacity="0.24"/>
+      <stop offset="22%" stop-color="#e8b878" stop-opacity="0.13"/>
+      <stop offset="58%" stop-color="#e8b878" stop-opacity="0.045"/>
+      <stop offset="100%" stop-color="#e8b878" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Single restrained inner light -->
+  <circle cx="512" cy="512" r="58" fill="url(#coreGlow)"/>
+
+  <g fill="none"
+     stroke="#e8b878"
+     stroke-width="2.2"
+     stroke-linecap="square"
+     stroke-linejoin="miter"
+     vector-effect="non-scaling-stroke">
+    <!-- Stone outline: table, crown, and a pavilion that closes on one point -->
+    <path d="M448 352 H576 L640 432 L512 680 L384 432 Z" stroke-opacity="0.96"/>
+
+    <!-- Girdle, and the crown facets above it -->
+    <path d="M384 432 H640" stroke-opacity="0.78"/>
+    <path d="M448 352 L512 432 L576 352" stroke-opacity="0.78"/>
+
+    <!-- Pavilion facets: every line ends at the same answer -->
+    <path d="M448 432 L512 680" stroke-opacity="0.78"/>
+    <path d="M576 432 L512 680" stroke-opacity="0.78"/>
+
+    <!-- Central guarded axis, held open around the light -->
+    <path d="M512 432 V497" stroke-opacity="0.88"/>
+    <path d="M512 527 V680" stroke-opacity="0.88"/>
+  </g>
+
+  <!-- Kept flame -->
+  <circle cx="512" cy="512" r="2.4" fill="#e8b878"/>
+</svg>

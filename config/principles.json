@@ -1,0 +1,4 @@
+{
+  "_": "Principle schools — modular, switchable behavioral guidelines. Each entry names a module in config/principles/ (without .md). Only enabled modules are woven into the mind's prompt. Add your own school by dropping a .md into the folder and naming it here. If this file is missing, ALL modules in the folder are enabled.",
+  "enabled": ["coding-karpathy"]
+}

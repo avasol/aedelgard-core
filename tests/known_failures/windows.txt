@@ -1,0 +1,25 @@
+# Known failures on windows -- written by packaging/test_gate.py --update-baseline.
+# Suite at write time: 24 failed, 1029 passed, 13 skipped, 10 warnings, 2 errors in 59.74s
+# This list may only SHRINK. A new failure refuses the release.
+tests/test_backup_browser.py::test_inspection_connection_and_transfer_are_separate
+tests/test_backup_browser.py::test_queued_restore_can_be_cancelled_without_reloading_page
+tests/test_chroma_refresh.py
+tests/test_clean_key.py::test_anthropic_provider_clean_key_reaches_sdk
+tests/test_clean_key.py::test_anthropic_provider_refuses_wounded_key
+tests/test_clean_key.py::test_keys_door_attaches_key_while_on_broker_anchor
+tests/test_clean_key.py::test_setup_door_refuses_wounded_key
+tests/test_env_upsert_parity.py::test_env_upsert_mirrors_into_process_env
+tests/test_honest_dial.py::test_hardcoded_fallback_models_degrade_to_null_not_crash
+tests/test_local_keyring.py::test_local_round_trip_without_subscription
+tests/test_local_onboarding_browser.py::test_local_setup_and_keys_in_browser
+tests/test_look.py::test_agent_truncation_guard_skips_lists
+tests/test_noise_purge_migration.py
+tests/test_open_doors.py::test_md_is_bridged_for_the_soul_overlay
+tests/test_pending_restore.py::test_symlink_refused_before_any_restore_write
+tests/test_reins.py::test_timeout_kills_the_whole_tree
+tests/test_reins.py::test_timeout_message_teaches_the_detach_pattern
+tests/test_restore_process_journey.py::test_encrypted_export_restores_in_new_process_without_credentials
+tests/test_restore_process_journey.py::test_process_death_mid_replacement_can_recover_original
+tests/test_scar_tissue.py::test_chart_init_is_deferred_and_guarded
+tests/test_setup_wizard.py::test_palantir_providers_carry_modality_and_a_real_default
+tests/test_true_window.py::test_switching_to_uncatalogued_override_model_uses_true_window

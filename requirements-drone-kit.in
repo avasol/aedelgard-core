@@ -1,0 +1,12 @@
+# THE DRONE KIT (docs/SPEC_drone_kit.md §2) — exact pins, dependencies listed explicitly,
+# no resolver at run time. Versions MUST equal requirements.lock (scar S005); the mirror
+# tool refuses a mismatch. Mirrored per platform by:
+#   python packaging/runtime_mirror.py --kit requirements-drone-kit.in --lock requirements.lock \
+#       --chromium 1208:145.0.7632.6
+cryptography==50.0.2
+cffi==2.1.1
+pycparser==3.11
+playwright==1.58.0
+greenlet==3.5.6
+pyee==13.0.1
+typing-extensions==4.16.0

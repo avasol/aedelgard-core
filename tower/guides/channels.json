@@ -1,0 +1,380 @@
+{
+ "format": 1,
+ "kind": "channel-guides",
+ "updated": "2026-10-11",
+ "columns": {
+  "new": "New to this",
+  "daily": "I use keys daily",
+  "how": "How and why it works"
+ },
+ "guides": [
+  {
+   "id": "discord",
+   "title": "Discord",
+   "status": "today",
+   "status_text": "Works in the app today.",
+   "you_need": "A Discord account. About 10 minutes.",
+   "keys": [
+    {
+     "slot": "discord",
+     "label": "Discord bot token",
+     "shape": "a long string with two dots in it"
+    }
+   ],
+   "steps": [
+    {
+     "id": "create-app",
+     "who": "you",
+     "title": "Create the application",
+     "link": {
+      "label": "Open the Discord Developer Portal",
+      "url": "https://discord.com/developers/applications"
+     },
+     "new": "Sign in with your normal Discord account. Click New Application in the top right, give it the name you want your mind to have on Discord, tick the box to accept Discord's terms, and click Create. Nothing is public yet.",
+     "daily": "Developer Portal → New Application → name → Create. One application per mind; don't reuse a bot that another program already runs.",
+     "how": "A Discord \"application\" is the container; the bot user lives inside it. Its Application ID is public (it appears in invite links). Only the bot token you create in step 4 is secret. Accepting the terms is your legal act with Discord, which is why your mind never does this step for you."
+    },
+    {
+     "id": "intent",
+     "who": "you",
+     "title": "Let the bot read your messages",
+     "link": {
+      "label": "Bot page of your application",
+      "url": "https://discord.com/developers/applications"
+     },
+     "new": "In the left menu click Bot. Scroll to Privileged Gateway Intents and switch on Message Content Intent. Click Save Changes at the bottom.",
+     "daily": "Bot → Privileged Gateway Intents → Message Content Intent: on → Save.",
+     "how": "Without this switch Discord blanks the text of messages before they reach the bot, and the app refuses to connect (it asks for message_content and Discord answers PrivilegedIntentsRequired). Bots in fewer than 100 servers need no review to turn it on. See Discord's docs on privileged intents: https://discord.com/developers/docs/topics/gateway#privileged-intents"
+    },
+    {
+     "id": "private",
+     "who": "you",
+     "title": "Make the bot private",
+     "link": {
+      "label": "Installation page of your application",
+      "url": "https://discord.com/developers/applications"
+     },
+     "new": "First, in the left menu click Installation. Under Install Link, change \"Discord Provided Link\" to None and click Save Changes. Then click Bot, switch Public Bot off and click Save Changes. Do it in this order: Discord refuses to save Public Bot off while the install link is still set, and shows \"Private application cannot have a default authorization link\".",
+     "daily": "Installation → Install Link: None → Save. Then Bot → Public Bot: off → Save. Leave Requires OAuth2 Code Grant off.",
+     "how": "New applications are public by default: anyone who knows the Application ID can add the bot to their own server. Your mind ignores everyone but its owner anyway, but a private mind should not be joinable at all. Discord ties the two switches together because a default install link is a public invitation, so it must go before the bot can be private. The invite link this page builds in step 6 still works for you, because the owner of a private application can always add it."
+    },
+    {
+     "id": "token",
+     "who": "you",
+     "title": "Copy the bot token",
+     "link": {
+      "label": "Bot page of your application",
+      "url": "https://discord.com/developers/applications"
+     },
+     "new": "Still on the Bot page, click Reset Token, confirm, and click Copy. Treat it like a password: don't paste it into a chat, an email or a screenshot. If it ever leaks, come back here and reset it; the old one stops working at once.",
+     "daily": "Bot → Reset Token → Copy. It is shown once. Keep it out of chat with any AI, including your own mind.",
+     "how": "Anything typed into a conversation is sent to the model provider and may sit in their logs. So the token goes into the app's keyring, never into chat. The keyring is encrypted on your machine; the Discord channel runs as its own process and is started with only this one key."
+    },
+    {
+     "id": "server",
+     "who": "you",
+     "title": "Give the bot a place to meet you",
+     "link": {
+      "label": "Open Discord",
+      "url": "https://discord.com/app"
+     },
+     "new": "A bot can only send you private messages if you share a server with it. In Discord, click the + at the bottom of your server list, choose Create My Own, then For me and my friends, and name it, for example \"My mind\". Only you are in it.",
+     "daily": "Create a private server (or use one you own). The bot needs one shared server to open a DM with you.",
+     "how": "Discord only lets a bot open a direct message with a user it shares a server with. A private server of one is the smallest way to meet that rule; the bot never needs access to your other servers."
+    },
+    {
+     "id": "invite",
+     "who": "you",
+     "title": "Invite the bot to that server",
+     "link": {
+      "label": "Invite link (works once your Application ID is in the box)",
+      "url": "https://discord.com/oauth2/authorize?client_id={app_id}&scope=bot%20applications.commands&permissions=117760",
+      "template_field": {
+       "name": "app_id",
+       "label": "Application ID",
+       "where": "General Information → Application ID",
+       "pattern": "^[0-9]{17,20}$"
+      }
+     },
+     "new": "In the Developer Portal open General Information and copy the Application ID (it is not secret). Paste it into the box on this page; the invite link fills itself in. Open it, pick your private server, and click Authorize.",
+     "daily": "OAuth2 invite with scopes bot + applications.commands and permissions 117760 (View Channels, Send Messages, Embed Links, Attach Files, Read Message History).",
+     "how": "The link is built in your browser from the Application ID; nothing is sent to us. applications.commands lets the bot register its slash commands. 117760 is the sum of five permission bits and grants nothing beyond reading and writing messages: no moderation, no admin."
+    },
+    {
+     "id": "keyring",
+     "who": "you",
+     "title": "Put the token in the app",
+     "link": {
+      "label": "Open Coms in your Aedelgard app",
+      "url": "http://127.0.0.1:8080/guide/channels/discord"
+     },
+     "new": "In the Aedelgard app, type /coms and choose Discord (or open this guide inside the app). Paste the token into the field on that step, press Save, then Test. Then restart the app (quit it from the tray and open it again) so it connects.",
+     "daily": "/coms → Discord → paste → Save → Test → restart the app. Stored in the encrypted keyring, never in chat.",
+     "how": "The field sends the token to the app on your own machine (127.0.0.1), not to our website and not to the model. Test asks Discord to name the bot, so a wrong or reset token shows up here instead of as silence later.",
+     "key": "discord"
+    },
+    {
+     "id": "pair",
+     "who": "you",
+     "title": "Pair: prove the bot is yours",
+     "pair": true,
+     "new": "Press Pair. The app shows three words. Send exactly those three words to your bot as a direct message on Discord. The bot answers \"Paired\", and from then on it answers you and nobody else. The code works once and expires after 10 minutes.",
+     "daily": "Pair → DM the three-word code to the bot → \"Paired with <name>\". No user ID, no .env.",
+     "how": "The binding is stored by the mind, where the Discord channel can't change it. Messages from anyone who isn't paired are dropped before the mind sees them and only counted. Twenty wrong guesses cancel the code."
+    },
+    {
+     "id": "check",
+     "who": "mind",
+     "title": "Your mind checks the connection",
+     "action": {
+      "kind": "test_call",
+      "checks": [
+       "token is valid (Discord names the bot)",
+       "Message Content Intent is on",
+       "the bot shares at least one server with you"
+      ]
+     },
+     "new": "Your mind tests three things and tells you in plain words which one, if any, still needs fixing. Then it greets you on Discord. Today the app checks the token when you save it; the other two checks arrive with the next update.",
+     "daily": "GET /users/@me, GET /applications/@me (flags 1<<18 or 1<<19 = message content), GET /users/@me/guilds. All with the bot token, from your machine.",
+     "how": "Each check maps to one step above, so a failure points to the exact step to redo. The checks run locally with the token from the keyring; their results are shown to you, the token never is."
+    }
+   ],
+   "logo": "discord.svg",
+   "web": "https://aedelgard.com/channels#discord",
+   "ext": "aedelgard-discord"
+  },
+  {
+   "id": "telegram",
+   "title": "Telegram",
+   "status": "next",
+   "status_text": "Being built now. This guide is ready; the app learns Telegram in the next update.",
+   "you_need": "The Telegram app. About 3 minutes.",
+   "keys": [
+    {
+     "slot": "telegram",
+     "label": "Telegram bot token",
+     "shape": "digits, a colon, then letters and numbers"
+    }
+   ],
+   "steps": [
+    {
+     "id": "botfather",
+     "who": "you",
+     "title": "Ask BotFather for a bot",
+     "link": {
+      "label": "Open BotFather in Telegram",
+      "url": "https://t.me/BotFather"
+     },
+     "new": "BotFather is Telegram's official bot for making bots. Open the link, press Start, and send /newbot. It asks for a display name (anything) and then a username that must end in \"bot\", for example my_mind_bot.",
+     "daily": "@BotFather → /newbot → name → username ending in bot.",
+     "how": "Telegram has a first-class bot platform, so there is no developer portal and no review. The bot is just an account controlled through the Bot API: https://core.telegram.org/bots/tutorial"
+    },
+    {
+     "id": "token",
+     "who": "you",
+     "title": "Copy the token",
+     "link": {
+      "label": "Back to BotFather",
+      "url": "https://t.me/BotFather"
+     },
+     "new": "BotFather replies with a token that looks like 123456789:ABC-def... Copy it. Treat it like a password and never paste it into a chat with an AI. If it leaks, send /revoke to BotFather.",
+     "daily": "Copy the HTTP API token. /revoke rotates it.",
+     "how": "The token is the bot's whole identity: whoever holds it can read and send as the bot. It goes into the encrypted keyring and is handed only to the Telegram channel process."
+    },
+    {
+     "id": "start",
+     "who": "you",
+     "title": "Say hello to your bot first",
+     "link": {
+      "label": "Open your bot (t.me/<username>)",
+      "url": "https://t.me/{bot_username}",
+      "template_field": {
+       "name": "bot_username",
+       "label": "Bot username",
+       "where": "the username you chose, ending in bot",
+       "pattern": "^[A-Za-z][A-Za-z0-9_]{3,30}[Bb][Oo][Tt]$"
+      }
+     },
+     "new": "Open your new bot and press Start. Telegram doesn't let a bot write to anyone who hasn't started it first.",
+     "daily": "Press Start in the bot's chat; bots can't initiate.",
+     "how": "Telegram's anti-spam rule: a bot can only message users who have opened a chat with it. Pressing Start also gives the app your chat, which pairing then binds to you."
+    },
+    {
+     "id": "keyring-pair",
+     "who": "you",
+     "title": "Add the token and pair",
+     "link": {
+      "label": "Open Coms in your Aedelgard app",
+      "url": "http://127.0.0.1:8080/guide/channels/telegram"
+     },
+     "new": "In the app, type /coms and choose Telegram. Paste the token into the field on this step, press Save and Test, then press Pair and send the three-word code to your bot.",
+     "daily": "/coms → Telegram → paste → Save → Test → Pair → send the code to the bot.",
+     "how": "Pairing binds your Telegram account to the mind. The binding is stored with the mind, where the channel extension can't change it, and anyone else who messages the bot is dropped before the mind sees them.",
+     "key": "telegram",
+     "pair": true
+    },
+    {
+     "id": "check",
+     "who": "mind",
+     "title": "Your mind checks the connection",
+     "action": {
+      "kind": "test_call",
+      "checks": [
+       "token is valid (Telegram names the bot)"
+      ]
+     },
+     "new": "Your mind confirms the bot exists and greets you there.",
+     "daily": "GET https://api.telegram.org/bot<token>/getMe",
+     "how": "One call proves the token; the greeting proves the pairing."
+    }
+   ],
+   "logo": "telegram.svg",
+   "web": "https://aedelgard.com/channels#telegram",
+   "ext": "aedelgard-telegram"
+  },
+  {
+   "id": "slack",
+   "title": "Slack",
+   "status": "planned",
+   "status_text": "Planned. The guide shows the route we will support.",
+   "you_need": "A Slack workspace where you may install apps. About 10 minutes.",
+   "keys": [
+    {
+     "slot": "slack-bot",
+     "label": "Slack bot token",
+     "shape": "starts with xoxb-"
+    },
+    {
+     "slot": "slack-app",
+     "label": "Slack app-level token",
+     "shape": "starts with xapp-"
+    }
+   ],
+   "steps": [
+    {
+     "id": "manifest",
+     "who": "you",
+     "title": "Create the app from our manifest",
+     "link": {
+      "label": "Open Slack apps",
+      "url": "https://api.slack.com/apps"
+     },
+     "new": "Click Create New App, choose From a manifest, pick your workspace, and paste the manifest the app gives you. Slack fills in every setting for you.",
+     "daily": "Create New App → From a manifest. The manifest sets Socket Mode, bot scopes chat:write, im:history, im:read, im:write, commands, the message.im event and the Messages tab.",
+     "how": "A manifest is Slack's own way to describe an app as text, so nobody has to click through six settings pages. Socket Mode means Slack talks to your machine over an outgoing connection: no public web address, no open port on your computer. https://api.slack.com/apis/socket-mode"
+    },
+    {
+     "id": "app-token",
+     "who": "you",
+     "title": "Create the connection token",
+     "link": {
+      "label": "Open Slack apps",
+      "url": "https://api.slack.com/apps"
+     },
+     "new": "In your app open Basic Information, scroll to App-Level Tokens, click Generate Token and Scopes, add the scope connections:write, and copy the token starting with xapp-.",
+     "daily": "Basic Information → App-Level Tokens → connections:write → copy xapp-…",
+     "how": "Slack uses two tokens: the app-level one opens the Socket Mode connection, the bot one acts in your workspace. Both go into the keyring; neither enters a chat."
+    },
+    {
+     "id": "install",
+     "who": "you",
+     "title": "Install to your workspace",
+     "link": {
+      "label": "Open Slack apps",
+      "url": "https://api.slack.com/apps"
+     },
+     "new": "Open Install App and click Install to Workspace, then Allow. Copy the Bot User OAuth Token starting with xoxb-. If your workspace needs an admin's approval, Slack asks them.",
+     "daily": "Install App → Install → copy xoxb-…",
+     "how": "Installing is your workspace's consent, so it stays a human step. Admin approval rules belong to your workspace, not to us."
+    },
+    {
+     "id": "check",
+     "who": "mind",
+     "title": "Your mind checks the connection",
+     "action": {
+      "kind": "test_call",
+      "checks": [
+       "bot token is valid",
+       "socket connection opens"
+      ]
+     },
+     "new": "Your mind confirms both tokens and greets you in Slack.",
+     "daily": "auth.test with xoxb-; apps.connections.open with xapp-.",
+     "how": "Two calls, one per token, so a failure names the token to fix."
+    }
+   ],
+   "logo": "slack.svg",
+   "web": "https://aedelgard.com/channels#slack"
+  },
+  {
+   "id": "signal",
+   "title": "Signal",
+   "status": "planned",
+   "status_text": "Planned, and the hardest. Signal has no bot platform by design.",
+   "you_need": "A second phone number that is not your own Signal number. About 20 minutes.",
+   "keys": [
+    {
+     "slot": "signal-number",
+     "label": "The mind's Signal number",
+     "shape": "+ and digits"
+    }
+   ],
+   "steps": [
+    {
+     "id": "number",
+     "who": "you",
+     "title": "Get a separate number for your mind",
+     "link": {
+      "label": "signal-cli quickstart (registering a number)",
+      "url": "https://github.com/AsamK/signal-cli/wiki/Quickstart"
+     },
+     "new": "Your mind needs its own Signal number, such as a cheap prepaid SIM. Don't use your own number: registering it elsewhere would sign your phone out of Signal.",
+     "daily": "A dedicated number that can receive one SMS or call. Not your primary Signal number.",
+     "how": "Signal has no bot accounts. To talk to you, your mind has to be an ordinary Signal user with its own number, end-to-end encrypted like any other."
+    },
+    {
+     "id": "captcha",
+     "who": "you",
+     "title": "Solve Signal's captcha",
+     "link": {
+      "label": "Signal registration captcha",
+      "url": "https://signalcaptchas.org/registration/generate.html"
+     },
+     "new": "Signal asks a human to prove they're human before a new number is registered. Solve it, then right-click Open Signal and copy the link; the app asks you for it.",
+     "daily": "Solve, copy the signalcaptcha:// link, paste it where the app asks.",
+     "how": "The captcha exists so that a person, not a program, registers each number. That is why this step stays yours even in one-click setup."
+    },
+    {
+     "id": "verify",
+     "who": "you",
+     "title": "Type the code Signal sends",
+     "link": {
+      "label": "signal-cli, the open-source client the app uses",
+      "url": "https://github.com/AsamK/signal-cli"
+     },
+     "new": "Signal sends a six-digit code to the new number. Type it into the app. Then set a Signal PIN when the app asks.",
+     "daily": "SMS (or voice) code → verify → set registration lock PIN.",
+     "how": "The app registers the number with signal-cli, an independent open-source Signal client, running on your machine. Messages stay end-to-end encrypted to that machine; nobody in between, including us, can read them."
+    },
+    {
+     "id": "check",
+     "who": "mind",
+     "title": "Your mind checks the connection",
+     "action": {
+      "kind": "test_call",
+      "checks": [
+       "the number is registered",
+       "a message to you arrives"
+      ]
+     },
+     "new": "Your mind sends you a first Signal message. Reply to it to pair.",
+     "daily": "signal-cli receive / send round trip.",
+     "how": "A round trip is the only proof that both directions work on an end-to-end encrypted network."
+    }
+   ],
+   "logo": "signal.svg",
+   "web": "https://aedelgard.com/channels#signal"
+  }
+ ],
+ "format_note": "Logos are trademarks of their owners, shown so you can recognise the right page."
+}

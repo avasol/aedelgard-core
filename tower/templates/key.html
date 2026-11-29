@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="ae-reveal-token" content="{{ reveal_token }}">
+  <title>Aedelgard — Aedelgard key</title>
+  <style>
+    :root { --bg: #0a0908; --ink: #e9e2d2; --ink-strong: #fff6e4; --muted: #a79c88; --line: #2c261c;
+            --surface-1: #14110d; --surface-2: #1b1711; --amber: #d8b46a; --amber-rgb: 216,180,106;
+            --mono: "JetBrains Mono", ui-monospace, monospace; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink);
+           font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 860px; margin: 0 auto; padding: 28px 18px 60px; }
+    nav { display: flex; gap: 14px; margin-bottom: 18px; font-size: 13px; }
+    nav a { color: var(--amber); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <nav><a href="/chat">← Back to chat</a><a href="/keys">Keys</a><a href="/backup">Backup</a></nav>
+    <div id="akHost"></div>
+  </main>
+  <script src="/static/signal-aedelgard-key.js"></script>
+  <script>window.AeAedelgardKey.mount(document.getElementById('akHost'));</script>
+</body>
+</html>

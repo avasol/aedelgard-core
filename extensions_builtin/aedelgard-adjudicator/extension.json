@@ -1,0 +1,23 @@
+{
+  "name": "aedelgard-adjudicator",
+  "version": "1.0.0",
+  "title": "Security Adjudicator",
+  "description": "The built-in security adjudicator (Jev) capability. Declares the TypeSafe key slot. No tools, no routes, no MCP.",
+  "author": "Aedelgard",
+  "kind": "code",
+  "body_min": "1.27.47",
+  "contributes": {
+    "tools": [],
+    "hooks": [],
+    "routes": []
+  },
+  "keyring_slots": [
+    {
+      "slot": "typesafe",
+      "label": "TypeSafe key",
+      "why": "The command text (redacted) is sent to TypeSafe, which may retain it.",
+      "get_url": "https://typesafe.ai"
+    }
+  ],
+  "requires": []
+}
