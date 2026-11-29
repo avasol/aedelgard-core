@@ -1074,6 +1074,22 @@ def pipes_code(command: str) -> bool:
 # opaque by construction, so it floors the tier at yellow.
 _SUBSTITUTION = re.compile(r"\$\(|`")
 
+# THE OPENED SUBSTITUTION (2026-11-29): substitution bodies, variable verbs
+# and destructive interpreter payloads are read in harness/safety_payloads.py.
+from harness.safety_payloads import (  # noqa: E402
+    VARIABLE_VERB as _VARIABLE_VERB,
+    payload_destructive as _payload_destructive,
+    substitution_bodies as _substitution_bodies,
+)
+
+
+def _interp_destructive(cmd: str) -> bool:
+    """True if any interpreter payload deletes files or spawns a destroyer."""
+    try:
+        return any(_payload_destructive(p) for p in _interp_payloads(cmd))
+    except Exception:
+        return False
+
 # ── THE GREEN VERB'S HOLE (2026-11-02, Fix 3) ────────────────────────────
 # A green-leading verb is trusted on sight, and the green pattern matches the
 # WHOLE string, so a payload argument is never scored. Measured against the
@@ -1358,6 +1374,13 @@ def classify_command(command: str, _depth: int = 0,
         for _find_body in _find_exec_payloads(cmd):
             tiers.append(classify_command(_find_body, _depth + 1,
                                           working_dir))
+        # THE OPENED SUBSTITUTION: what a substitution runs is OP too.
+        for _sub_body in _substitution_bodies(_mask_heredoc_data(cmd)):
+            if _sub_body.strip():
+                tiers.append(classify_command(_sub_body, _depth + 1,
+                                              working_dir))
+    if _interp_destructive(cmd):
+        tiers.append("red")
     # FIX 2 half B: split only on UNQUOTED separators, so quoted data stops
     # scoring. The whole-string verdict above still anchors pipe-aware
     # patterns (`curl ... | sh`), which is why this cannot hide a chain.
@@ -1365,6 +1388,8 @@ def classify_command(command: str, _depth: int = 0,
         segment = segment.strip()
         if segment:
             tiers.append(_classify_single(segment, trusted, working_dir))
+            if _VARIABLE_VERB.match(segment):
+                tiers.append("red")
     if _SUBSTITUTION.search(cmd):
         tiers.append("yellow")
     if _HIDDEN_VARIATION_SELECTOR_RE.search(command):

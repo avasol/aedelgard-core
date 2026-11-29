@@ -28,7 +28,7 @@ When people say *"the AI"* or *"the agent"*, they collapse the LLM weights, the 
 | **Adjudicator & Veil** | Inline tool-call policy gate + secret redactor | Inspects risky commands before execution; scrubs secrets from logs |
 | **Keyring** | Encrypted local secret store (`local-keyring.enc`) | Credentials stay on disk, never in chat or cloud secret stores |
 | **Crier** | Built-in release notes & changelog surface | Shows what changed on your own machine after an update |
-| **AEDMIND2** | Client-side encrypted mind archive format (CC BY 4.0) | Zero-knowledge backup & full portability — your exit door |
+| **AEDMIND2** | Client-side encrypted mind archive format (CC BY 4.0) | Encrypted backup & full portability — your exit door |
 
 ---
 
