@@ -46,6 +46,28 @@ def test_the_start_event_carries_the_wait_and_the_shells_own_budget():
     assert ts.started("t4", "read_file", {"path": "x"}) == {}
 
 
+def test_explicit_shell_timeout_without_sleep_emits_budget_signal():
+    got = ts.started("t5", "run_shell", {"command": "python worker.py --go", "timeout": 2400})
+    assert got == {"wait": {"kind": "budget", "seconds": None, "budget": 2400}}
+    now = ts.current()
+    assert now is not None and now["id"] == "t5" and now["wait"] == {"kind": "budget", "seconds": None, "budget": 2400}
+    assert "command" not in now
+    # Clamped through _shell_timeout [5, 3600] and accepts numeric strings
+    assert ts.started("t6", "run_shell", {"command": "python worker.py", "timeout": 9999}) == {
+        "wait": {"kind": "budget", "seconds": None, "budget": 3600}
+    }
+    assert ts.started("t7", "run_shell", {"command": "python worker.py", "timeout": "180"}) == {
+        "wait": {"kind": "budget", "seconds": None, "budget": 180}
+    }
+    # Missing, None, empty, non-numeric, or boolean timeout stays quiet
+    for bad in (None, "", "not-a-number", True, False):
+        assert ts.started("tb", "run_shell", {"command": "python worker.py", "timeout": bad}) == {}
+    # Explicit sleep still wins over budget kind (carries both sleep seconds and timeout budget)
+    assert ts.started("t8", "run_shell", {"command": "sleep 60", "timeout": 2400}) == {
+        "wait": {"kind": "exact", "seconds": 60, "budget": 2400}
+    }
+
+
 def test_a_palace_act_names_its_place_and_never_its_words():
     got = ts.started("p1", "palace_search", {"query": "what did we decide", "wing": "agent", "room": "decisions"})
     assert got == {"palace": {"act": "search", "wing": "agent", "room": "decisions"}}

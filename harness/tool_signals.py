@@ -17,6 +17,7 @@ call, so a page that was not listening can still be told (the pulse reads
 """
 from __future__ import annotations
 
+import math
 import re
 import threading
 import time
@@ -90,12 +91,33 @@ def _budget(tool_input) -> int:
     return _shell_timeout((tool_input or {}).get("timeout"))
 
 
+def _explicit_budget(tool_input) -> int | None:
+    """The budget an explicit numeric ``timeout`` names, or None when unstated."""
+    if not isinstance(tool_input, dict) or "timeout" not in tool_input:
+        return None
+    raw = tool_input["timeout"]
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw.strip() if isinstance(raw, str) else raw)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(value):
+        return None
+    return _budget(tool_input)
+
+
 def signal_of(name, tool_input) -> dict:
     """The fields a tool_start event gains: {"wait": …}, {"palace": …} or {}."""
     tool_input = tool_input if isinstance(tool_input, dict) else {}
     if name == "run_shell":
         wait = wait_of(tool_input.get("command"))
-        return {"wait": {**wait, "budget": _budget(tool_input)}} if wait else {}
+        if wait:
+            return {"wait": {**wait, "budget": _budget(tool_input)}}
+        budget = _explicit_budget(tool_input)
+        if budget is not None:
+            return {"wait": {"kind": "budget", "seconds": None, "budget": budget}}
+        return {}
     act = _PALACE_ACTS.get(name)
     if act:
         place = {k: tool_input[k] for k in ("wing", "room") if isinstance(tool_input.get(k), str) and tool_input[k]}

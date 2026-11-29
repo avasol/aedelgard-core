@@ -99,11 +99,15 @@
     } else if (w.kind === "at_least") {
       text = "Waiting · at least " + clock(w.seconds) + " · " + clock(el) + " so far";
       frac = el / w.budget;
+    } else if (w.kind === "budget") {
+      text = "Running · " + clock(el) + " / " + clock(w.budget);
+      frac = el / w.budget;
     } else {
       text = "Waiting on a condition · " + clock(el) + " · stops at " + clock(w.budget);
       frac = el / w.budget;
     }
-    show("wait", text, (w.kind === "exact" ? "A timer of " + clock(w.seconds) + ". " : "") + stops, frac);
+    show("wait", text, (w.kind === "exact" ? "A timer of " + clock(w.seconds) + ". " : "") +
+      (w.kind === "budget" ? "Command running with a " + clock(w.budget) + " timeout. " : "") + stops, frac);
     if (cur.bar) cur.bar.style.width = (100 * Math.max(0, Math.min(1, frac))) + "%";
   }
 
@@ -145,7 +149,8 @@
     if (!cur) return;
     if (cur.kind === "wait") {
       var el = (Date.now() - cur.t0) / 1000, s = strip(cur.step);
-      if (s) { s.textContent = ""; s.appendChild(document.createTextNode("waited " + clock(el))); }
+      if (s) { s.textContent = ""; s.appendChild(document.createTextNode(
+        (cur.wait && cur.wait.kind === "budget" ? "ran " : "waited ") + clock(el))); }
       return hide();
     }
     var p = (ev && ev.palace) || {}, was = cur.palace, text, st = strip(cur.step);

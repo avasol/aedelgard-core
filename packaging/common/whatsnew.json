@@ -1,12 +1,12 @@
 {
-  "version": "1.28.154-mind",
-  "name": "SUBSTITUTION SAFETY, BACKUP HONESTY & OPEN-SOURCE CORE",
-  "codename": "SUBSTITUTION SAFETY, BACKUP HONESTY & OPEN-SOURCE CORE",
+  "version": "1.28.155-mind",
+  "name": "SHELL TIMEOUT LIVE BUDGET BAR",
+  "codename": "SHELL TIMEOUT LIVE BUDGET BAR",
   "date": "2026-11-29",
-  "summary": "The safety tierer now inspects command substitutions, variable-expanded verbs, and inline Python/Node code; cloud backup copy states its honest encryption scope; and the MIT open-source core export is live with clean provenance.",
+  "summary": "Long-running shell commands that carry an explicit timeout parameter now surface live in Tower's top bar and inline step progress bar with zero prompt tokens.",
   "lines": [
-    "Shell substitution & inline-code safety (81ba330, harness/safety_payloads.py & harness/safety.py): $(...), backticks, process substitutions <(...)/(...), variable-expanded verbs (x=rm; $x ...), and python -c / node -e destructive payloads now score strictly monotonically at red/defcon even when the adjudicator is off.",
-    "Honest cloud backup copy (81ba330, tower/templates/chat.html, README.md & docs/TERMINOLOGY.md): replaced premature zero-knowledge wording with an accurate description of encrypted cloud backup while client-held vault keys are still being wired.",
-    "Open-source core polish & release classifier (9ba274c..df005f1): published MIT governance, PROVENANCE.md, docs/TERMINOLOGY.md, and hardened scripts/export_public.py; classified non-shipping OSS/retired files in packaging/release.py so Mind releases stay Route A."
+    "Zero-prompt shell timeout signal (ea66f02, harness/tool_signals.py): run_shell calls with an explicit numeric timeout (and no command-line sleep/wait) now emit a budget wait signal ({kind: budget, seconds: None, budget}) on tool_start and /api/pulse without leaking command text.",
+    "Live Running counter & step bar (ea66f02, tower/static/signal-now.js): renders explicit-timeout shell runs as 'Running · M:SS / MM:SS' in #sigNow and the collapsed step summary bar (including mid-run reconnects via /api/pulse), labeling completed strips 'ran M:SS'.",
+    "Acceptance coverage (3914b1a, tests/test_tool_signals.py & tests/test_signal_now_browser.py): unit and real-Chromium Playwright tests verifying budget signal emission, clamping, non-numeric filtering, live UI rendering, and pulse reconnect."
   ]
 }

@@ -118,3 +118,27 @@ def test_a_page_that_was_not_listening_is_told_by_the_pulse():
     assert errors == []
     assert mid["text"] in ("Waiting · 6:40 left", "Waiting · 6:39 left")          # 100 of the 500 seconds had passed
     assert gone["shown"] is False
+
+
+def test_a_budget_run_counts_up_against_timeout_and_labels_ran_on_done():
+    def fn(page):
+        page.evaluate(TOOL, {"type": "tool_start", "name": "run_shell",
+                             "wait": {"kind": "budget", "seconds": None, "budget": 2400}})
+        page.wait_for_function("!document.getElementById('sigNow').hidden")
+        running = page.evaluate(READ)
+        page.evaluate(TOOL, {"type": "tool_done", "name": "run_shell"})
+        page.wait_for_function("document.getElementById('sigNow').hidden")
+        done = page.evaluate(READ)
+        # Reconnect mid-run via pulse (534s elapsed = 8:54 of 40:00)
+        page.evaluate(PULSE, {"id": "t5", "name": "run_shell", "started": 1000.0, "at": 1534.0,
+                              "wait": {"kind": "budget", "seconds": None, "budget": 2400}})
+        page.wait_for_function("!document.getElementById('sigNow').hidden")
+        mid = page.evaluate(READ)
+        return running, done, mid
+    (running, done, mid), errors, _ = _open(fn)
+    assert errors == []
+    assert running["shown"] and running["kind"] == "wait" and running["bar"]
+    assert running["text"] in ("Running · 0:00 / 40:00", "Running · 0:01 / 40:00")
+    assert "40:00 timeout" in running["title"] and "stops this command at 40:00" in running["title"]
+    assert done["shown"] is False and done["strip"].startswith("ran 0:0")
+    assert mid["text"] in ("Running · 8:54 / 40:00", "Running · 8:55 / 40:00")
