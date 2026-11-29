@@ -340,3 +340,60 @@ def test_export_excludes_forbidden_strings_guard_set_and_export_ignore(tmp_path)
         f["path"] == "harness/leaky.py" for f in leak_report["findings"]
     )
 
+
+def test_default_org_and_copyright_are_avasol_and_millenion_ab(tmp_path: Path):
+    """Default --org and --copyright must target avasol and Millenion AB so
+    omitting flags cannot silently regress to an unowned org or non-entity."""
+    src = _make_sample_repo(tmp_path)
+    dest = tmp_path / "out_defaults"
+    report_path = tmp_path / "report_defaults.json"
+
+    res = _run_export(
+        "--src", str(src),
+        "--dest", str(dest),
+        "--old-org", "oldorg",
+        "--report-json", str(report_path),
+    )
+    assert res.returncode == 0, f"stdout={res.stdout}\nstderr={res.stderr}"
+
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["ok"] is True
+    assert report["org"] == "avasol"
+    assert report["copyright"] == "Millenion AB"
+
+    lic = (dest / "LICENSE").read_text(encoding="utf-8")
+    assert "Copyright (c) 2026 Millenion AB" in lic
+    assert "Placeholder Person" not in lic
+
+    readme = (dest / "README.md").read_text(encoding="utf-8")
+    assert "https://github.com/avasol/aedelgard-body" in readme
+    assert "oldorg" not in readme
+
+
+def test_nested_license_files_are_never_rewritten(tmp_path: Path):
+    """Only the repository root LICENSE may be rewritten; nested or third-party
+    LICENSE files must retain their original copyright holder untouched."""
+    src = _make_sample_repo(tmp_path)
+    nested = src / "vendor" / "thirdparty" / "LICENSE"
+    nested.parent.mkdir(parents=True)
+    nested.write_text(
+        "MIT License\n\nCopyright (c) 2024 Upstream Author\n",
+        encoding="utf-8",
+    )
+    dest = tmp_path / "out_nested_lic"
+
+    res = _run_export(
+        "--src", str(src),
+        "--dest", str(dest),
+        "--old-org", "oldorg",
+    )
+    assert res.returncode == 0, f"stdout={res.stdout}\nstderr={res.stderr}"
+
+    root_lic = (dest / "LICENSE").read_text(encoding="utf-8")
+    assert "Copyright (c) 2026 Millenion AB" in root_lic
+
+    nested_lic = (dest / "vendor" / "thirdparty" / "LICENSE").read_text(encoding="utf-8")
+    assert "Copyright (c) 2024 Upstream Author" in nested_lic
+    assert "Millenion AB" not in nested_lic
+
+

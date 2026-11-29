@@ -55,8 +55,8 @@ except (AttributeError, ValueError):  # pragma: no cover - exotic streams
     pass
 
 DEFAULT_SRC = Path(__file__).resolve().parent.parent
-DEFAULT_ORG = "aedelgard"
-DEFAULT_COPYRIGHT = "Aedelgard"
+DEFAULT_ORG = "avasol"
+DEFAULT_COPYRIGHT = "Millenion AB"
 
 GIT_BRANCH = "main"
 GIT_USER_NAME = "Aedelgard"

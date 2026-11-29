@@ -73,9 +73,11 @@ leaves with you.
 
 - **Local first.** With your own provider key, your body talks directly to your chosen model
   provider. Aedelgard is not on the wire.
-- **Zero-knowledge backup (optional).** An optional Aedelgard key backs up your mind as an
-  encrypted `AEDMIND2` envelope. There is no account, email, or password, and the service stores
-  no personal data. A lost key means a lost vault, by design.
+- **Encrypted backup (optional).** An optional Aedelgard key backs up your mind as an
+  encrypted `AEDMIND2` envelope, sealed on your machine. There is no account, email, or password,
+  and the service stores only a hash of your key and no personal data. It is not yet
+  zero-knowledge: the service issues the key and sees it when your body signs in. A lost key means
+  a lost vault, by design.
 - **Portable forever.** A mind is a zip archive with a plain-text export readable without any
   database library. The format is CC BY 4.0, so anyone can build a reader, converter, or
   competing product.

@@ -756,7 +756,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
          <button class="mem-btn helm-btn" id="shToggle">…</button>
          <button class="mem-btn ok helm-btn" id="shPush">seal &amp; push now</button>
          <div class="panel-note" id="shOut"></div>
-         <p class="panel-note">Every line and every memory, sealed under your key on this machine and shipped as ciphertext the cloud cannot open. A dead laptop is not a dead mind.</p>
+         <p class="panel-note">Every line and every memory, sealed under your key on this machine and shipped as ciphertext. The cloud keeps only a hash of your key. A dead laptop is not a dead mind.</p>
        </div>
        <div id="shAbsent" style="display:none">
          <p class="panel-note">No Aedelgard key is attached — the shadow sleeps. Attach one under <a href="/keys" onclick="if(window.AeKeychain){event.preventDefault();window.AeKeychain.open();}" style="color:var(--amber)">Keys &amp; Repos</a> to give your mind an unbroken thread across machines.</p>
@@ -1921,7 +1921,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     if(!shadowState||!shadowState.aedk_present)return;
     var to=!shadowState.continuous;
     var msg=to
-      ?'Turn CONTINUOUS backup on?\n\nEvery line and every memory is sealed under your key on this machine and shipped as ciphertext the cloud cannot open — within about a minute of quiet.'
+      ?'Turn CONTINUOUS backup on?\n\nEvery line and every memory is sealed under your key on this machine and shipped as ciphertext — within about a minute of quiet.'
       :'Switch to MANUAL backup?\n\nNothing leaves this machine unless you press Seal & push. A dead laptop then means losing everything since your last manual push.';
     if(!confirm(msg))return;
     fetch('/api/sync/shadow',{method:'POST',headers:{'Content-Type':'application/json'},
