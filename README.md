@@ -121,6 +121,8 @@ python main.py
 | `extensions_builtin/` | Built-in channel and capability extensions (Discord, Voice, Adjudicator) |
 | `packaging/` | Cross-platform desktop launcher (`packaging/common/`), PR test gate (`test_gate.py`), and Windows/macOS/Linux self-build recipes |
 
+New to Aedelgard's vocabulary? Read **[Aedelgard Terminology & Why](docs/TERMINOLOGY.md)** — a quick Rosetta Stone mapping *Mind, Body, Brain, Worker Drone, Convoy, Compass, Spill, Scar, Adjudicator,* and *AEDMIND2* to modern engineering terms and the boundaries each name protects.
+
 ---
 
 ## Channels
