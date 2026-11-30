@@ -843,6 +843,53 @@ def apply_preflight_decision(
     return tier, None
 
 
+def _evaluate_scar_predicates(
+    command: str,
+    *,
+    data_root: Path,
+    working_dir: Optional[str] = None,
+):
+    """Run deterministic local scar predicates (E1). Never raises."""
+    try:
+        from harness.scar_predicates import evaluate as _eval_scar_predicates
+        return _eval_scar_predicates(command, data_root=data_root, working_dir=working_dir)
+    except Exception:
+        return None
+
+
+def _write_scar_predicate_audit(
+    data_root: Path,
+    command: str,
+    tier: str,
+    eff_mode: str,
+    pred: Any,
+) -> None:
+    """Append a scar_predicate audit row to memory/adjudicator/YYYY-MM-DD.jsonl."""
+    try:
+        audit_dir = Path(data_root) / "memory" / "adjudicator"
+        enforced = eff_mode in ("enforce", "delegate")
+        row = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "kind": "scar_predicate",
+            "phase": "scar_predicate",
+            "mode": eff_mode,
+            "tier": tier,
+            "scar_id": getattr(pred, "scar_id", ""),
+            "name": getattr(pred, "name", ""),
+            "passed": bool(getattr(pred, "passed", False)),
+            "denied": enforced,
+            "would_deny": not enforced,
+            "returncode": getattr(pred, "returncode", None),
+            "elapsed_ms": int(getattr(pred, "elapsed_ms", 0) or 0),
+            "reason": str(getattr(pred, "reason", "") or ""),
+            "command_sha256": hashlib.sha256(command.encode("utf-8")).hexdigest(),
+            "command": redact(command),
+        }
+        _write_audit_row(audit_dir, row)
+    except Exception:
+        pass
+
+
 # ── Preflight entry point ────────────────────────────────────────────────────
 def preflight(
     command: str,
@@ -869,6 +916,28 @@ def preflight(
     """
     try:
         eff_mode = mode if mode in ("shadow", "enforce", "delegate") else _configured_mode(data_root)
+
+        # E1: Machine-enforced deterministic scar predicates (local, zero-LLM).
+        # Runs before should_assess() so trusted-repo green commands (e.g. git commit)
+        # are still gated by executable scars, and before active_provider() so no
+        # LLM provider is required.
+        try:
+            pred = _evaluate_scar_predicates(
+                command, data_root=data_root, working_dir=working_dir,
+            )
+        except Exception:
+            pred = None
+        if pred is not None and getattr(pred, "passed", True) is False:
+            _write_scar_predicate_audit(data_root, command, tier, eff_mode, pred)
+            if eff_mode in ("enforce", "delegate"):
+                reason_text = str(getattr(pred, "reason", "") or "predicate failed")
+                scar_id = str(getattr(pred, "scar_id", "") or "SCAR")
+                return Decision(
+                    tier="deny",
+                    reasons=[f"scar:{scar_id}: {reason_text}"],
+                    mode=eff_mode,
+                )
+
         if not should_assess(tier, mode=eff_mode):
             return None
 

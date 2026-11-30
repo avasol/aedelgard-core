@@ -6,6 +6,7 @@ Contract: SPEC_brain_drone_page.md. Reads, and only reads:
     <data>/aedelsten-catalogue.json        the Body's copy of the price catalogue
     <data>/drone/ledger.jsonl              the drone room's start/tool/end rows
     <data>/memory/adjudicator/*.jsonl      the Security Adjudicator's trail
+    <data>/config/SCARS.md                 the scar tissue earned so far (read only)
 
 The ledger keeps tokens and no money (harness/cost_ledger.py). The dollars here
 are an ESTIMATE: the recorded tokens at the catalogue's list prices today. They
@@ -324,6 +325,24 @@ def _adjudicator(data_root):
             "modes": modes, "tiers": tiers}
 
 
+def _scars(root, today):
+    """The scar tissue's vitals (harness/scars.py::scar_telemetry), or None.
+
+    None when the tissue is clean AND no predicate has ever fired — a newborn
+    body's page stays byte-identical. Read-only; a broken tissue never breaks
+    the page."""
+    try:
+        from . import scars as _scar_tissue
+        telemetry = _scar_tissue.scar_telemetry(Path(root), today=today)
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(telemetry, dict):
+        return None
+    if not telemetry.get("active_count") and not telemetry.get("fires_total"):
+        return None
+    return telemetry
+
+
 def report(data_root, today=None) -> dict:
     """The economy view's figures for one data root. Never raises, never writes."""
     today = today if isinstance(today, date) else date.today()
@@ -345,5 +364,9 @@ def report(data_root, today=None) -> dict:
         out["adjudicator"] = _adjudicator(root)
     except Exception:  # noqa: BLE001
         out["adjudicator"] = None
+    try:
+        out["scars"] = _scars(root, today)
+    except Exception:  # noqa: BLE001
+        out["scars"] = None
     out["not_shown"] = list(NOT_SHOWN)
     return out

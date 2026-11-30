@@ -32,14 +32,30 @@ Mechanics:
 
 from __future__ import annotations
 
+import json
 import os
 import re
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 MAX_SCARS = 12
 BEGIN = "<!-- scars:begin -->"
 END = "<!-- scars:end -->"
+
+# ── Repo-portable tissue (E4) ─────────────────────────────────────────
+# A mind's SCARS.md is its own biography; a REPO's `.aedelgard/scars.md` is the
+# biography of the ground every drone dispatched into it walks on. That file
+# travels with the repository, not with the mind — so a Worker Drone inherits
+# the fences the project itself earned, whichever body dispatched it.
+REPO_SCARS_RELPATH = Path(".aedelgard") / "scars.md"
+
+# ── Telemetry thresholds (E3) ────────────────────────────────────────
+# The equilibrium law made audible: a gate that keeps firing wants a
+# companion SKILL (graft); a gate that has stopped firing for a season
+# wants retirement. Neither happens on its own — code only proposes.
+GRAFT_PROPOSAL_WEEKLY_FIRES = 5
+RETIRE_PROPOSAL_UNFIRED_DAYS = 90
+HALF_LIFE_DAYS = 90.0
 
 _SEED = (
     "# SCARS — gates earned by compound failure\n\n"
@@ -70,18 +86,46 @@ def _memory_dir() -> Path:
     return Path(os.environ.get("AEDELGARD_MEMORY_DIR", "memory"))
 
 
-def _read() -> str:
-    p = _scars_path()
-    if not p.exists():
+def _read_file(path: Path) -> str:
+    """Read a scars file without ever raising: a missing, unreadable or
+    undecodable file simply yields ''. A drone asking for its gates must never
+    be killed by the tissue it is asking about."""
+    try:
+        if not path.exists():
+            return ""
+    except OSError:
         return ""
     try:
-        return p.read_text(encoding="utf-8")
+        return path.read_text(encoding="utf-8")
     except UnicodeDecodeError:
-        raw = p.read_bytes()
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            return ""
         try:
             return raw.decode("cp1252")
         except UnicodeDecodeError:
             return raw.decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _read() -> str:
+    return _read_file(_scars_path())
+
+
+def _parse_scar_text(text: str) -> list[dict]:
+    """Parse the scar lines between the markers: [{id, date, corridor, text}]."""
+    if BEGIN not in text or END not in text:
+        return []
+    body = text.split(BEGIN, 1)[1].split(END, 1)[0]
+    out = []
+    for line in body.splitlines():
+        m = _LINE_RE.match(line.strip())
+        if m:
+            out.append({"id": m.group(1), "date": m.group(2),
+                        "corridor": m.group(3) or "", "text": m.group(4)})
+    return out
 
 
 def _current_corridor() -> str:
@@ -113,17 +157,7 @@ def _append_daily_log(entry: str) -> None:
 
 def list_scars() -> list[dict]:
     """Parse scars between the markers. Returns [{id, date, corridor, text}]."""
-    text = _read()
-    if BEGIN not in text or END not in text:
-        return []
-    body = text.split(BEGIN, 1)[1].split(END, 1)[0]
-    out = []
-    for line in body.splitlines():
-        m = _LINE_RE.match(line.strip())
-        if m:
-            out.append({"id": m.group(1), "date": m.group(2),
-                        "corridor": m.group(3) or "", "text": m.group(4)})
-    return out
+    return _parse_scar_text(_read())
 
 
 def render_list() -> str:
@@ -152,6 +186,535 @@ def stable_block_text() -> str | None:
         for s in scars
     ]
     return "\n".join(lines)
+
+
+# ── Telemetry (E3): activations, decay, proposals — pure read ────────
+#
+# Read-only by construction: this section is served to the Tower
+# (/api/economy) and to nothing that may mutate the tissue. It never writes,
+# never raises, and never judges — proposals are whispers, not retirements.
+
+# Lenient where `_LINE_RE` is strict: telemetry must survive hand-edited and
+# older scar lines, so the date is accepted with or without the "promoted"
+# word, and the corridor segment is optional.
+_TELEMETRY_LINE_RE = re.compile(
+    r"^\s*[-*]\s*\[(S\d{3})\s*\|\s*(?:promoted\s+)?(\d{4}-\d{2}-\d{2})"
+    r"(?:\s*\|([^\]]*))?\]\s*(.*)$"
+)
+_CORRIDOR_PREFIXES = ("corridor:", "bearing:")
+
+
+def _clean_corridor(raw: str | None) -> str:
+    text = (raw or "").strip().replace("🧭", " ").strip()
+    low = text.lower()
+    for prefix in _CORRIDOR_PREFIXES:
+        if low.startswith(prefix):
+            return text[len(prefix):].strip()
+    return text
+
+
+def _parse_telemetry_scars(text: str) -> list[dict]:
+    """Every scar line in a SCARS.md body: [{id, promoted, corridor, text}].
+
+    Marker-independent on purpose: a hand-written or legacy file without the
+    begin/end markers is still biography worth measuring."""
+    out: list[dict] = []
+    for line in (text or "").splitlines():
+        m = _TELEMETRY_LINE_RE.match(line.strip())
+        if not m:
+            continue
+        out.append({"id": m.group(1), "promoted": m.group(2),
+                    "corridor": _clean_corridor(m.group(3)), "text": (m.group(4) or "").strip()})
+    return out
+
+
+def _iso_day(value, fallback: date | None = None) -> date | None:
+    """The date a timestamp or file stem names, or `fallback`. Never raises."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value).strip()[:10])
+    except (ValueError, TypeError):
+        return fallback
+
+
+def _predicate_events(data_root) -> list[dict]:
+    """Every `kind == "scar_predicate"` row in memory/adjudicator/*.jsonl.
+
+    Preflight/answer rows are somebody else's breadcrumb; a corrupt line is
+    simply skipped. A row without a ts borrows the day from its file's name."""
+    folder = Path(data_root) / "memory" / "adjudicator"
+    try:
+        paths = sorted(folder.glob("*.jsonl"))
+    except (OSError, ValueError):
+        return []
+    events: list[dict] = []
+    for path in paths:
+        stem_day = _iso_day(path.stem)
+        text = _read_file(path)
+        for line in text.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(row, dict) or row.get("kind") != "scar_predicate":
+                continue
+            events.append({"scar_id": str(row.get("scar_id") or "").strip(),
+                           "day": _iso_day(row.get("ts"), stem_day),
+                           "denied": bool(row.get("denied")),
+                           "would_deny": bool(row.get("would_deny"))})
+    return events
+
+
+def scar_telemetry(data_root, *, today=None, config_dir=None) -> dict:
+    """The tissue's vitals: activations, 90-day half-life weight, proposals.
+
+    Reads `(config_dir or data_root/config)/SCARS.md` and
+    `data_root/memory/adjudicator/*.jsonl` (kind == "scar_predicate"). Pure
+    read: nothing is written or created, and no failure escapes — a source
+    that cannot be read simply contributes nothing.
+
+    Per scar: fires_total / fires_7d / fires_30d / denied_total /
+    would_deny_total / last_fired, days_since_activity (from last_fired, else
+    the promoted date), half_life_weight = 0.5 ** (days / 90), and a proposal
+    ("graft" at >= 5 fires in 7 days, "retire" at >= 90 days unfired) or None.
+    """
+    ref = _iso_day(today) or date.today()
+
+    parsed: list[dict] = []
+    try:
+        base = Path(config_dir) if config_dir is not None else Path(data_root) / "config"
+        parsed = _parse_telemetry_scars(_read_file(base / "SCARS.md"))
+    except Exception:  # noqa: BLE001 - a missing/broken file yields no scars
+        parsed = []
+
+    try:
+        events = _predicate_events(data_root)
+    except Exception:  # noqa: BLE001 - an unreadable trail yields no fires
+        events = []
+
+    totals = {"fires_total": 0, "fires_7d": 0, "denied_total": 0, "would_deny_total": 0}
+    per: dict[str, dict] = {}
+    for ev in events:
+        day = ev["day"]
+        age = (ref - day).days if day is not None else None
+        fresh7 = age is not None and 0 <= age < 7
+        fresh30 = age is not None and 0 <= age < 30
+        totals["fires_total"] += 1
+        totals["fires_7d"] += 1 if fresh7 else 0
+        totals["denied_total"] += 1 if ev["denied"] else 0
+        totals["would_deny_total"] += 1 if ev["would_deny"] else 0
+        slot = per.setdefault(ev["scar_id"], {
+            "fires_total": 0, "fires_7d": 0, "fires_30d": 0,
+            "denied_total": 0, "would_deny_total": 0, "last_fired": None,
+        })
+        slot["fires_total"] += 1
+        slot["fires_7d"] += 1 if fresh7 else 0
+        slot["fires_30d"] += 1 if fresh30 else 0
+        slot["denied_total"] += 1 if ev["denied"] else 0
+        slot["would_deny_total"] += 1 if ev["would_deny"] else 0
+        if day is not None and (slot["last_fired"] is None or day.isoformat() > slot["last_fired"]):
+            slot["last_fired"] = day.isoformat()
+
+    empty = {"fires_total": 0, "fires_7d": 0, "fires_30d": 0,
+             "denied_total": 0, "would_deny_total": 0, "last_fired": None}
+
+    rows: list[dict] = []
+    graft, retire = [], []
+    for scar in sorted(parsed, key=lambda s: s["id"]):
+        stats = per.get(scar["id"]) or dict(empty)
+        fired = _iso_day(stats["last_fired"])
+        activity = fired or _iso_day(scar.get("promoted"))
+        days = max(0, (ref - activity).days) if activity is not None else 0
+        if stats["fires_7d"] >= GRAFT_PROPOSAL_WEEKLY_FIRES:
+            proposal = "graft"
+        elif days >= RETIRE_PROPOSAL_UNFIRED_DAYS:
+            proposal = "retire"
+        else:
+            proposal = None
+        if proposal == "graft":
+            graft.append(scar["id"])
+        elif proposal == "retire":
+            retire.append(scar["id"])
+        rows.append({
+            "id": scar["id"], "promoted": scar["promoted"], "corridor": scar["corridor"],
+            "text": scar["text"], "fires_total": stats["fires_total"],
+            "fires_7d": stats["fires_7d"], "fires_30d": stats["fires_30d"],
+            "denied_total": stats["denied_total"], "would_deny_total": stats["would_deny_total"],
+            "last_fired": stats["last_fired"], "days_since_activity": days,
+            "half_life_weight": round(0.5 ** (days / HALF_LIFE_DAYS), 3),
+            "proposal": proposal,
+        })
+
+    return {
+        "active_count": len(rows),
+        "cap": MAX_SCARS,
+        "half_life_days": HALF_LIFE_DAYS,
+        "graft_threshold_7d": GRAFT_PROPOSAL_WEEKLY_FIRES,
+        "retire_threshold_days": RETIRE_PROPOSAL_UNFIRED_DAYS,
+        "fires_total": totals["fires_total"],
+        "fires_7d": totals["fires_7d"],
+        "denied_total": totals["denied_total"],
+        "would_deny_total": totals["would_deny_total"],
+        "proposals": {"graft": graft, "retire": retire},
+        "scars": rows,
+    }
+
+
+# ── Drone side: sanitized extraction (v0.21.17) ──────────────────────
+#
+# A Worker Drone inherits the mind's gates but NOT its biography. What rides a
+# drone's prompt is the trigger → check only: one line, no newlines, no
+# incident parentheticals, no commit hashes, no secrets. Provenance stays home
+# with the mind that earned it — the drone needs the fence, not the story of
+# how the fence got built.
+
+_WS_RE = re.compile(r"\s+")
+
+# Provenance noise: parentheticals carrying incident counts / commit hashes /
+# explicit provenance notes. Stripped anywhere in the text, not just trailing,
+# so a mid-sentence "(3 incidents: abc)" cannot smuggle hashes to a drone.
+_NOISE_PAREN_RE = re.compile(
+    r"\s*\([^()]*\b(?:incidents?|provenance|commit|commits|hash)\b[^()]*\)",
+    re.I,
+)
+# A bare parenthetical hash — "(e720a25)" — is provenance by shape alone.
+_BARE_HASH_PAREN_RE = re.compile(r"\s*\([^()]*\b[0-9a-f]{7,40}\b[^()]*\)")
+
+# End of the first sentence: a period followed by whitespace or end of text.
+# Periods inside numbers/URLs ("1.2", "a.b/c") do not end a sentence.
+_SENTENCE_END_RE = re.compile(r"\.(?=\s|$)")
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([.,;:!?])")
+
+
+def _collapse_ws(text: str) -> str:
+    return _WS_RE.sub(" ", text or "").strip()
+
+
+def _normalize_corridor(name: str | None) -> str:
+    """Corridors are navigational names: case-insensitive, '_' == '-'."""
+    return (name or "").strip().lower().replace("_", "-")
+
+
+def sanitize_for_drone(scar: dict, *, max_len: int = 220) -> str:
+    """One scar as a drone may see it: a single sanitized line.
+
+    Collapses whitespace/newlines, strips incident/provenance parentheticals,
+    keeps only the first sentence (the trigger → check gate), scrubs secrets
+    through harness.redact.redact_text, prefixes "[S###]" when an id is known,
+    and caps the result at `max_len` with an ellipsis. Empty text → "".
+    """
+    text = (scar or {}).get("text") or ""
+    if not isinstance(text, str):
+        text = str(text)
+
+    text = _collapse_ws(text)
+    text = _NOISE_PAREN_RE.sub(" ", text)
+    text = _BARE_HASH_PAREN_RE.sub(" ", text)
+    text = _collapse_ws(text)
+
+    end = _SENTENCE_END_RE.search(text)
+    if end:
+        text = text[:end.end()]
+    text = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", _collapse_ws(text)).strip()
+    if not text:
+        return ""
+
+    # THE VEIL: a scar may quote a wound that contained a key. Fail CLOSED —
+    # if redaction itself cannot be trusted, the gate is dropped, never leaked.
+    try:
+        from .redact import redact_text
+        text, _hits = redact_text(text)
+    except Exception:
+        return ""
+    text = _collapse_ws(text)
+    if not text:
+        return ""
+
+    if max_len is not None and max_len <= 0:
+        return ""
+
+    sid = str((scar or {}).get("id") or "").strip()
+    line = f"[{sid}] {text}" if sid else text
+
+    if max_len is not None and len(line) > max_len:
+        if max_len == 1:
+            return "…"
+        line = line[: max_len - 1].rstrip() + "…"
+    return line
+
+
+# ── Repo-portable tissue (E4): `.aedelgard/scars.md` ──────────────────
+#
+# The repo's own scars are earned on the ground the drone will walk: same
+# trigger → check shape, same sanctions (sanitize, redact, dedupe, cap), but a
+# separate file so the project's wounds travel with the project. IDs are `R###`
+# by convention (`S###` is accepted too — a repo may inherit a mind's lines).
+#
+# Read-only and failure-tolerant throughout: a missing repo, a boundary, an
+# unreadable or undecodable file all mean "no repo scars", never an exception.
+
+
+def _safe_exists(path: Path) -> bool:
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
+def _safe_is_file(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
+def find_repo_scars_file(start_dir) -> Path | None:
+    """The `.aedelgard/scars.md` of the repo containing `start_dir`, or None.
+
+    Walks upward from `start_dir` to the repo root (the directory holding
+    `.git`) and returns `<root>/.aedelgard/scars.md` when it exists. The walk
+    STOPS at the `.git` boundary: an inner repo with no scars file yields None
+    rather than borrowing its parent repo's fence. Outside any repo (no `.git`
+    anywhere above), the nearest scars file found on the way up is returned.
+    Never raises.
+    """
+    try:
+        cur = Path(start_dir).resolve()
+    except (OSError, ValueError, TypeError):
+        return None
+    try:
+        if not cur.is_dir():
+            cur = cur.parent
+    except OSError:
+        return None
+
+    fallback: Path | None = None
+    while True:
+        candidate = cur / REPO_SCARS_RELPATH
+        found = _safe_is_file(candidate)
+        if found and fallback is None:
+            fallback = candidate
+        if _safe_exists(cur / ".git"):
+            # The repository boundary: this root's file, or nothing at all.
+            try:
+                return candidate.resolve() if found else None
+            except OSError:
+                return candidate if found else None
+        parent = cur.parent
+        if parent == cur:  # filesystem root
+            try:
+                return fallback.resolve() if fallback is not None else None
+            except OSError:
+                return fallback
+        cur = parent
+
+
+_DATE_ONLY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+# Lenient where `_LINE_RE` is strict: a repo file may be hand-written, may omit
+# the "promoted" word, may carry `R###` or `S###` ids, and may live inside or
+# outside the begin/end markers. Bullets `-` or `*` both read.
+_REPO_SCAR_LINE_RE = re.compile(
+    r"^\s*[-*]\s*\[((?:S|R)\d{3})(?:\s*\|([^\]]*))?\]\s*(.*\S)\s*$"
+)
+
+
+def _repo_scar_from_line(line: str) -> dict | None:
+    """One repo scar as {id, date, corridor, text}, or None for prose/blanks."""
+    m = _REPO_SCAR_LINE_RE.match(line or "")
+    if not m:
+        return None
+    sid = m.group(1)
+    meta = m.group(2) or ""
+    text = (m.group(3) or "").strip()
+    if not text:
+        return None
+    day, corridor = "", ""
+    for part in (p.strip() for p in meta.split("|")):
+        if not part:
+            continue
+        bare = re.sub(r"(?i)^promoted\s+", "", part).strip()
+        if not day and _DATE_ONLY_RE.match(bare):
+            day = bare
+        else:
+            corridor = _clean_corridor(part) or corridor
+    return {"id": sid, "date": day, "corridor": corridor, "text": text}
+
+
+def _parse_scar_lines(text: str, *, require_markers: bool = False) -> list[dict]:
+    """Scar lines read leniently, marker-bounded when the file has markers.
+
+    `require_markers` is the mind's rule (its SCARS.md is marker-governed: only
+    what lies between BEGIN and END may ride a drone); a repo file may also be a
+    plain list, in which case the whole body is read.
+    """
+    if not text:
+        return []
+    if BEGIN in text and END in text:
+        body = text.split(BEGIN, 1)[1].split(END, 1)[0]
+    elif require_markers:
+        return []
+    else:
+        body = text
+    out: list[dict] = []
+    for line in body.splitlines():
+        scar = _repo_scar_from_line(line)
+        if scar is not None:
+            out.append(scar)
+    return out
+
+
+def _parse_repo_scars(text: str) -> list[dict]:
+    """Every scar line of a repo scars file, marker-bounded when markers exist.
+
+    A file with `BEGIN`/`END` is authoritative inside them; a plain list without
+    markers is read whole (`R###` ids, `S###` accepted).
+    """
+    return _parse_scar_lines(text)
+
+
+def load_repo_scars(repo_dir, *, max_scars: int = MAX_SCARS) -> list[dict]:
+    """Parse `<repo>/.aedelgard/scars.md` → [{id, date, corridor, text}].
+
+    Supports both marker-bounded and plain scar lists (`S###` / `R###` ids),
+    hard-caps at `min(max_scars, MAX_SCARS)`, and never raises: a missing repo,
+    a missing file or an unreadable one simply yields no repo scars.
+    """
+    cap = MAX_SCARS
+    try:
+        if max_scars is not None:
+            cap = min(int(max_scars), MAX_SCARS)
+    except (TypeError, ValueError):
+        cap = MAX_SCARS
+    if cap <= 0:
+        return []
+    try:
+        path = find_repo_scars_file(repo_dir)
+    except Exception:
+        return []
+    if path is None:
+        return []
+    try:
+        parsed = _parse_repo_scars(_read_file(path))
+    except Exception:
+        return []
+    return parsed[:cap]
+
+
+_SCAR_ID_PREFIX_RE = re.compile(r"^\[(?:S|R)\d{3}\]\s*")
+
+
+def _scar_body_key(line: str) -> str:
+    """The dedupe key of a sanitized scar line: its body, without the id.
+
+    The same gate earned by the mind (`[S001] …`) and by the repo (`[R001] …`)
+    is still one gate — a fence does not need to be built twice.
+    """
+    return _SCAR_ID_PREFIX_RE.sub("", line or "").strip().lower()
+
+
+def repo_scars_for_drone(repo_dir, *, max_scars: int = MAX_SCARS) -> list[str]:
+    """The repo's gates as a drone may carry them: sanitized, redacted, deduped.
+
+    Same sanctions as the mind's tissue — one line each, no provenance, secrets
+    veiled, bodies deduplicated — capped at `min(max_scars, MAX_SCARS)`.
+    Never raises.
+    """
+    try:
+        if max_scars is not None and max_scars <= 0:
+            return []
+        parsed = load_repo_scars(repo_dir)
+    except Exception:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for scar in parsed:
+        line = sanitize_for_drone(scar)
+        if not line:
+            continue
+        key = _scar_body_key(line)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(line)
+        if max_scars is not None and len(out) >= max_scars:
+            break
+    return out
+
+
+def scars_for_drone(*, config_dir: Path | str | None = None,
+                    corridor: str | None = None,
+                    max_scars: int = MAX_SCARS,
+                    repo_dir: Path | str | None = None) -> list[str]:
+    """The gates a drone may carry: sanitized, corridor-scoped, deduped.
+
+    Reads `config_dir/SCARS.md` (or `_scars_path()` when config_dir is None),
+    keeps scars filed under the active corridor (normalized: case-insensitive,
+    '_' == '-') plus unscoped scars — or unscoped-only when no corridor is
+    active — deduplicates by body preserving order, and never raises on a
+    missing/unreadable file.
+
+    With `repo_dir`, the target project's `.aedelgard/scars.md` is merged after
+    the mind's gates (repo scars are corridor-independent: they were earned on
+    this ground), deduplicated by body ignoring the `[S###]`/`[R###]` prefix and
+    capped at `max_scars`.
+    """
+    try:
+        if max_scars is not None and max_scars <= 0:
+            return []
+        path = (Path(config_dir) / "SCARS.md" if config_dir is not None
+                else _scars_path())
+        scars = _parse_scar_lines(_read_file(path), require_markers=True)
+    except Exception:
+        scars = []
+
+    if corridor is None:
+        try:
+            corridor = _current_corridor()
+        except Exception:
+            corridor = ""
+    active = _normalize_corridor(corridor)
+
+    out: list[str] = []
+    seen: set[str] = set()
+    for scar in scars:
+        scoped = _normalize_corridor(scar.get("corridor") or "")
+        if active:
+            if scoped and scoped != active:
+                continue
+        elif scoped:
+            continue  # no open corridor: only the unscoped gates are portable
+        line = sanitize_for_drone(scar)
+        if not line:
+            continue
+        key = _scar_body_key(line)
+        if key in seen:
+            continue  # the same gate earned twice is still one gate
+        seen.add(key)
+        out.append(line)
+        if max_scars is not None and len(out) >= max_scars:
+            break
+
+    if repo_dir is not None and (max_scars is None or len(out) < max_scars):
+        try:
+            repo_lines = repo_scars_for_drone(repo_dir)
+        except Exception:
+            repo_lines = []
+        for line in repo_lines:
+            key = _scar_body_key(line)
+            if not key or key in seen:
+                continue  # already carried: the fence stands once
+            seen.add(key)
+            out.append(line)
+            if max_scars is not None and len(out) >= max_scars:
+                break
+    return out
 
 
 # ── Write side (CLI only — audible by construction) ──────────────────

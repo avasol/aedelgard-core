@@ -6,6 +6,7 @@ tool input, or the ledger.
 """
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import os
@@ -20,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import drone_brief, drone_room, drone_setup, runtime, assignments, drone_tide
-from . import adjudicator
+from . import adjudicator, scars
 from .safety import classify_command
 
 __all__ = ["configure", "state", "qualify", "dispatch", "footwork", "mission_nudge",
@@ -979,6 +980,104 @@ def _refuse(text):
     return text
 
 
+# ── the scar tissue rides the brief ────────────────────────────────────────
+
+def _sanitize_scar_line(line):
+    """One scar as a single brief-safe ``avoid=`` value, or '' if unusable.
+
+    ``drone_brief.compose`` refuses a value that spans more than one line, so a
+    scar that came back with stray newlines or padding is collapsed first.
+    """
+    if not isinstance(line, str):
+        return ""
+    return " ".join(line.split())
+
+
+def _accepts_kwarg(fn, name):
+    """True when ``fn`` can take ``name=`` — named, keyword-only or ``**kwargs``.
+
+    The scar reader is optionally extended (E4: ``repo_dir``), and a monkeypatch
+    or older build may still carry the narrow signature; passing an unknown
+    keyword into it would turn advice into a crash.
+    """
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    for param in params.values():
+        if param.kind is inspect.Parameter.VAR_KEYWORD:
+            return True
+        if param.name == name and param.kind in (
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                inspect.Parameter.KEYWORD_ONLY):
+            return True
+    return False
+
+
+def _drone_scar_lines(config_dir, repo_dir=None):
+    """Sanitized scar lines earned by compound failure: ``[]`` when none.
+
+    The tissue is advisory, never load-bearing. ``AEDELGARD_DRONE_SCARS=0``
+    disables it outright; a clean or absent SCARS.md, a ``scars`` module without
+    ``scars_for_drone`` and any error inside the scars module all mean the same
+    thing — no scar rides this brief, and dispatch goes on untouched.
+
+    ``repo_dir`` is the target project: with it, the repo's own portable tissue
+    (``<project>/.aedelgard/scars.md``) rides along with the mind's gates. The
+    keyword is passed only when the reader accepts it, so monkeypatched and
+    older ``scars_for_drone`` signatures keep working untouched.
+    """
+    if os.environ.get("AEDELGARD_DRONE_SCARS", "1") == "0":
+        return []
+    try:
+        scars_for_drone = getattr(scars, "scars_for_drone", None)
+        if not callable(scars_for_drone):
+            return []
+        kwargs = {"config_dir": Path(config_dir)}
+        if repo_dir is not None and _accepts_kwarg(scars_for_drone, "repo_dir"):
+            kwargs["repo_dir"] = Path(repo_dir)
+        raw = scars_for_drone(**kwargs)
+    except Exception as exc:
+        log.warning(f"Drone scar injection skipped: {exc}")
+        return []
+    if not raw:
+        return []
+    try:
+        out = []
+        for item in raw:
+            line = _sanitize_scar_line(item)
+            if line and line not in out:
+                out.append(line)
+        return out
+    except Exception as exc:
+        log.warning(f"Drone scar injection skipped: {exc}")
+        return []
+
+
+def _brief_with_scars(brief, scar_lines):
+    """A shallow copy of ``brief`` whose ``avoid`` also carries the scars.
+
+    The caller's dict is never touched, and their own ``avoid`` — string or
+    list — keeps its place first, so the human's instruction outranks the
+    tissue. Returns ``None`` when ``avoid`` is not something we can extend.
+    """
+    merged = dict(brief)
+    avoid = merged.get("avoid")
+    if isinstance(avoid, list):
+        items = list(avoid)
+    elif isinstance(avoid, str):
+        items = [avoid] if avoid else []
+    elif avoid is None:
+        items = []
+    else:
+        return None
+    for line in scar_lines:
+        if line not in items:
+            items.append(line)
+    merged["avoid"] = items
+    return merged
+
+
 def _test_cmd_gate(test_cmd, path, data_root):
     """The test command is the one command line a drone job runs, and no person
     sees it: it passes the same gate and adjudicator as run_shell, and whatever
@@ -1200,11 +1299,36 @@ def _dispatch(inputs, conversation=None):
     task = task.strip() if isinstance(task, str) else ""
     if not task and not composed:
         return _refuse("Dispatch refused: a non-empty task is required.")
+
+    # THE SCAR TISSUE: the mind's earned gates ride the drone's brief as extra
+    # avoid= lines, sanitized by harness.scars. Nothing here may fail a dispatch
+    # — the tissue is advice, and advice that cannot be read is simply absent.
+    # The target project's own portable tissue (`.aedelgard/scars.md`) rides
+    # along: the ground the drone will walk on keeps the fences it earned.
+    scar_lines = _drone_scar_lines(Path(data_root) / "config", repo_dir=Path(path))
+    scars_injected = False
+    if scar_lines and isinstance(brief, dict):
+        merged = _brief_with_scars(brief, scar_lines)   # never mutate the input
+        if merged is not None:
+            try:
+                composed = drone_brief.compose(merged)
+            except (ValueError, TypeError) as exc:
+                log.warning(f"Drone scar lines not injected: {exc}")
+            else:
+                scars_injected = True
+    elif scar_lines:
+        # Task-only dispatch: no brief to carry the gates, so they become lines
+        # of their own at the end of the task, in the brief's own vocabulary.
+        task = task + "\n\n" + "\n".join(f"avoid={s}" for s in scar_lines)
+        scars_injected = True
+
     task_sources = []
     if task:
         task_sources.append("task")
     if composed:
         task_sources.append("brief")
+    if scars_injected:
+        task_sources.append("scars")
     if task and composed:
         task = task + "\n\n" + composed
     elif composed:
