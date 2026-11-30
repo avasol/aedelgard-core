@@ -1,13 +1,12 @@
 {
-  "version": "1.28.156-mind",
-  "name": "SCAR TISSUE EVOLUTION (E1-E4)",
-  "codename": "SCAR TISSUE EVOLUTION (E1-E4)",
+  "version": "1.28.157-mind",
+  "name": "APPROVAL ORIGIN & WINDOWS PALACE ISOLATION",
+  "codename": "APPROVAL ORIGIN & WINDOWS PALACE ISOLATION",
   "date": "2026-11-30",
-  "summary": "Scar tissue now executes mechanically before tool calls, travels sanitized into Worker Drone sandboxes, tracks 90-day half-life telemetry in /api/economy, and ships repo-portable in .aedelgard/scars.md.",
+  "summary": "Every approval card now names the turn or scheduled routine that opened it across Discord, Tower, and Edge, and Windows / post-mine wake-up refreshes run in an isolated palace worker to prevent ChromaDB/HNSW GIL freezes.",
   "lines": [
-    "Deterministic Adjudicator Scar Predicates (E1 — 9e19325, 50612f1, harness/scar_predicates.py & harness/adjudicator.py): local preflight engine matches command_regex and path_contains (including git -C) against config/scar_predicates.json, runs check_cmd without shell=True and with zero LLM calls, hard-denies in enforce/delegate mode, observes-only in shadow mode, and redacts failure output.",
-    "Sanitized Engineering Scars in Worker Drone brief.avoid (E2 — e64d9c5, harness/scars.py & harness/drone_service.py): corridor-scoped engineering scars are stripped of dates, incident histories, and secrets, then merged into Worker Drone avoid= automatically without leaking operator memory.",
-    "90-Day Half-Life Scar Telemetry & Economy Card (E3 — 15cf8cf, harness/scars.py, harness/economy.py & tower/static/signal-economy.js): computes exponential decay weights (90-day half-life), auto-proposes graft (>=5 fires in 7d) or retire (>=90d unfired), counts prevented faults and shadow catches from scar_predicate audit rows, and renders a Scars card in Tower's /economy view.",
-    "Repo-Portable .aedelgard/scars.md (E4 — f02e180, 7cd0567, 4527d0a, harness/scars.py, harness/drone_service.py, .aedelgard/scars.md & docs/TERMINOLOGY.md): walks up to the repository .git boundary to load up to 12 repo-level engineering gates automatically into Worker Drone brief.avoid, ships 5 public-safe gates in .aedelgard/scars.md, and classifies .aedelgard as non-shipping in packaging/release.py."
+    "Approval Card Origin / Source Label (fb26b9a, harness/ui_approval.py, harness/agent.py, harness/channel_host.py, harness/edge.py, extensions_builtin/aedelgard-discord/server/main.py, tower/templates/chat.html & tower/edge_widget/index.html): formats each turn's channel_id into a human-readable Origin line (e.g. 'steward (scheduled housekeeping)', 'heartbeat (scheduled check)', 'discord (chat)', 'tower (chat)') and displays it on Discord, Tower, and Edge approval cards while keeping legacy 2-arg channels and origin-less cards unchanged.",
+    "Windows & Post-Mine Palace Wake-Up Isolation (f324f8f, harness/palace.py & harness/palace_hnsw_guard.py): refresh_wake_up_cache() routes straight to palace_worker on win32 and after mine_batch_dir() (prefer_worker=True) instead of opening cross-process-mutated Chroma/HNSW segments in-process, and mine_batch_dir._settle() best-effort prunes stale acquire_write lock rows.",
+    "Windows Lock-Probe Edge Fix (f324f8f, harness/palace_mine_guard.py): _probe_lock_file_windows() no longer passes a read-only 'rb' handle to msvcrt.locking() (which raised EACCES and falsely reported busy forever), falling back to a live foreign PID check instead."
   ]
 }

@@ -285,6 +285,8 @@
   .approval-card.settled.folded .ac-body{display:none}
   .approval-card .ac-cmd-preview{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:'JetBrains Mono',monospace;font-size:.78rem;color:var(--ink-dim)}
   .approval-card .ac-fold-hint{font-size:.74rem;color:var(--muted);white-space:nowrap}
+   /* WHERE IT CAME FROM: which turn or routine asked, so no card lands cold */
+   .approval-card .ac-origin{color:var(--muted);font-size:.74rem;margin:.1rem 0 .35rem}
   details.step.mem summary{color:var(--amber)}
   @keyframes memglow{0%{box-shadow:0 0 0 0 rgba(var(--amber-rgb),.45)}100%{box-shadow:0 0 0 14px rgba(var(--amber-rgb),0)}}
   .steps{position:relative;padding-left:.9rem}
@@ -2676,7 +2678,10 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     var preview=esc(String(ev.command||'').replace(/\s+/g,' ').slice(0,120));
       var surfKeys=Object.keys(ev.delivered||{});
       var surfLine=surfKeys.length?'<div class="ac-surfaces">sent to: '+esc(surfKeys.join(', '))+'</div>':'';
-     var summary='<div class="ac-summary"><span class="ac-verdict"></span>'
+
+       var origin=ev.source?'<div class="ac-origin">origin: '+esc(String(ev.source))+'</div>':'';
+
+       var summary='<div class="ac-summary"><span class="ac-verdict"></span>'
        +'<code class="ac-cmd-preview">'+preview+'</code>'
        +'<span class="ac-fold-hint">\u25b8 details</span></div>'+surfLine;
      var d=document.createElement('div');
@@ -2693,6 +2698,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     } else if(dc){
       d.innerHTML=summary+'<div class="ac-body">'
          +'<div class="ac-head">\u26a0\ufe0f DEFCON 1 \u2014 deliberate approval required</div>'
+         +origin
         +'<div class="dc-warn">YOU COULD BE CAUSING SERIOUS HARM TO YOUR COMPUTER, CHECK CAREFULLY.</div>'
         +'<div>This command targets the operating system, user data, credentials, or this mind\u2019s own doctrine.</div>'
         +'<pre>'+esc(ev.command||'')+'</pre>'
@@ -2702,6 +2708,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     } else {
       d.innerHTML=summary+'<div class="ac-body">'
          +'<div class="ac-head">\ud83d\udd34 permission required</div>'
+         +origin 
         +'<div>Aedelgard wants to run a command classified as <b>destructive</b>. '
         +esc(ev.reason||'It is a destructive action on this machine.')+'</div>'
         +'<pre>'+esc(ev.command||'')+'</pre>'

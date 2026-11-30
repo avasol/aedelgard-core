@@ -30,8 +30,10 @@ Design
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import os
+import re
 import time
 import uuid
 
@@ -59,6 +61,79 @@ _OUTCOME_MAP = {
 }
 
 
+# The origin vocabulary: a turn's ``channel_id`` → the one line a card shows so
+# the human is never ambushed by a contextless red-tier card. A background
+# routine (steward, heartbeat, morning …) and a chat surface both name
+# themselves here; anything else is passed through untouched.
+_ORIGIN_LABELS = {
+    "steward": "steward (scheduled housekeeping)",
+    "heartbeat": "heartbeat (scheduled check)",
+    "morning": "morning (scheduled briefing)",
+    "goodnight": "goodnight (scheduled wrap-up)",
+    "reflection": "reflection (scheduled)",
+    "wake": "wake (one-shot wake)",
+    "drone": "drone (worker review)",
+    "dead_drop": "dead drop (kin letter)",
+    "tower": "tower (chat)",
+    "default": "chat",
+}
+
+# A Discord channel id is a snowflake: 15+ digits, and nothing else.
+_SNOWFLAKE_RE = re.compile(r"^\d{15,}$")
+# An already-formatted label ("steward (scheduled housekeeping)") — kept as-is
+# so format_origin is idempotent and a human-written label is never re-mapped.
+_ORIGIN_FORMATTED_RE = re.compile(r"^[^\s(]+\s+\(.*\)$")
+
+
+def format_origin(channel_id) -> str:
+    """Map a turn's ``channel_id`` to the origin line an approval card carries.
+
+    ``"steward"`` → ``"steward (scheduled housekeeping)"``; a Discord snowflake
+    → ``"discord (chat)"``; ``"ext:voice"`` → ``"extension:voice"``; empty (or
+    whitespace, or ``None``) → ``""`` — a card with no origin says nothing
+    rather than something vague. Already-formatted labels pass through
+    unchanged, so calling this twice is harmless.
+    """
+    if channel_id is None:
+        return ""
+    try:
+        value = str(channel_id).strip()
+    except Exception:
+        return ""
+    if not value:
+        return ""
+    if _ORIGIN_FORMATTED_RE.match(value):
+        return value                      # idempotent on a formatted label
+    label = _ORIGIN_LABELS.get(value.lower()) or _ORIGIN_LABELS.get(value)
+    if label:
+        return label
+    if value.startswith("ext:"):
+        ext = value[len("ext:"):].strip()
+        return f"extension:{ext}" if ext else ""
+    if _SNOWFLAKE_RE.match(value):
+        return "discord (chat)"
+    return value
+
+
+def _accepts_source(fn) -> bool:
+    """True when ``fn`` can be handed a ``source=`` keyword.
+
+    Legacy channels speak ``ask_approval_outcome(command, tier)`` only — the
+    origin must never turn a working card into a TypeError, so we ask the
+    signature first instead of assuming.
+    """
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    for param in sig.parameters.values():
+        if param.name == "source":
+            return True
+        if param.kind is inspect.Parameter.VAR_KEYWORD:
+            return True
+    return False
+
+
 def _record_closed(approval_id: str, outcome: str,
                    surface: str | None = None) -> None:
     """Remember a settled gate: its outcome, and the surface that settled it."""
@@ -76,16 +151,29 @@ def timeout_minutes() -> float:
         return DEFAULT_TIMEOUT_MINUTES
 
 
-async def _ask_one_channel(channel, command: str, tier: str):
+async def _ask_one_channel(channel, command: str, tier: str, source: str | None = None):
     """Ask ONE channel; return ``(surface_name, raw_outcome)``.
 
     Prefers the A1.4 outcome protocol (``ask_approval_outcome``); a channel
     speaking only the boolean protocol answers ``allowed``/``denied``. Never
     interprets the raw outcome here — ``ask_everywhere`` decides what settles.
+
+    ``source`` is the card's origin line (see :func:`format_origin`). It is
+    handed to a channel ONLY when that channel's ``ask_approval_outcome`` can
+    take it — a legacy channel speaking ``(command, tier)`` is asked exactly as
+    before, so stamping an origin never turns a working card into a TypeError.
     """
     name = getattr(channel, "name", None) or "channel"
     ask_outcome = getattr(channel, "ask_approval_outcome", None)
     if callable(ask_outcome):
+        if source and _accepts_source(ask_outcome):
+            try:
+                return name, await ask_outcome(command, tier, source=source)
+            except TypeError:
+                # The signature lied (C callable, decorator, …): ask as before
+                # rather than lose the card over an origin label.
+                log.debug("ask_approval_outcome rejected source=; retrying bare",
+                          exc_info=True)
         return name, await ask_outcome(command, tier)
     ask = getattr(channel, "ask_approval", None)
     if callable(ask):
@@ -93,18 +181,22 @@ async def _ask_one_channel(channel, command: str, tier: str):
     return name, "cannot_ask"
 
 
-async def _ask_tracked(channel, command: str, tier: str, delivered: dict):
+async def _ask_tracked(channel, command: str, tier: str, delivered: dict,
+                       source: str | None = None):
     """``_ask_one_channel`` that also keeps the per-surface delivery ledger.
 
     The ledger says ``"sent"`` the moment the ask is dispatched (the card is
     ON its way even while nobody has answered), then honestly downgrades to
     ``"cannot_ask"`` when the channel cannot ask at all and ``"failed"`` when
     the ask raises. Losing the race keeps ``"sent"``: the card did reach it.
+
+    ``source`` rides the card through to the channel (see
+    :func:`_ask_one_channel`); leaving it ``None`` changes nothing.
     """
     name = getattr(channel, "name", None) or "channel"
     delivered[name] = "sent"
     try:
-        name, res = await _ask_one_channel(channel, command, tier)
+        name, res = await _ask_one_channel(channel, command, tier, source=source)
     except asyncio.CancelledError:
         raise
     except Exception:
@@ -135,6 +227,12 @@ async def ask_everywhere(command: str, tier: str, emit=None, hub=None, card=None
     ``"cannot_ask"`` / ``"failed"``), and ``mark_seen(id, surface)`` records
     ``"seen"``. The settled surface is kept for ``closed()``.
 
+    ``card["source"]`` — a formatted origin line, see :func:`format_origin` —
+    rides the gate too: it is carried on the emitted ``approval_request``,
+    listed by :func:`pending` and handed to every channel whose
+    ``ask_approval_outcome`` can accept it, so a card opened by a background
+    routine says so on every surface.
+
     Returns exactly one of 'allowed', 'denied', 'timed_out' or 'failed'; never
     raises (an emit that raises on ``approval_request`` gives 'failed').
     """
@@ -151,6 +249,10 @@ async def ask_everywhere(command: str, tier: str, emit=None, hub=None, card=None
     }
     if card:                       # a consent card rides the same gate
         rec.update(card)
+    # The origin line a card carries (which routine or turn opened this gate).
+    # Absent/empty means "no origin" — every existing surface renders the same
+    # card it always did.
+    source = rec.get("source") or ""
     # The per-surface delivery ledger. Tower and Edge read the gate straight
     # out of ``pending()``, so from birth they are "registered"; a channel is
     # added the moment it is asked. ``delivered`` is the live dict on the
@@ -192,7 +294,8 @@ async def ask_everywhere(command: str, tier: str, emit=None, hub=None, card=None
                 channels = []
             for channel in channels:
                 waiters.add(asyncio.ensure_future(
-                    _ask_tracked(channel, command, tier, delivered)))
+                    _ask_tracked(channel, command, tier, delivered,
+                                 source=source or None)))
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -418,5 +521,10 @@ def pending() -> list:
             row["size_bytes"] = int(rec.get("size_bytes") or 0)
         if rec.get("reason"):
             row["reason"] = rec["reason"]
+        # WHICH turn or routine opened this gate. Rendered as an "Origin:" line
+        # by every card surface; omitted entirely when there is none, so an
+        # ordinary card's row is unchanged.
+        if rec.get("source"):
+            row["source"] = rec["source"]
         rows.append(row)
     return rows

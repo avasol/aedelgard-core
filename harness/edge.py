@@ -221,12 +221,18 @@ def approval_view():
     payload size, the body the human reads, the exact byte count — and the
     Edge widget branches on ``kind`` to render it. The card fields were
     DROPPED here until 2026-11-08, so the widget could never show the card
-    even after it learned to render one.
+    even after it learned to render one. The gate's ORIGIN (``source``: which
+    turn or routine asked) rides along when it exists, so the widget's card can
+    name who triggered it; gates without an origin keep the bare shape.
     """
     from harness import ui_approval
     pending = []
     for r in ui_approval.pending():
         row = {"id": r["approval_id"], "command": r["command"]}
+        # The origin label (which turn or routine asked) rides along when the
+        # gate carries one, so the widget can show it; otherwise the old shape.
+        if r.get("source"):
+            row["source"] = r["source"]
         if r.get("kind") == "consent":
             row.update({"kind": "consent",
                         "title": r.get("title", ""),

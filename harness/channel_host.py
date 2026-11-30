@@ -510,7 +510,7 @@ class ProcessChannel:
         except Exception:
             pass
 
-    async def ask_approval_outcome(self, command, tier):
+    async def ask_approval_outcome(self, command, tier, source: str | None = None):
         """Ask the owner over this channel; report WHICH outcome happened.
 
         (SPEC_convoy5 A1.4.) Returns ``"cannot_ask"`` at once — without ever
@@ -519,6 +519,12 @@ class ProcessChannel:
         before and returns ``"allowed"``, ``"denied"`` or ``"timed_out"``.
         Cancellation still closes the card as ``answered_elsewhere`` and
         re-raises, so a surface that lost the race leaves an honest record.
+
+        ``source`` names WHICH turn or routine opened the gate ("heartbeat
+        (scheduled check)", "steward (scheduled housekeeping)"). It rides the
+        ``ask_approval`` notification so the card can say where it came from,
+        and is omitted entirely when absent — a card never shows a dangling
+        label for an unknown origin.
         """
         self._settled_surface = None
         conv = self.owners.conv_for(self.name)
@@ -533,10 +539,13 @@ class ProcessChannel:
         else:
             timeout = ui_approval.timeout_minutes() * 60
         try:
-            await self.notify("ask_approval", {
+            payload = {
                 "id": approval_id, "conv": conv,
                 "command": command, "tier": tier,
-            })
+            }
+            if source:
+                payload["source"] = source
+            await self.notify("ask_approval", payload)
             try:
                 approved = await asyncio.wait_for(fut, timeout)
             except asyncio.TimeoutError:
