@@ -362,32 +362,49 @@ def _probe_lock_file(lock: Path) -> Optional[MineDiagnosis]:
     return None
 
 
+def _live_foreign_holder(lock: Path) -> Optional[MineDiagnosis]:
+    """The lock file's content as evidence — but only for a LIVE, FOREIGN holder.
+
+    Used where the OS lock cannot be probed (no msvcrt, or the file is not
+    writable so no byte range could be locked): a stale PID, an exited holder,
+    this body's own leftover file, or an unparseable file all mean idle."""
+    diag = _lock_holder_diag(lock)
+    if (diag.holder_pid is None or diag.holder_alive is not True
+            or diag.holder_pid == os.getpid()):
+        return None
+    return diag
+
+
 def _probe_lock_file_windows(lock: Path) -> Optional[MineDiagnosis]:
     """Windows has no flock: take a real byte-range lock with msvcrt instead.
 
     The lock file's *content* is only a hint — a crashed miner leaves the file
     (and its PID) behind. The OS lock is the truth, so probe it: if we can take
     a non-blocking 1-byte lock nobody holds the mine, whatever the file says.
-    Only when the OS lock is held do we believe the file's holder PID."""
+    Only when the OS lock is held do we believe the file's holder PID.
+
+    msvcrt.locking needs a writable handle: on a read-only handle it always
+    raises (EACCES), which would look like a held lock forever. So when the file
+    cannot be opened ``r+b`` we never probe it with a ``rb`` handle — we fall
+    through to the file's PID, reporting busy only for a live foreign holder."""
     try:
         import msvcrt  # type: ignore[import-not-found]
     except ImportError:
         msvcrt = None  # type: ignore[assignment]
     if msvcrt is not None:
-        # A write handle is what msvcrt.locking wants; a read-only handle is
-        # enough when the file was written by someone else and is not writable.
         try:
             fh = open(lock, "r+b")
         except OSError:
-            try:
-                fh = open(lock, "rb")
-            except OSError:
-                return None
+            # Unwritable (read-only file, sharing violation): no OS probe is
+            # possible without a false EACCES, so trust the PID — live/foreign
+            # only — rather than calling msvcrt.locking on a read-only handle.
+            return _live_foreign_holder(lock)
         try:
             try:
                 fh.seek(0)
                 msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
             except OSError:
+                # The OS lock is held: believe the file's holder PID here.
                 return _lock_holder_diag(lock)
             except Exception:
                 return None
@@ -400,11 +417,7 @@ def _probe_lock_file_windows(lock: Path) -> Optional[MineDiagnosis]:
         finally:
             fh.close()
     # No msvcrt at all: a lock file naming a LIVE FOREIGN holder is the signal.
-    diag = _lock_holder_diag(lock)
-    if (diag.holder_pid is None or diag.holder_alive is not True
-            or diag.holder_pid == os.getpid()):
-        return None
-    return diag
+    return _live_foreign_holder(lock)
 
 
 def probe_mine_lock(palace_path: Optional[str] = None, *,

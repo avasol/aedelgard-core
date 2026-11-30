@@ -1156,6 +1156,11 @@ body.overlay-open #mirror-img {
   color: #e0b452;
   margin-bottom: 8px;
 }
+.approval-origin {
+  font-size: 13px;
+  color: var(--muted);
+  margin: -2px 0 8px;
+}
 .approval-cmd {
   font-family: 'Courier New', monospace;
   font-size: 19px;
@@ -3296,12 +3301,16 @@ function renderApproval(id, command, row) {
   // A consent request is the same card with a body instead of a command.
   const consent = (row && row.kind === 'consent') ? renderConsent(id, row) : null;
   if (consent !== null) div.classList.add('consent');
+  // WHERE IT CAME FROM: the routine or turn that asked, shown under the label.
+  const origin = (row && row.source)
+    ? `<div class="approval-origin">Origin: ${escapeHtml(String(row.source))}</div>`
+    : '';
   div.innerHTML = `
     <div class="msg-avatar">⚠</div>
     <div>
       <div class="bubble">
         ${consent !== null ? consent : `<div class="approval-label">Approval required</div>
-        <div class="approval-cmd">${escapeHtml(command || '')}</div>` + approvalActionsHtml()}
+        ${origin}<div class="approval-cmd">${escapeHtml(command || '')}</div>` + approvalActionsHtml()}
       </div>
       <div class="msg-time">${new Date().toTimeString().slice(0,8)}</div>
     </div>`;

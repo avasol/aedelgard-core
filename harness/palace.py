@@ -780,6 +780,10 @@ def _refresh_chroma_view() -> None:
         log.warning(f"mempalace backend-cache refresh failed: {e}")
 
 
+def _prune_stale_chroma_locks(palace_path: str | None = None) -> int:
+    from .palace_hnsw_guard import prune_stale_chroma_locks
+    return prune_stale_chroma_locks(palace_path or _palace_path())
+
 async def mine_batch_dir(
     batch_dir: Path,
     agent: str = DEFAULT_WING,
@@ -787,19 +791,9 @@ async def mine_batch_dir(
     extract: str | None = None,
     stamp_paths: list[str] | None = None,
 ) -> bool:
-    """Run `mempalace mine` on a directory. Returns True on clean exit.
-    Failures log at WARNING but never raise. Also refreshes the wake-up
-    cache on success so wake-up injection tracks the current palace state.
-
-    Guarded (palace_mine_guard): the body's own miners are serialised behind
-    one process gate; a collision with an external lock holder waits for it
-    and retries; anything unrecovered is queued for the background sweep and
-    the diagnosis is kept in LAST_MINE_DIAGNOSIS for cause-bearing reports.
-
-    mode='convos' + extract='general' auto-classifies into 5 memory types
-    (decisions, preferences, milestones, problems, emotional) — used by the
-    /new conversation archival path.
-    """
+    """Run `mempalace mine` on a directory (guarded by palace_mine_guard; retries
+    or queues on failure; updates LAST_MINE_DIAGNOSIS) and schedule a
+    worker-isolated wake-up cache refresh. Never raises."""
     global LAST_MINE_DIAGNOSIS
     # Pre-flight: a batch no filing could produce is refused, not attempted
     # and not queued — a doomed mine holds the palace lock for its whole
@@ -821,6 +815,10 @@ async def mine_batch_dir(
     async def _settle() -> None:
         # Miner wrote embeddings: drop chromadb's System cache (see _refresh_chroma_view).
         _refresh_chroma_view()
+        try:
+            await asyncio.to_thread(_prune_stale_chroma_locks, _palace_path())
+        except Exception as e:
+            log.warning(f"stale chroma lock prune failed for {batch_dir}: {e}")
         # COMPASS: stamp drawers mined under an open corridor (in-place metadata).
         try:
             await asyncio.to_thread(_stamp_corridor_for_batch, batch_dir, stamp_paths)
@@ -831,8 +829,12 @@ async def mine_batch_dir(
     LAST_MINE_DIAGNOSIS = diag = await mine_guard.guarded_mine(_once, label=f"mine {Path(batch_dir).name}")
     if diag.kind == "ok":
         await _ensure_settled()
-        # Refresh the wake-up cache so the dynamic block picks up new drawers
-        asyncio.ensure_future(refresh_wake_up_cache())
+        # Refresh wake-up cache in a worker subprocess (cross-process HNSW isolation).
+        try:
+            _wake_refresh = refresh_wake_up_cache(prefer_worker=True)
+        except TypeError:
+            _wake_refresh = refresh_wake_up_cache()
+        asyncio.ensure_future(_wake_refresh)
         return True
     depth = mine_guard.enqueue_failure(_archive_root(), Path(batch_dir), diag,
                                        agent=agent, wing=DEFAULT_WING, mode=mode, extract=extract)
@@ -1807,23 +1809,19 @@ async def wake_up(wing: str | None = None) -> str:
 
 # ─── Wake-up cache ─────────────────────────────────────────────────
 
-async def refresh_wake_up_cache() -> bool:
-    """Regenerate the wake-up cache file from an in-process `wake-up`.
-
-    Read-only L0+L1, so it never needs a `palace_worker.py` subprocess on
-    the drawer-filing path: read MemoryStack directly first and fall back
-    to the worker only if that declines or fails. Silent on failure.
-    """
+async def refresh_wake_up_cache(*, prefer_worker: bool = False) -> bool:
+    """Regenerate wake-up cache; isolate to palace_worker on win32 or prefer_worker=True."""
     out_path = _wake_up_file()
     try:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         res = None
-        try:
-            res = await _run_mempalace_direct(["wake-up"], timeout=WAKE_UP_TIMEOUT_SEC)
-        except asyncio.TimeoutError:
-            raise
-        except Exception as e:
-            log.warning(f"Wake-up direct read failed ({e}) — using worker fallback")
+        if not (prefer_worker or sys.platform == "win32"):
+            try:
+                res = await _run_mempalace_direct(["wake-up"], timeout=WAKE_UP_TIMEOUT_SEC)
+            except asyncio.TimeoutError:
+                raise
+            except Exception as e:
+                log.warning(f"Wake-up direct read failed ({e}) — using worker fallback")
         if res is None:
             res = await _run_mempalace(["wake-up"], timeout=WAKE_UP_TIMEOUT_SEC)
         rc, out, err = res

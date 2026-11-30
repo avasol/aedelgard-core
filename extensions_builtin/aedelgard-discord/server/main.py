@@ -1023,6 +1023,11 @@ class DiscordWorker:
         conv = str(params.get("conv") or "")
         tier = params.get("tier") or ""
         command = params.get("command") or ""
+        # WHICH turn or routine opened this gate ("steward (scheduled
+        # housekeeping)"). Optional: a chat turn may carry no origin, and the
+        # card must then show no origin line at all rather than a bare label.
+        source = str(params.get("source") or "").strip()
+        origin = ("**Origin:** " + source + "\n") if source else ""
         channel = await self._resolve_channel(conv)
         worker = self
 
@@ -1079,7 +1084,7 @@ class DiscordWorker:
                 await worker._answer(approval_id, interaction, False)
 
         if tier == "defcon":
-            content = ("⚠️ 🔺 **DEFCON 1** 🔺 ⚠️\n"
+            content = ("⚠️ 🔺 **DEFCON 1** 🔺 ⚠️\n" + origin +
                        "**YOU COULD BE CAUSING SERIOUS HARM TO YOUR COMPUTER, "
                        "CHECK CAREFULLY.**\n"
                        "This targets the OS, user data, credentials, or the "
@@ -1087,7 +1092,8 @@ class DiscordWorker:
                        "Approval is two-step: arm first, then confirm.")
             message = await channel.send(content, view=DefconView())
         else:
-            content = "🛡️ Approval needed (" + tier + "):\n```\n" + command[:1800] + "\n```"
+            content = ("🛡️ Approval needed (" + tier + "):\n" + origin +
+                       "```\n" + command[:1800] + "\n```")
             message = await channel.send(content, view=ApprovalView())
         self._approvals[approval_id] = message
 
@@ -1217,7 +1223,10 @@ class DiscordWorker:
             log.exception("shutdown failed")
 
 
-# ── the server ───────────────────────────────────────────────────────────────
+# One class, two names: the server binds ``DiscordWorker``, while approval
+# surfaces that load this file standalone address it privately. Both names are
+# bound to the same object so neither drifts into a stale copy.
+_DiscordWorker = DiscordWorker
 
 
 def main():

@@ -634,3 +634,38 @@ def query_collection_with_orphan_heal(
         heal_fn(palace_path, "mempalace_drawers")
         coll = backend_fn().get_collection(palace_path, "mempalace_drawers")
         return coll._collection.query(query_texts=[query], n_results=n_results, where=where)
+
+
+def prune_stale_chroma_locks(palace_path: str) -> int:
+    """Best-effort prune of stale ChromaDB write-lock rows in ``chroma.sqlite3``.
+
+    Only writes once ``acquire_write`` exceeds the 100-row threshold. Never raises.
+    """
+    target = None
+    try:
+        target = _chroma_sqlite_file(palace_path)
+        if not target or not Path(target).exists():
+            return 0
+
+        def _lock_rows() -> int:
+            conn = sqlite3.connect(target, timeout=1.0)
+            try:
+                return int(conn.execute("SELECT COUNT(*) FROM acquire_write").fetchone()[0])
+            finally:
+                conn.close()
+
+        before = _lock_rows()
+        if before <= 100:
+            return 0
+        conn = sqlite3.connect(target, timeout=1.0)
+        try:
+            _prune_stale_acquire_write(conn, target)
+        finally:
+            conn.close()
+        pruned = max(0, before - _lock_rows())
+        if pruned:
+            log.info(f"Pruned {pruned} stale chroma lock row(s) in {target}")
+        return pruned
+    except Exception as e:
+        log.debug(f"stale chroma lock prune skipped ({target}): {e}")
+        return 0

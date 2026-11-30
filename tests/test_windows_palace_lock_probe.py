@@ -171,3 +171,72 @@ def test_human_wording_for_self_pid_and_exited_pid():
     )
     assert "PID 999999" in exited_diag.human()
     assert "exited" in exited_diag.human()
+
+
+def test_windows_readonly_lock_file_does_not_call_msvcrt_locking_on_rb_handle(tmp_path, monkeypatch):
+    """If open(lock, 'r+b') fails with PermissionError on Windows, do NOT fall back to
+    calling msvcrt.locking() on a read-only 'rb' handle (which always raises EACCES and
+    falsely reports busy). Stale/exited or self-PID lock files must return None."""
+    palace_dir = tmp_path / "palace"
+    palace_dir.mkdir()
+    lock_dir = tmp_path / "locks"
+    lock_dir.mkdir()
+    lock_file = _lock_path_for(palace_dir, lock_dir)
+    lock_file.write_bytes(b"\x00999999 aedelgard-body.exe\n")
+
+    fake_msvcrt = types.SimpleNamespace(LK_NBLCK=2, LK_UNLCK=0)
+    locking_called = []
+
+    def _forbid_locking(fd, mode, nbytes):
+        locking_called.append((fd, mode, nbytes))
+        raise OSError("EACCES on read-only handle")
+
+    fake_msvcrt.locking = _forbid_locking
+    _block_fcntl(monkeypatch, fake_msvcrt=fake_msvcrt)
+    monkeypatch.setattr(mine_guard, "pid_alive", lambda pid: False)
+    monkeypatch.setattr(mine_guard, "_MINE_GATE", None)
+
+    real_open = builtins.open
+
+    def _deny_rwb(path, mode="r", *args, **kwargs):
+        if Path(path) == lock_file and mode == "r+b":
+            raise PermissionError("read-only lock file")
+        return real_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", _deny_rwb)
+
+    assert mine_guard.probe_mine_lock(str(palace_dir), lock_dir=lock_dir) is None
+    assert locking_called == []
+
+
+def test_windows_unwritable_lock_file_with_live_foreign_pid_reports_busy(tmp_path, monkeypatch):
+    """If open(lock, 'r+b') fails with PermissionError and the lock file names a LIVE
+    foreign PID, probe_mine_lock must still report that live foreign holder."""
+    palace_dir = tmp_path / "palace"
+    palace_dir.mkdir()
+    lock_dir = tmp_path / "locks"
+    lock_dir.mkdir()
+    lock_file = _lock_path_for(palace_dir, lock_dir)
+    foreign_pid = os.getpid() + 4242
+    lock_file.write_bytes(f"\x00{foreign_pid} other-body.exe\n".encode())
+
+    fake_msvcrt = types.SimpleNamespace(LK_NBLCK=2, LK_UNLCK=0)
+    fake_msvcrt.locking = lambda *a, **kw: (_ for _ in ()).throw(AssertionError("must not call locking on rb"))
+    _block_fcntl(monkeypatch, fake_msvcrt=fake_msvcrt)
+    monkeypatch.setattr(mine_guard, "pid_alive", lambda pid: pid == foreign_pid)
+    monkeypatch.setattr(mine_guard, "_MINE_GATE", None)
+
+    real_open = builtins.open
+
+    def _deny_rwb(path, mode="r", *args, **kwargs):
+        if Path(path) == lock_file and mode == "r+b":
+            raise PermissionError("sharing violation")
+        return real_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", _deny_rwb)
+
+    diag = mine_guard.probe_mine_lock(str(palace_dir), lock_dir=lock_dir)
+    assert diag is not None
+    assert diag.holder_pid == foreign_pid
+    assert diag.holder_alive is True
+

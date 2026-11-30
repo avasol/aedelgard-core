@@ -1272,10 +1272,10 @@ async def ask_without_pipe(agent, text, tier) -> bool:
     return False
 
 
-async def ask_human(agent, command, tier, progress, *, reason: str | None = None) -> str:
+async def ask_human(agent, command, tier, progress, *, reason: str | None = None, source: str | None = None) -> str:
     """ONE ASKING (SPEC_convoy5 A1.7): the mind asks one way, everywhere.
 
-    Returns ``"allowed" | "denied" | "timed_out" | "failed" | "no_surface"``.
+    Returns ``"allowed" | "denied" | "timed_out" | "failed" | "no_surface"``; ``source`` names the turn/routine.
 
     When a progress pipe that can reach a PERSON (or the agent's hub) can ask,
     the single gate is ``ui_approval.ask_everywhere`` — the same gate the Tower,
@@ -1317,8 +1317,8 @@ async def ask_human(agent, command, tier, progress, *, reason: str | None = None
         if has_surface:
             emit = lambda **ev: _emit_progress(progress, **ev)
         # ask_everywhere is request_approval_outcome plus the hub's channels.
-        _card = {"reason": reason} if reason else None
-        return await ui_approval.ask_everywhere(command, tier, emit, capable_hub, card=_card)
+        _card = {k: v for k, v in (("reason", reason), ("source", ui_approval.format_origin(source))) if v}
+        return await ui_approval.ask_everywhere(command, tier, emit, capable_hub, card=_card or None)
     if not can_ask and progress is not None:
         # A watchdog pipe with no asking hub: nothing can show this card.
         log.info(
@@ -3040,8 +3040,7 @@ class GaladrielAgent:
 
                     # THE ASKING, factored (SPEC_convoy5 A1.7): one routing for every red gate.
                     async def _ask(text, tier):
-                        return (await ask_human(self, text, tier, progress)
-                                ) == "allowed"
+                        return (await ask_human(self, text, tier, progress, source=channel_id)) == "allowed"
 
                     _own_verdict = {"decision": "allow", "tier": "green", "reason": None}
                     _ask_approval_cb = None
@@ -3075,7 +3074,7 @@ class GaladrielAgent:
                             _eff_tier = tier if tier in ("red", "defcon") else "red"
                             _eff_reason = _adj_reason or hook_reason
                             _ask_kw = {"reason": _eff_reason} if _eff_reason else {}
-                            outcome = await ask_human(self, command, _eff_tier, progress, **_ask_kw)
+                            outcome = await ask_human(self, command, _eff_tier, progress, source=channel_id, **_ask_kw)
                             approved = outcome == "allowed"
                             try:
                                 adjudicator.record_answer(command, _eff_tier, outcome, data_root=Path(self.memory.memory_dir).parent)
