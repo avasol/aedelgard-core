@@ -36,6 +36,7 @@ packaging/linux/ec2_build_appimage.sh export-ignore
 packaging/windows/ec2_build_sign.ps1 export-ignore
 tests/test_fetch_shell_locks.py export-ignore
 tests/test_mind_bucket_hygiene.py export-ignore
+tests/test_mind_signing_publish.py export-ignore
 tests/test_publication_drift.py export-ignore
 tests/test_release_crier_gate.py export-ignore
 tests/test_release_gate.py export-ignore

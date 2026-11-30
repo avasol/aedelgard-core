@@ -1,11 +1,11 @@
 {
-  "version": "1.28.158-mind",
-  "name": "PALACE I/O LOCK & WAKE-UP CACHE INJECTION",
-  "codename": "PALACE I/O LOCK & WAKE-UP CACHE INJECTION",
+  "version": "1.28.159-mind",
+  "name": "ED25519 MIND SIGNING & PUBLISH PIPELINE",
+  "codename": "ED25519 MIND SIGNING & PUBLISH PIPELINE",
   "date": "2026-11-30",
-  "summary": "Unifies all in-process chroma.sqlite3 access under one re-entrant I/O lock so plain sqlite3 readers and Chroma cannot deadlock, and fixes palace wake-up cache injection in build_dynamic_text().",
+  "summary": "Adds Ed25519 cryptographic signing, two-tier delegation verification, anti-downgrade checks, and zip-slip-safe extraction for S3 Mind bundles, and wires optional signing and verification into the publish pipeline.",
   "lines": [
-    "Unified Palace I/O Lock (PR #29, 2a9fc26, harness/palace_io.py, harness/palace.py, harness/palace_hnsw_guard.py, harness/palace_map.py, harness/readiness.py, harness/mind_sync.py, harness/workspace_live.py, harness/memory.py & tower/app_palace.py): serializes Chroma RustBindingsAPI.start / ChromaBackend._client alongside all plain sqlite3 readers under one RLock, eliminating in-process SQLite/Chroma deadlocks and caching _past_first_run.",
-    "Palace Wake-Up Cache Injection Fix (cf3d4ea, harness/memory.py): build_dynamic_text() now calls zero-arg palace.read_wake_up_text() without the stale hall= keyword argument that silently raised TypeError and dropped the wake-up cache from dynamic prompts."
+    "Ed25519 Mind Verifier & Safe Extractor (cd85363, harness/mind_verify.py): implements direct root and two-tier delegated Ed25519 manifest verification, revocation and expiry enforcement, monotonic anti-downgrade version checks, HTTPS origin allowlisting, self-builder key override, and pre-write zip-slip/symlink extraction guards.",
+    "Publish & Audit Pipeline Wiring (5c5640b, packaging/deploy_mind_zip.py & packaging/verify_publication.py): emits full v1 manifests (format, size, min_shell, published_at, source_commit) with optional Ed25519 signatures and validates signed manifests during publication audits while remaining backwards-compatible with 0.28.3 Shells."
   ]
 }
