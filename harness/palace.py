@@ -44,6 +44,8 @@ from . import palace_mine_guard as mine_guard
 from .crier import current_mind_version as _current_mind_version
 from .palace_hnsw_guard import install_hnsw_quarantine_guard, restore_falsely_quarantined_hnsw, find_unindexed_hnsw_orphans, heal_unindexed_hnsw_orphans, query_collection_with_orphan_heal, flush_palace_hnsw_if_needed
 install_hnsw_quarantine_guard()
+from . import palace_io
+palace_io.install_chroma_lock()
 
 # Last mine diagnosis (palace_mine_guard.MineDiagnosis) — for cause-bearing reports.
 LAST_MINE_DIAGNOSIS = None
@@ -236,6 +238,7 @@ async def _run_mempalace_direct(
             else:
                 i += 1
 
+        @palace_io.locked
         def _do_wakeup() -> str:
             from mempalace.layers import MemoryStack
             stack = MemoryStack(palace_path=_palace_path())
@@ -453,6 +456,7 @@ class _LexicalUnavailable(Exception):
     """
 
 
+@palace_io.locked
 def _scoped_sqlite_search(path, query, want, wing, room, hall, corridor, include_stale):
     """Lexical, read-only recall when the vector index is known to diverge."""
     import sqlite3
@@ -552,28 +556,19 @@ def search(
     include_stale: bool = False,
     on_hits=None,
 ) -> str:
-    """Semantic search over the palace. Returns a markdown-formatted string
-    ready to be handed back as a tool result.
+    """Semantic search over the palace; returns a markdown tool result.
 
     Filters:
-      - wing: top-level (e.g. 'agent', or whatever you named yours).
-      - room: folder-based room name (memory/harness/tower/…).
-      - hall: keyword-based auto-topic (decisions/problems/milestones/…).
-              Not supported by search_memories; when given, we bypass
-              search_memories and query chromadb directly with a native
-              `where={"hall": hall}` filter. Loses BM25 + closet boost
-              but keeps semantic ranking — acceptable for scoped queries.
-      - corridor: COMPASS corridor stamp (see harness/compass.py). Drawers
-              mined while a corridor was open carry corridor=<slug>; this
-              filter recalls exactly the work done under that heading. Uses
-              the same direct-chroma path as hall.
+      - wing: top-level namespace (e.g. 'agent').
+      - room: folder-based room name (memory/harness/tower/...).
+      - hall: keyword auto-topic (decisions/problems/milestones/...); queries
+              chromadb directly with `where={"hall": hall}` (semantic ranking).
+      - corridor: COMPASS corridor stamp (see harness/compass.py); uses the
+              same direct-chroma path as hall.
 
-    on_hits: optional callback(list). When this search returns at least one
-             drawer (after the lifecycle filter) it is called ONCE with the
-             hit dicts {id, wing, room, hall, distance} — ids and places,
-             never text — so the recall ledger can file what this turn saw.
-             Never called on a miss or an error, and an exception inside it
-             is swallowed: a broken audit surface must not cost a recall.
+    on_hits: optional callback(list) invoked once with hit dicts
+             {id, wing, room, hall, distance} when at least one drawer survives
+             the lifecycle filter; exceptions are swallowed.
     """
     path = _palace_path()
     if not os.path.isdir(path):
@@ -587,7 +582,8 @@ def search(
     if hall or corridor:
         try:
             from mempalace.backends.chroma import hnsw_capacity_status
-            verdict = hnsw_capacity_status(path, "mempalace_drawers")
+            with palace_io.LOCK:  # the verdict reads chroma.sqlite3 with plain sqlite3
+                verdict = hnsw_capacity_status(path, "mempalace_drawers")
         except Exception as e:
             return f"[palace error] Unable to check vector index health: {e}"
         # Fail closed: only the two documented, internally-consistent verdicts
@@ -675,7 +671,8 @@ def search(
         except (TypeError, ValueError):
             pass
         try:
-            result = search_memories(**_kwargs)
+            with palace_io.LOCK:  # the searcher mixes Chroma and plain sqlite3 reads
+                result = search_memories(**_kwargs)
         except Exception as e:
             return f"[palace error] {type(e).__name__}: {e}"
         drawers = result.get("results") or result.get("drawers") or []
@@ -1437,6 +1434,7 @@ async def add_drawer(
     # 53s field time). Falls back to mine_batch_dir on any error.
     fast_ok = False
     try:
+        @palace_io.locked
         def _fast_embed() -> bool:
             """Embed + store one drawer in-process, sharing the warm backend.
 
@@ -1988,7 +1986,8 @@ def diary_write(entry: str, topic: str = "general", agent_name: str = DEFAULT_DI
                                             archive_root=_archive_root())
     try:
         from mempalace.mcp_server import tool_diary_write as _dw
-        result = _dw(agent_name=agent_name, entry=entry, topic=topic)
+        with palace_io.LOCK:
+            result = _dw(agent_name=agent_name, entry=entry, topic=topic)
     except Exception as e:
         return f"[diary write] {type(e).__name__}: {e}"
     if isinstance(result, dict) and result.get("error"):
@@ -2000,7 +1999,8 @@ def diary_read(last_n: int = 10, agent_name: str = DEFAULT_DIARY_AGENT) -> str:
     """Read the most recent N diary entries for an agent."""
     try:
         from mempalace.mcp_server import tool_diary_read as _dr
-        result = _dr(agent_name=agent_name, last_n=max(1, min(last_n, 50)))
+        with palace_io.LOCK:
+            result = _dr(agent_name=agent_name, last_n=max(1, min(last_n, 50)))
     except Exception as e:
         return f"[diary read] {type(e).__name__}: {e}"
 
@@ -2024,6 +2024,7 @@ def diary_read(last_n: int = 10, agent_name: str = DEFAULT_DIARY_AGENT) -> str:
 
 # ─── Taxonomy ──────────────────────────────────────────────────────
 
+@palace_io.locked
 def drawer_count() -> int:
     """Quick count of drawers — fast, no Chroma needed. Used by first-run demo detection."""
     try:
@@ -2172,12 +2173,13 @@ def boot_noise_purge():
             import sqlite3
             db = palace / "chroma.sqlite3"
             if db.exists():
-                con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2.0)
-                try:
-                    total = con.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0]
-                    rows = con.execute("SELECT string_value FROM embedding_metadata WHERE key='chroma:document' AND length(string_value)>=1000").fetchall()
-                finally:
-                    con.close()
+                with palace_io.LOCK:
+                    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2.0)
+                    try:
+                        total = con.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0]
+                        rows = con.execute("SELECT string_value FROM embedding_metadata WHERE key='chroma:document' AND length(string_value)>=1000").fetchall()
+                    finally:
+                        con.close()
                 if not any(is_binary_noise(r[0]) for r in rows):
                     out["palace"] = {"before": int(total), "after": int(total), "deleted": 0}
                     receipt.parent.mkdir(parents=True, exist_ok=True)

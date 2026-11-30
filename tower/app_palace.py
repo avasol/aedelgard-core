@@ -148,7 +148,10 @@ def register_palace(app, agent, scheduler):
 
 def register_palace_stats(app):
     """Palace statistics."""
+    from harness import palace_io
+
     @app.route("/api/palace-stats", methods=["GET"])
+    @palace_io.locked  # plain sqlite3 reads of chroma.sqlite3: see harness/palace_io.py
     def api_palace_stats():
         """MemPalace capacity snapshot — read-only SQLite, no model calls.
 

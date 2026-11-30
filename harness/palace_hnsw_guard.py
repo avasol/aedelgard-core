@@ -32,6 +32,8 @@ import sqlite3
 import time
 from pathlib import Path
 
+from . import palace_io
+
 log = logging.getLogger("aedelgard.palace.hnsw_guard")
 
 _DEFAULT_FRESH_WINDOW_SEC = 30.0
@@ -163,6 +165,7 @@ def _query_segment_ids(conn: sqlite3.Connection, collection_name: str) -> tuple[
     return vec_seg, meta_seg
 
 
+@palace_io.locked
 def find_unindexed_hnsw_orphans(
     palace_path: str | None = None,
     collection_name: str = "mempalace_drawers",
@@ -221,6 +224,7 @@ def _chroma_sqlite_file(chroma_db: str | None) -> str | None:
     return str(path)
 
 
+@palace_io.locked
 def _prune_stale_acquire_write(
     db: sqlite3.Connection,
     chroma_db: str | None,
@@ -391,6 +395,7 @@ def _get_result_field(result, key: str) -> list:
     return list(value) if value else []
 
 
+@palace_io.locked
 def flush_palace_hnsw_if_needed(
     palace_path: str | None = None,
     threshold: int | None = None,
@@ -485,6 +490,7 @@ def flush_palace_hnsw_if_needed(
         }
 
 
+@palace_io.locked
 def heal_unindexed_hnsw_orphans(
     palace_path: str | None = None,
     collection_name: str = "mempalace_drawers",
