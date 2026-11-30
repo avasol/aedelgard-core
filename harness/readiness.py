@@ -13,6 +13,8 @@ import shutil
 import threading
 from pathlib import Path
 
+from . import palace_io as _palace_io
+
 
 # ONE threshold in the body, not two that can drift apart (I-030a).
 try:
@@ -190,6 +192,7 @@ def _entry(name: str, ok: bool, detail: str) -> dict:
     return {"name": name, "ok": bool(ok), "detail": detail}
 
 
+@_palace_io.locked
 def _probe_palace_readable(palace_dir) -> int:
     """Prove the palace can be READ, not merely that it exists (I-022).
 
@@ -231,6 +234,7 @@ def _check_and_heal_orphans(palace_dir: str, verdict: dict) -> dict:
     }
 
 
+@_palace_io.locked
 def _run_hnsw_probe(palace_dir) -> dict | None:
     """The actual (expensive) HNSW read. Only ever called under the probe lock."""
     try:

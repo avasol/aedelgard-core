@@ -776,10 +776,7 @@ class MemoryManager:
         if os.environ.get("PALACE_WAKE_UP_INJECT", "1") != "0":
             try:
                 from . import palace
-                from .compass_profile import active_profile as _active_profile
-                _hdg_slug, _profile = _active_profile(self.config_dir)
-                _scope = _profile.get("scope") or _hdg_slug
-                wake = palace.read_wake_up_text(hall=_scope if _scope else None)
+                wake = palace.read_wake_up_text()
                 if wake:
                     add("wake_up", f"# Memory Palace — Wake-Up\n\n{wake}")
             except Exception:
@@ -790,10 +787,15 @@ class MemoryManager:
         # own first exchanges — no pre-seeded data required.
         try:
             from . import palace as _palace
-            if _palace.drawer_count() < 5:
-                hint = (self.config_dir / "first_run_demo.txt").read_text(encoding="utf-8")
-                if hint.strip():
-                    add("first_run", hint.strip())
+            # Counted only until the palace holds five drawers: it never goes
+            # back to first-run, and this read sits on the event loop.
+            if not getattr(self, "_past_first_run", False):
+                if _palace.drawer_count() < 5:
+                    hint = (self.config_dir / "first_run_demo.txt").read_text(encoding="utf-8")
+                    if hint.strip():
+                        add("first_run", hint.strip())
+                else:
+                    self._past_first_run = True
         except Exception:
             pass
 

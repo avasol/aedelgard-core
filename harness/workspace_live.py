@@ -139,12 +139,14 @@ def _build_context_cards(corridors_path: Path, data_root: Path, agent: Any = Non
     if db.exists():
         try:
             import sqlite3
-            con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2.0)
-            try:
-                row = con.execute("SELECT COUNT(*) FROM embeddings").fetchone()
-                drawers_count = int(row[0]) if row else 0
-            finally:
-                con.close()
+            from . import palace_io
+            with palace_io.LOCK:
+                con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2.0)
+                try:
+                    row = con.execute("SELECT COUNT(*) FROM embeddings").fetchone()
+                    drawers_count = int(row[0]) if row else 0
+                finally:
+                    con.close()
         except Exception:
             drawers_count = 0
 

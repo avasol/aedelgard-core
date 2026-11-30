@@ -1,12 +1,11 @@
 {
-  "version": "1.28.157-mind",
-  "name": "APPROVAL ORIGIN & WINDOWS PALACE ISOLATION",
-  "codename": "APPROVAL ORIGIN & WINDOWS PALACE ISOLATION",
+  "version": "1.28.158-mind",
+  "name": "PALACE I/O LOCK & WAKE-UP CACHE INJECTION",
+  "codename": "PALACE I/O LOCK & WAKE-UP CACHE INJECTION",
   "date": "2026-11-30",
-  "summary": "Every approval card now names the turn or scheduled routine that opened it across Discord, Tower, and Edge, and Windows / post-mine wake-up refreshes run in an isolated palace worker to prevent ChromaDB/HNSW GIL freezes.",
+  "summary": "Unifies all in-process chroma.sqlite3 access under one re-entrant I/O lock so plain sqlite3 readers and Chroma cannot deadlock, and fixes palace wake-up cache injection in build_dynamic_text().",
   "lines": [
-    "Approval Card Origin / Source Label (fb26b9a, harness/ui_approval.py, harness/agent.py, harness/channel_host.py, harness/edge.py, extensions_builtin/aedelgard-discord/server/main.py, tower/templates/chat.html & tower/edge_widget/index.html): formats each turn's channel_id into a human-readable Origin line (e.g. 'steward (scheduled housekeeping)', 'heartbeat (scheduled check)', 'discord (chat)', 'tower (chat)') and displays it on Discord, Tower, and Edge approval cards while keeping legacy 2-arg channels and origin-less cards unchanged.",
-    "Windows & Post-Mine Palace Wake-Up Isolation (f324f8f, harness/palace.py & harness/palace_hnsw_guard.py): refresh_wake_up_cache() routes straight to palace_worker on win32 and after mine_batch_dir() (prefer_worker=True) instead of opening cross-process-mutated Chroma/HNSW segments in-process, and mine_batch_dir._settle() best-effort prunes stale acquire_write lock rows.",
-    "Windows Lock-Probe Edge Fix (f324f8f, harness/palace_mine_guard.py): _probe_lock_file_windows() no longer passes a read-only 'rb' handle to msvcrt.locking() (which raised EACCES and falsely reported busy forever), falling back to a live foreign PID check instead."
+    "Unified Palace I/O Lock (PR #29, 2a9fc26, harness/palace_io.py, harness/palace.py, harness/palace_hnsw_guard.py, harness/palace_map.py, harness/readiness.py, harness/mind_sync.py, harness/workspace_live.py, harness/memory.py & tower/app_palace.py): serializes Chroma RustBindingsAPI.start / ChromaBackend._client alongside all plain sqlite3 readers under one RLock, eliminating in-process SQLite/Chroma deadlocks and caching _past_first_run.",
+    "Palace Wake-Up Cache Injection Fix (cf3d4ea, harness/memory.py): build_dynamic_text() now calls zero-arg palace.read_wake_up_text() without the stale hall= keyword argument that silently raised TypeError and dropped the wake-up cache from dynamic prompts."
   ]
 }

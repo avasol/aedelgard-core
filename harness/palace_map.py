@@ -34,6 +34,8 @@ import re
 import sqlite3
 from pathlib import Path
 
+from . import palace_io
+
 log = logging.getLogger("aedelgard.palace_map")
 
 COLLECTION = "mempalace_drawers"
@@ -103,11 +105,12 @@ patch_miner_date_regexes()
 def _ro(path: Path):
     """A read-only connection that is CLOSED on exit (sqlite3's own context
     manager only commits — on Windows the open handle would pin the file)."""
-    db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=5.0)
-    try:
-        yield db
-    finally:
-        db.close()
+    with palace_io.LOCK:
+        db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=5.0)
+        try:
+            yield db
+        finally:
+            db.close()
 
 
 def _chroma_db(palace_path: str) -> Path:

@@ -68,6 +68,8 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+from . import palace_io as _palace_io
+
 # Kept as `MAGIC` for back-compat with older imports (tests) — readers still
 # accept it. New writes are always AEDMIND2.
 MAGIC = b"AEDMIND1"
@@ -513,6 +515,7 @@ def _kg_has_rows(root: Path) -> bool:
         con.close()
 
 
+@_palace_io.locked
 def _palace_has_agent_drawers(root: Path) -> bool:
     """Any drawer not mined at first run: filed by the agent, gleaned from a
     conversation, mined from an archive, or a diary entry."""
@@ -569,6 +572,7 @@ def _is_sqlite_file(f: Path) -> bool:
         return False
 
 
+@_palace_io.locked
 def _sqlite_snapshot_bytes(src: Path) -> bytes | None:
     """Snapshot a live SQLite file via its own backup API into a temp DB and
     return the coherent bytes. Returns None if snapshotting fails — the
