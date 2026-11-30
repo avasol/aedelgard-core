@@ -263,6 +263,64 @@
       .map(function (k) { return k + " " + num(counts[k]); }).join(", ");
   }
 
+  // ── the scar tissue ───────────────────────────────────────────────────────
+  // Gates earned from repeated wounds. The card names the tissue's size, what
+  // it caught, and how fast its influence fades; a scar that never fires is
+  // proposed for the palace, one that fires too often for a graft.
+  function weight(v) { return Number(v || 0).toFixed(2); }
+
+  function scarTable(parent, heads, rows) {
+    var wrap = h("div", "eco-scroll"), t = h("table"), hr = h("tr");
+    heads.forEach(function (x) { hr.appendChild(h("th", "", x)); });
+    var thead = h("thead"), tbody = h("tbody");
+    thead.appendChild(hr); t.appendChild(thead); t.appendChild(tbody);
+    rows.forEach(function (cells) {
+      var tr = h("tr");
+      cells.forEach(function (x) { tr.appendChild(h("td", "", x)); });
+      tbody.appendChild(tr);
+    });
+    wrap.appendChild(t); parent.appendChild(wrap);
+    return parent;
+  }
+
+  function scarTissue(root, e) {
+    var sc = e.scars;
+    if (!sc) return false;
+    var active = Number(sc.active_count || 0), fires = Number(sc.fires_total || 0);
+    if (!active && !fires) return false;   // empty tissue renders nothing
+    var cap = Number(sc.cap || 0), rows = sc.scars || [];
+    var c = card(root, "Scar Tissue");
+    para(c, ["Scar tissue is the standing gates a mind earns from repeated wounds. ",
+             [num(active) + "/" + num(cap), "b"], " scars are active, ",
+             [num(fires), "b"], " total activations, ",
+             [num(sc.denied_total), "b"], " prevented faults, and ",
+             [num(sc.fires_7d), "b"], " activations in the last 7 days."]);
+    para(c, ["Each scar's influence decays on a ",
+             [num(sc.half_life_days) + "-day half-life", "b"],
+             ": weight halves every " + num(sc.half_life_days) +
+             " days without a firing, so a stale gate fades before it hardens into superstition."]);
+    var proposals = sc.proposals || {};
+    var graft = proposals.graft || [], retire = proposals.retire || [];
+    if (graft.length) {
+      para(c, [["Graft", "b"], " proposal: " + graft.join(", ") + " crossed " +
+               num(sc.graft_threshold_7d) + " firings in the last 7 days; the gate says don't, a companion skill should say how."]);
+    }
+    if (retire.length) {
+      para(c, [["Palace retirement", "b"], " proposal: " + retire.join(", ") + " has not fired for " +
+               num(sc.retire_threshold_days) + " days; retire it to the palace with history kept."]);
+    }
+    if (rows.length) {
+      scarTable(c, ["Scar", "Corridor", "7d", "Total", "Prevented", "Half-life", "Status"],
+        rows.map(function (s) {
+          var status = s.proposal === "graft" ? "Graft"
+            : s.proposal === "retire" ? "Retire" : "Holding";
+          return [s.id, s.corridor || "—", num(s.fires_7d), num(s.fires_total), num(s.denied_total),
+                  weight(s.half_life_weight) + " · " + num(s.days_since_activity) + "d", status];
+        }));
+    }
+    return true;
+  }
+
   function basis(root, e) {
     var p = e.period, text = "Dollars are an estimate: the tokens this Body's ledger recorded, at Aedelsten list prices" +
       (e.basis.catalogue_updated_at ? " as of " + String(e.basis.catalogue_updated_at).slice(0, 10) : "") +
@@ -270,8 +328,9 @@
     if (p.unpriced_calls) text += " " + count(p.unpriced_calls, "call") + " had no price in the catalogue and " + (p.unpriced_calls === 1 ? "counts" : "count") + " as $0.";
     if (p.subscription_calls) text += " " + count(p.subscription_calls, "call") + " went through the Aedelgard subscription, which is not billed per token.";
     text += " Drone spend is what the drone room recorded per job; it is shown apart from the main-brain figure and not added to it." +
-      " Read from memory/cost_ledger.jsonl, aedelsten-catalogue.json, drone/ledger.jsonl and memory/adjudicator, with no model call." +
-      " Not shown: " + (e.not_shown || []).join(" ");
+      " Read from memory/cost_ledger.jsonl, aedelsten-catalogue.json, drone/ledger.jsonl and memory/adjudicator, with no model call.";
+    if (e.scars) text += " Scar telemetry is read from config/SCARS.md and the adjudicator's scar_predicate rows, with no model call.";
+    text += " Not shown: " + (e.not_shown || []).join(" ");
     var b = h("p", "eco-basis", text); b.id = "aeEcoBasis";
     root.appendChild(b);
   }
@@ -311,7 +370,8 @@
       ac.appendChild(h("p", "", count(a.evaluations, "evaluation") + " over " + count(a.days, "day") + ", " + a.since + " to " + a.until + "."));
       ac.appendChild(h("p", "eco-sub", "By mode: " + tally(a.modes) + ". By tier: " + tally(a.tiers) + "."));
     }
-    if (!e.empty || d.jobs || a) basis(root, e);
+    scarTissue(root, e);
+    if (!e.empty || d.jobs || a || e.scars) basis(root, e);
   }
 
   function mount(host) {

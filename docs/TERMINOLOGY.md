@@ -99,6 +99,7 @@ When people say *"the AI"* or *"the agent"*, they collapse the LLM weights, the 
   * **Scar:** A one-line operational gate (`trigger → mandatory check`) earned after a failure class repeats, hard-capped at 12 so the prompt never rots.
   * **Skill:** A versioned Markdown playbook (`skills/*.md`) with concrete success criteria, forbidden actions, and rollback steps.
 * **Why we call them Scars & Skills:** Anyone can dump 400 lines of "always remember to..." into a system prompt until the model ignores all of it. A **Scar** is *earned* by real failure and carries provenance; a **Skill** is *procedural memory* — created once a nontrivial workflow repeats, and updated whenever reality drifts.
+* **Repo-Portable Scars (`.aedelgard/scars.md`):** Any Git repository can ship up to 12 incident-backed engineering scars in `.aedelgard/scars.md` (~400 tokens). Aedelgard loads and sanitizes them automatically into Worker Drone `brief["avoid"]` gates whenever a drone works in that repo — so both humans and AI agents inherit the repo's real landmines without prompt bloat.
 
 ---
 

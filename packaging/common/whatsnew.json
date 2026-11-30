@@ -1,12 +1,13 @@
 {
-  "version": "1.28.155-mind",
-  "name": "SHELL TIMEOUT LIVE BUDGET BAR",
-  "codename": "SHELL TIMEOUT LIVE BUDGET BAR",
-  "date": "2026-11-29",
-  "summary": "Long-running shell commands that carry an explicit timeout parameter now surface live in Tower's top bar and inline step progress bar with zero prompt tokens.",
+  "version": "1.28.156-mind",
+  "name": "SCAR TISSUE EVOLUTION (E1-E4)",
+  "codename": "SCAR TISSUE EVOLUTION (E1-E4)",
+  "date": "2026-11-30",
+  "summary": "Scar tissue now executes mechanically before tool calls, travels sanitized into Worker Drone sandboxes, tracks 90-day half-life telemetry in /api/economy, and ships repo-portable in .aedelgard/scars.md.",
   "lines": [
-    "Zero-prompt shell timeout signal (ea66f02, harness/tool_signals.py): run_shell calls with an explicit numeric timeout (and no command-line sleep/wait) now emit a budget wait signal ({kind: budget, seconds: None, budget}) on tool_start and /api/pulse without leaking command text.",
-    "Live Running counter & step bar (ea66f02, tower/static/signal-now.js): renders explicit-timeout shell runs as 'Running · M:SS / MM:SS' in #sigNow and the collapsed step summary bar (including mid-run reconnects via /api/pulse), labeling completed strips 'ran M:SS'.",
-    "Acceptance coverage (3914b1a, tests/test_tool_signals.py & tests/test_signal_now_browser.py): unit and real-Chromium Playwright tests verifying budget signal emission, clamping, non-numeric filtering, live UI rendering, and pulse reconnect."
+    "Deterministic Adjudicator Scar Predicates (E1 — 9e19325, 50612f1, harness/scar_predicates.py & harness/adjudicator.py): local preflight engine matches command_regex and path_contains (including git -C) against config/scar_predicates.json, runs check_cmd without shell=True and with zero LLM calls, hard-denies in enforce/delegate mode, observes-only in shadow mode, and redacts failure output.",
+    "Sanitized Engineering Scars in Worker Drone brief.avoid (E2 — e64d9c5, harness/scars.py & harness/drone_service.py): corridor-scoped engineering scars are stripped of dates, incident histories, and secrets, then merged into Worker Drone avoid= automatically without leaking operator memory.",
+    "90-Day Half-Life Scar Telemetry & Economy Card (E3 — 15cf8cf, harness/scars.py, harness/economy.py & tower/static/signal-economy.js): computes exponential decay weights (90-day half-life), auto-proposes graft (>=5 fires in 7d) or retire (>=90d unfired), counts prevented faults and shadow catches from scar_predicate audit rows, and renders a Scars card in Tower's /economy view.",
+    "Repo-Portable .aedelgard/scars.md (E4 — f02e180, 7cd0567, 4527d0a, harness/scars.py, harness/drone_service.py, .aedelgard/scars.md & docs/TERMINOLOGY.md): walks up to the repository .git boundary to load up to 12 repo-level engineering gates automatically into Worker Drone brief.avoid, ships 5 public-safe gates in .aedelgard/scars.md, and classifies .aedelgard as non-shipping in packaging/release.py."
   ]
 }
