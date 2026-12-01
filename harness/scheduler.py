@@ -16,7 +16,7 @@ Scheduled activities:
 
 import asyncio
 import time as _time
-from . import heartbeat_schedule as _hb_sched, status_board
+from . import heartbeat_schedule as _hb_sched, status_board, wake_control as _wake_ctrl
 from . import reaper
 from .ambient import AmbientState
 from .atomic_write import write_text_atomic
@@ -191,6 +191,9 @@ GOODNIGHT_TIME = time(21, 0)
 # grace below lets the gateway/journal settle after boot.
 WAKE_GRACE_SECONDS = 8
 
+WAKE_IDLE_POLL_SECONDS = _wake_ctrl.WAKE_IDLE_POLL_SECONDS
+WAKE_IDLE_MAX_WAIT_SECONDS = _wake_ctrl.WAKE_IDLE_MAX_WAIT_SECONDS
+
 VALID_INTERVALS = [5, 10, 20, 30]
 DEFAULT_INTERVAL = 10
 
@@ -233,6 +236,7 @@ class Scheduler:
 
         # One-shot wake state (restart-surviving)
         self.pending_wake: str | None = None
+        _wake_ctrl.init_wake_options(self)
         self._wake_task: asyncio.Task | None = None
         # True only while the wake's own agent turn is in flight (set in
         # _wake_loop after the eager line and before _send_agent_message).
@@ -272,6 +276,7 @@ class Scheduler:
                 self.heartbeat_started_at = data.get("heartbeat_started_at") or None
                 self.heartbeat_prompt = data.get("heartbeat_prompt") or None
                 self.pending_wake = data.get("pending_wake") or None
+                _wake_ctrl.load_wake_options(self, data)
                 interval = data.get("heartbeat_interval", DEFAULT_INTERVAL)
                 if interval in VALID_INTERVALS:
                     self.heartbeat_interval = interval
@@ -303,6 +308,7 @@ class Scheduler:
                 data["heartbeat_started_at"] = self.heartbeat_started_at
             if self.pending_wake:
                 data["pending_wake"] = self.pending_wake
+                _wake_ctrl.dump_wake_options(self, data)
             _hb_sched.dump_heartbeat_schedule(self, data)
             write_text_atomic(self._state_path, json.dumps(data, indent=2))
         except Exception as e:
@@ -418,16 +424,15 @@ class Scheduler:
 
     # ── One-shot wake ────────────────────────────────────────────
 
-    def arm_wake(self, prompt: str, live: bool = False):
-        """Arm a single restart-surviving wake.
+    def arm_wake(self, prompt: str, live: bool = False, *,
+                 eager: bool | str | None = None,
+                 wait_idle: bool | None = None):
+        """Arm a single restart-surviving wake (pass empty prompt to disarm).
 
-        Unlike the heartbeat, this fires EXACTLY ONCE and is cleared only after
-        the resulting Discord message is delivered. It is the correct mechanism
-        for "resume me after I restart myself" — it does not depend on, and is
-        not killed by, heartbeat state. Persisted immediately so a restart
-        between arming and firing still honours it.
-
-        Pass an empty/falsey prompt to disarm.
+        ``eager`` controls the pre-turn line (None=default: speak on restart
+        wakes, silent on live wakes; True=force default; False/""=silent;
+        str=custom text). ``wait_idle`` holds until no turn is active (defaults
+        to ``bool(live)``), bounded by ``WAKE_IDLE_MAX_WAIT_SECONDS``.
         """
         self.pending_wake = prompt or None
         if self.pending_wake:
@@ -435,11 +440,18 @@ class Scheduler:
             # turn already fired in this process must not mark it as no longer
             # pending.
             self._wake_firing = False
+        _wake_ctrl.set_wake_options(
+            self, armed=bool(self.pending_wake), live=live,
+            eager=eager, wait_idle=wait_idle,
+        )
         self._save_state()
         if not self.pending_wake:
             log.info("Wake disarmed.")
             return
-        log.info("One-shot wake ARMED (fires once on next scheduler start).")
+
+        log.info("One-shot wake ARMED (%s).",
+                 "fires in-process once the body is idle" if live
+                 else "fires once on next scheduler start")
         if not live:
             # DEFAULT: defer to the next scheduler start — arming almost always
             # precedes a planned restart, and a wake fired on the DYING process
@@ -1091,19 +1103,22 @@ class Scheduler:
         return m.group(1).strip() if m else ""
 
     def _render_wake_eager(self, prompt: str) -> str:
-        """THE EAGER WAKE (2026-09-28) - the one-liner spoken on boot, BEFORE
-        the agent turn runs. Its whole job is to collapse the window in which a
-        loading wake is indistinguishable from a wake that never came back.
+        """Neutral, body-agnostic eager preamble spoken before a wake turn."""
+        return _wake_ctrl.render_wake_eager(self._wake_topic(prompt))
 
-        Deliberately says only what is certainly true at boot - the cycle
-        completed, the mind is intact, work is resuming - and never claims the
-        work is done. The turn's own report follows as a second message.
-        """
-        topic = self._wake_topic(prompt)
-        tail = f" Resume: {topic}." if topic else ""
-        return (
-            "Mae govannen - the cycle is clean and the mind is intact; I am back "
-            "and working." + tail + " A fuller word follows the moment I have something to report."
+    def _resolve_wake_eager(self, prompt: str) -> str | None:
+        return _wake_ctrl.resolve_wake_eager(self, prompt)
+
+    def _wake_idle_pending(self) -> bool:
+        return _wake_ctrl.wake_idle_pending(self)
+
+    async def _wait_for_wake_idle(self) -> bool:
+        return await _wake_ctrl.wait_for_wake_idle(
+            self,
+            poll_seconds=WAKE_IDLE_POLL_SECONDS,
+            max_wait_seconds=WAKE_IDLE_MAX_WAIT_SECONDS,
+            sleep_fn=asyncio.sleep,
+            log=log,
         )
 
     def _wake_pending(self) -> bool:
@@ -1124,56 +1139,14 @@ class Scheduler:
                 "topic": status_board.topic(getattr(self, "heartbeat_prompt", None))}
 
     async def _wake_loop(self):
-        """Fire the armed one-shot wake exactly once, then clear it.
-
-        Ordering is deliberate and crash-safe:
-          1. Snapshot the prompt and confirm the bot/DM path is ready.
-          2. Deliver via _send_agent_message (a normal agent turn → Discord).
-          3. ONLY on a VERIFIED delivery, clear pending_wake — and only when it is
-             still the prompt this turn consumed (a mid-turn re-arm is preserved).
-        If delivery raises (or the process dies mid-flight), pending_wake stays
-        armed in the state file and re-fires on the next startup. A wake is
-        never silently lost.
-        """
-        try:
-            # Small grace so the gateway/DM channel is ready after boot.
-            await asyncio.sleep(WAKE_GRACE_SECONDS)
-            prompt = self.pending_wake
-            if not prompt:
-                return
-            log.info("One-shot wake FIRING.")
-            # THE EAGER WAKE (2026-09-28): speak FIRST, then work — a wake whose turn
-            # runs for minutes is silence with no trace. Advisory only (a missing
-            # greeting must not cost the real report); model=None: not an LLM.
-            try:
-                landed = await self._deliver(self._render_wake_eager(prompt),
-                                             channel_id="wake", model=None)
-                log.info("One-shot wake: eager line %s.", "delivered" if landed
-                         else "NOT delivered (advisory, non-fatal)")
-            except Exception as _e:
-                log.warning(f"One-shot wake: eager line failed (non-fatal): {_e}")
-            # The turn is about to start: no longer "pending work".
-            self._wake_firing = True
-            ok = await self._send_agent_message(prompt=prompt, channel_id="wake")
-            if ok and self.pending_wake == prompt:
-                # Delivered — clear so it never repeats. COMPARE-AND-CLEAR (B3):
-                # a wake armed DURING this turn is a NEW promise; wiping it here
-                # would lose it silently.
-                self.pending_wake = None
-                self._save_state()
-                log.info("One-shot wake delivered and cleared.")
-            elif ok:
-                self._wake_firing = False
-                log.info("One-shot wake delivered; a wake armed mid-turn stays armed.")
-            else:
-                # Delivery FAILED (or the turn raised) — leave armed for retry.
-                self._wake_firing = False
-                log.warning("One-shot wake delivery failed; left armed for retry on next startup.")
-        except asyncio.CancelledError:
-            log.info("Wake loop cancelled (pending_wake left armed).")
-        except Exception as e:
-            # Leave pending_wake armed — it will retry on next startup.
-            log.exception(f"Wake loop error (left armed for retry): {e}")
+        """Fire the armed one-shot wake exactly once, then clear it."""
+        await _wake_ctrl.run_wake_loop(
+            self,
+            grace_seconds=WAKE_GRACE_SECONDS,
+            sleep_fn=asyncio.sleep,
+            cancelled_error=asyncio.CancelledError,
+            log=log,
+        )
 
     # ── Heartbeat Loop ───────────────────────────────────────────
 
