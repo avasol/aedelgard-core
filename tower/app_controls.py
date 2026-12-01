@@ -272,3 +272,29 @@ def register_scheduler(app, scheduler):
                 prompt, live=live, eager=eager, wait_idle=wait_idle
             )
         return jsonify(scheduler.get_status())
+
+    @app.route("/api/scheduler/job", methods=["POST"])
+    def api_scheduler_job():
+        """Enqueue an out-of-band job prompt on the scheduler's queue.
+
+        Body: {"prompt": "<text>"} (required, non-empty after strip());
+        optional {"job": "<label>"} and {"wait_idle": <bool>} (default True).
+        Forwards straight to scheduler.enqueue_job(prompt.strip(), job=job,
+        wait_idle=wait_idle) and answers 202 with the result merged into
+        {"ok": True, "event": "job"}.
+        """
+        if not scheduler:
+            return jsonify({"error": "Scheduler not available"}), 503
+        data = request.get_json(silent=True) or {}
+        raw_prompt = data.get("prompt")
+        if not isinstance(raw_prompt, str) or not raw_prompt.strip():
+            return jsonify({"error": "prompt must be a non-empty string"}), 400
+        raw_job = data.get("job")
+        job = raw_job.strip() if isinstance(raw_job, str) else None
+        job = job or None
+        wait_idle = bool(data.get("wait_idle", True))
+        res = scheduler.enqueue_job(raw_prompt.strip(), job=job,
+                                    wait_idle=wait_idle)
+        if not isinstance(res, dict):
+            res = {}
+        return jsonify({"ok": True, "event": "job", **res}), 202
