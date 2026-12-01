@@ -201,7 +201,7 @@ def test_scheduler_delivers_through_hub():
     assert not hasattr(Scheduler, "_send_to_discord")
 
 
-def test_job_watcher_delivers_raw_through_hub():
+def test_job_watcher_delivers_through_hub():
     from harness.job_watcher import JobWatcher
 
     w = JobWatcher.__new__(JobWatcher)
@@ -214,7 +214,7 @@ def test_job_watcher_delivers_raw_through_hub():
 
     w.hub = H()
     run(w._deliver("job done"))
-    assert calls == [("job done", None, False)]
+    assert calls == [("job done", "job", True)]
     assert not hasattr(JobWatcher, "_send_to_discord")
 
 

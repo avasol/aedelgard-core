@@ -18,6 +18,8 @@ import asyncio
 import time as _time
 from . import heartbeat_schedule as _hb_sched, status_board, wake_control as _wake_ctrl
 from . import reaper
+from . import job_queue as _jobs
+from .providers import _EMPTY_REPLY_PLACEHOLDER
 from .ambient import AmbientState
 from .atomic_write import write_text_atomic
 from .channels import ChannelHub, deliver_local as _deliver_local
@@ -225,6 +227,9 @@ class Scheduler:
         # which on the body lives in the user's data dir and travels with the mind.
         self.ambient = AmbientState(config_dir)
         self._loop: asyncio.AbstractEventLoop | None = None  # captured in start()
+        # Background job notices (harness/job_queue.py): ONE FIFO queue and ONE
+        # serialized drain task, so two reports never run two turns at once.
+        _jobs.init_queue(self)
 
         # Heartbeat state
         self.heartbeat_enabled = False
@@ -315,6 +320,16 @@ class Scheduler:
             log.warning(f"Failed to save scheduler state: {e}")
 
     # ── Public API ───────────────────────────────────────────────
+
+    def enqueue_job(self, prompt: str, *, job=None, wait_idle: bool = True) -> dict:
+        """Queue a background-job notice for ONE serialized, FIFO agent turn.
+
+        The prompt is spoken verbatim on the 'job' event (Tower-only bodies
+        included), never behind an eager or restart preamble. Queue, drain task
+        and idle gate live in harness/job_queue.py, which keeps this module
+        below its line ceiling.
+        """
+        return _jobs.enqueue_job(self, prompt, job=job, wait_idle=wait_idle)
 
     def get_status(self) -> dict:
         """Return current scheduler status for the Tower UI."""
@@ -633,6 +648,10 @@ class Scheduler:
         except Exception as e:
             log.warning(f"Whose-move presence could not be started: {e}")
 
+        # Background job notices: on a Tower-only body nothing else starts the
+        # marker watcher or drains notices queued before the loop existed.
+        _jobs.boot(self)
+
         log.info("Scheduler running.")
 
     def stop(self):
@@ -654,6 +673,7 @@ class Scheduler:
             getattr(self, "_drone_bell_task", None),
             getattr(self, "_presence_task", None),
             getattr(self, "_unmined_sweeper_task", None),
+            getattr(self, "_job_task", None),
         ]
         tasks.extend(list(getattr(self, "_extension_tasks", []) or []))
         for task in tasks:
@@ -1447,7 +1467,10 @@ class Scheduler:
             if response is None:
                 self._last_send_error_kind = "error"
                 return False
-            if not response.strip():
+            spoken = response.strip()
+            # The provider's empty-reply placeholder is a silent tick too: it is
+            # envelope text, never something the person said or asked to see.
+            if not spoken or spoken == _EMPTY_REPLY_PLACEHOLDER:
                 self._last_send_error_kind = None
                 log.info(f"Scheduler [{channel_id}] silent tick — nothing to report, skipping send")
                 return True

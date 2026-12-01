@@ -1,11 +1,11 @@
 {
-  "version": "1.28.160-mind",
-  "name": "NEUTRAL WAKE CONTROL & BOUNDED WAIT_IDLE",
-  "codename": "NEUTRAL WAKE CONTROL & BOUNDED WAIT_IDLE",
+  "version": "1.28.161-mind",
+  "name": "JOB EVENTS, FIFO QUEUE & MODERNIZED JOB WATCHER",
+  "codename": "JOB EVENTS, FIFO QUEUE & MODERNIZED JOB WATCHER",
   "date": "2026-12-01",
-  "summary": "Removes private-soul phrasing from the default one-shot wake preamble, adds eager preamble control (suppress, default, or custom string; silent by default for live=true wakes), and adds bounded wait_idle polling so in-process wakes wait cleanly for active conversation turns to finish.",
+  "summary": "Adds a first-class Tower-only job event API (POST /api/scheduler/job) backed by a serialized FIFO queue that waits behind in-flight foreground turns and delivers with the Job event identity, modernizes JobWatcher with a configurable neutral marker folder started without Discord, and suppresses empty-reply placeholder sentinels on silent ticks.",
   "lines": [
-    "Neutral Eager Preamble & Eager/Live Control (1f537a3, harness/wake_control.py & harness/scheduler.py): replaces the hardcoded restart greeting with a neutral default boot line, suppresses restart phrasing by default on live=true in-process wakes, and supports explicit eager=false/\"\"/true/\"custom\" options persisted across restarts.",
-    "Bounded wait_idle & Wake API Forwarding (1f537a3, harness/wake_control.py & tower/app_controls.py): adds bounded polling on active agent turns (defaulting wait_idle=true for live=true wakes, max 300s) and forwards eager and wait_idle JSON options through POST /api/scheduler/wake."
+    "FIFO Job Queue & POST /api/scheduler/job (9b6bd68, harness/job_queue.py, harness/scheduler.py & tower/app_controls.py): adds serialized FIFO Scheduler.enqueue_job and POST /api/scheduler/job (202) that waits behind active foreground turns without blocking on background Steward/Dreamer rhythms, runs the caller's prompt verbatim with zero restart preamble, and delivers as the Job event on Tower-only and Discord bodies.",
+    "Modernized Configurable JobWatcher & Silent-Tick Fix (9b6bd68, harness/job_watcher.py & harness/scheduler.py): starts JobWatcher from Scheduler.start() on Tower-only bodies with idempotent start(), replaces hardcoded marker paths and narration text with configurable marker_dir / AEDELGARD_JOB_MARKER_DIR and verbatim caller prompts under event='job', and suppresses provider empty-reply placeholders on silent ticks."
   ]
 }
