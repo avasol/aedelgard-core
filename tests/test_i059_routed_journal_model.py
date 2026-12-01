@@ -93,9 +93,13 @@ def test_scheduler_deliver_still_falls_back_to_agent_model_when_no_spoken_model_
 
 
 def test_scheduler_wake_loop_eager_delivery_passes_model_none():
-    src = inspect.getsource(Scheduler._wake_loop)
-    assert "_render_wake_eager" in src
-    assert "model=None" in src
+    from harness import wake_control
+
+    loop_src = inspect.getsource(Scheduler._wake_loop)
+    assert "run_wake_loop" in loop_src
+    helper_src = inspect.getsource(wake_control.run_wake_loop)
+    assert "_resolve_wake_eager" in helper_src
+    assert "model=None" in helper_src
 
 
 def test_agent_respond_inner_records_spoken_model():

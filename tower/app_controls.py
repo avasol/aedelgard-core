@@ -249,6 +249,13 @@ def register_scheduler(app, scheduler):
         current process unless {"live": true} is passed (an in-process
         delayed self-prompt) — a live fire would race a planned restart
         and strand the restarted instance without its context.
+
+        Optional {"eager": <bool|str>} overrides the eager-notice behaviour
+        for this wake (a string is used as the custom notice text); omitted,
+        the scheduler default applies. Optional {"wait_idle": <bool>} makes
+        the wake wait for the instance to be idle before firing; omitted,
+        the scheduler default applies. Both are forwarded unchanged to
+        scheduler.arm_wake, with omitted values passed as None.
         """
         if not scheduler:
             return jsonify({"error": "Scheduler not available"}), 503
@@ -257,5 +264,11 @@ def register_scheduler(app, scheduler):
             scheduler.arm_wake("")
         else:
             prompt = data.get("prompt", "")
-            scheduler.arm_wake(prompt, live=bool(data.get("live", False)))
+            live = bool(data.get("live", False))
+            eager = data["eager"] if "eager" in data else None
+            raw_wait = data.get("wait_idle", None)
+            wait_idle = None if raw_wait is None else bool(raw_wait)
+            scheduler.arm_wake(
+                prompt, live=live, eager=eager, wait_idle=wait_idle
+            )
         return jsonify(scheduler.get_status())

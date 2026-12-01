@@ -1,11 +1,11 @@
 {
-  "version": "1.28.159-mind",
-  "name": "ED25519 MIND SIGNING & PUBLISH PIPELINE",
-  "codename": "ED25519 MIND SIGNING & PUBLISH PIPELINE",
-  "date": "2026-11-30",
-  "summary": "Adds Ed25519 cryptographic signing, two-tier delegation verification, anti-downgrade checks, and zip-slip-safe extraction for S3 Mind bundles, and wires optional signing and verification into the publish pipeline.",
+  "version": "1.28.160-mind",
+  "name": "NEUTRAL WAKE CONTROL & BOUNDED WAIT_IDLE",
+  "codename": "NEUTRAL WAKE CONTROL & BOUNDED WAIT_IDLE",
+  "date": "2026-12-01",
+  "summary": "Removes private-soul phrasing from the default one-shot wake preamble, adds eager preamble control (suppress, default, or custom string; silent by default for live=true wakes), and adds bounded wait_idle polling so in-process wakes wait cleanly for active conversation turns to finish.",
   "lines": [
-    "Ed25519 Mind Verifier & Safe Extractor (cd85363, harness/mind_verify.py): implements direct root and two-tier delegated Ed25519 manifest verification, revocation and expiry enforcement, monotonic anti-downgrade version checks, HTTPS origin allowlisting, self-builder key override, and pre-write zip-slip/symlink extraction guards.",
-    "Publish & Audit Pipeline Wiring (5c5640b, packaging/deploy_mind_zip.py & packaging/verify_publication.py): emits full v1 manifests (format, size, min_shell, published_at, source_commit) with optional Ed25519 signatures and validates signed manifests during publication audits while remaining backwards-compatible with 0.28.3 Shells."
+    "Neutral Eager Preamble & Eager/Live Control (1f537a3, harness/wake_control.py & harness/scheduler.py): replaces the hardcoded restart greeting with a neutral default boot line, suppresses restart phrasing by default on live=true in-process wakes, and supports explicit eager=false/\"\"/true/\"custom\" options persisted across restarts.",
+    "Bounded wait_idle & Wake API Forwarding (1f537a3, harness/wake_control.py & tower/app_controls.py): adds bounded polling on active agent turns (defaulting wait_idle=true for live=true wakes, max 300s) and forwards eager and wait_idle JSON options through POST /api/scheduler/wake."
   ]
 }
