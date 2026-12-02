@@ -16,6 +16,7 @@ from .file_edit import (
     dispatch_file_tool as _dispatch_file_tool,
     edit_file as _edit_file,
 )
+from .tool_coerce import coerce_tool_inputs
 
 log = logging.getLogger("aedelgard.tools")
 
@@ -1076,6 +1077,17 @@ def _thread_close(inputs: dict, conversation: str | None) -> str:
 async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
                               working_dir: str = None, conversation: str = None,
                                on_recall=None):
+    # Layer A: coerce stringified scalars against the declared schema before any
+    # tool body sees them. Extensions may shadow/extend the built-in schemas.
+    _coerce_defs = list(TOOL_DEFINITIONS) + list(_ABILITY_TOOL_DEFINITIONS)
+    try:
+        from harness import ext_runtime as _ext_for_coerce
+        _coerce_defs.extend(_ext_for_coerce.current().tool_definitions())
+    except Exception:
+        pass
+    inputs, _coerce_error = coerce_tool_inputs(name, inputs, _coerce_defs)
+    if _coerce_error:
+        return _coerce_error
     # Stateless mode: refuse palace calls clearly.
     if palace_disabled() and name in _PALACE_TOOL_NAMES:
         return "[stateless session] palace memory is disabled (--no-palace); this tool is unavailable."

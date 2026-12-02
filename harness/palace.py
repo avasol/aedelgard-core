@@ -574,7 +574,7 @@ def search(
     if not os.path.isdir(path):
         return f"[palace unavailable] no palace at {path} — run `mempalace init` + `mine` first"
 
-    want = max(1, min(k, 20))
+    want = max(1, min(int(k), 20))
     # F1: over-fetch BEFORE lifecycle filtering so retired/superseded drawers
     # cannot shrink the page below k (scoped and stock paths alike).
     fetch_n = want if include_stale else min(max(want * 3, want + 10), 200)
@@ -2000,7 +2000,7 @@ def diary_read(last_n: int = 10, agent_name: str = DEFAULT_DIARY_AGENT) -> str:
     try:
         from mempalace.mcp_server import tool_diary_read as _dr
         with palace_io.LOCK:
-            result = _dr(agent_name=agent_name, last_n=max(1, min(last_n, 50)))
+            result = _dr(agent_name=agent_name, last_n=max(1, min(int(last_n), 50)))
     except Exception as e:
         return f"[diary read] {type(e).__name__}: {e}"
 

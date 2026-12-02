@@ -63,7 +63,7 @@ except Exception:  # noqa: BLE001 — never let a continuity feature block boot
 from .tools import TOOL_DEFINITIONS, execute_tool
 from .safety import classify_command, format_safety_notice
 from harness import ext_runtime
-from harness import adjudicator, tier_routing, tool_signals
+from harness import adjudicator, progress_pipe, tier_routing, tool_signals
 
 log = logging.getLogger("aedelgard")
 
@@ -1242,12 +1242,12 @@ async def _emit_progress(progress, **event):
     """Push a live cascade event to an optional progress callback (v0.8.0 THE
     OPEN MIND). Events are born BETWEEN provider calls — tool_start, tool_done,
     interim text — so this works identically on every brain (Anthropic direct,
-    the Aedelgard relay, Gemini). Never raises: presentation must not be able
-    to break the mind."""
+    the Aedelgard relay, Gemini). The pipe may take the dict positionally or its
+    fields as keywords (progress_pipe.deliver). Never raises."""
     if progress is None:
         return
     try:
-        res = progress(event)
+        res = progress_pipe.deliver(progress, event)
         if inspect.isawaitable(res):
             await res
     except Exception:
@@ -3033,7 +3033,7 @@ class GaladrielAgent:
 
                     # THE LEAST PRIVILEGE (KIN stage 3, harness/knock_policy.py) — checked before red gate.
                     from harness.knock_policy import withheld as _knock_withheld
-                    from harness import tool_hook as _th
+                    from harness.tool_exec_guard import run_hooked_tool_safe
                     _held = _knock_withheld(channel_id, tool_name, tool_input)
                     if _held:
                         log.warning("knock policy: withheld %s on %s", tool_name, channel_id)
@@ -3196,7 +3196,7 @@ class GaladrielAgent:
 
                     if not _held and tool_name not in ("run_shell", "run_command"):
                         _own_verdict = adjudicator.adjudicate_tool_call(tool_name, tool_input, _own_verdict, data_root=Path(self.memory.memory_dir).parent, session_id=str(getattr(self, "session_id", None) or "default"))
-                    _hook_ok, result = await _th.run_with_tool_hook(
+                    _hook_ok, result = await run_hooked_tool_safe(
                         tool=tool_name,
                         args=tool_input if isinstance(tool_input, dict) else {},
                         turn_id=turn_id,
