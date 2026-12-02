@@ -10,6 +10,10 @@ Every other channel speaks to the person (the Tower chat, morning, goodnight,
 heartbeat, wake, drone reviews, a kin letter), and so does a turn whose channel
 is unknown: when in doubt, it is the conversation.
 
+A background turn is also NON-INTERACTIVE: it can never page a person for a
+red or DEFCON approval. `background_refusal_message` is the verdict its gate
+returns instead of an approval card.
+
 Read from the agent's own live maps (`_running_turns`, `_running_channels`,
 both maintained in Agent.respond). Nothing here raises: it is polled.
 """
@@ -17,6 +21,24 @@ from __future__ import annotations
 
 # channel id -> the name the person knows it by
 BACKGROUND = {"steward": "Steward", "reflection": "Dreamer"}
+
+
+def is_background_channel(channel) -> bool:
+    """True only for a named silent rhythm: the Steward or the Dreamer turn.
+
+    An empty, unknown or non-string channel is NOT background: when in doubt a
+    turn is the conversation."""
+    return isinstance(channel, str) and channel in BACKGROUND
+
+
+def background_refusal_message(channel, tier, command) -> str:
+    """The fail-closed verdict a silent rhythm gets instead of an approval card.
+
+    A background turn is non-interactive: it cannot page a person for a red or
+    DEFCON approval, so the gate refuses at once and tells the mind what to do."""
+    return (f"[BLOCKED] Background turn ({channel}) is non-interactive — cannot "
+            f"request {tier}-tier human approval. Skip this check or file a "
+            f"palace note for the mind: {command}")
 
 # foreground channel id -> the name the person knows it by
 FOREGROUND = {
@@ -43,7 +65,7 @@ def _foreground_name(channel) -> str | None:
     collapses to one pill, so a raw snowflake id can never leak into the UI."""
     if not isinstance(channel, str) or not channel:
         return None
-    if channel in BACKGROUND:
+    if is_background_channel(channel):
         return None
     if channel in FOREGROUND:
         return FOREGROUND[channel]

@@ -143,13 +143,13 @@ def test_ask_human_passes_formatted_source_to_ask_everywhere(monkeypatch):
             "red",
             _progress,
             reason="touches protected path",
-            source="steward",
+            source="heartbeat",
         )
     )
     assert outcome == "allowed"
     assert captured["card"] == {
         "reason": "touches protected path",
-        "source": "steward (scheduled housekeeping)",
+        "source": "heartbeat (scheduled check)",
     }
 
 

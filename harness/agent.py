@@ -48,6 +48,7 @@ from . import cache_ttl  # THE LONG TIDE (docs/SPEC_cache_ttl.md)
 from .journal import ConversationJournal
 from .cascade import CascadeLedger
 from .recall_trace import RecallLedger
+from .background_turns import is_background_channel, background_refusal_message
 # Trim continuity bridge. Imported DEFENSIVELY: the bridge is a continuity
 # nicety, and its absence must never stop the body from booting. This matters
 # because the frozen fallback bundle (used only on an offline first run, before
@@ -1275,28 +1276,29 @@ async def ask_without_pipe(agent, text, tier) -> bool:
 async def ask_human(agent, command, tier, progress, *, reason: str | None = None, source: str | None = None) -> str:
     """ONE ASKING (SPEC_convoy5 A1.7): the mind asks one way, everywhere.
 
-    Returns ``"allowed" | "denied" | "timed_out" | "failed" | "no_surface"``; ``source`` names the turn/routine.
+    Returns ``"allowed" | "denied" | "timed_out" | "failed" | "no_surface" |
+    "background_refused"``; ``source`` names the turn/routine. A SILENT
+    background rhythm (the Steward, the Dreamer) is non-interactive: it is
+    refused at once with no card on any surface (harness.background_turns).
 
     When a progress pipe that can reach a PERSON (or the agent's hub) can ask,
     the single gate is ``ui_approval.ask_everywhere`` — the same gate the Tower,
     the Edge widget and every chat channel read, whatever started the turn.
-    ``emit`` forwards the card events to ``progress`` through
-    :func:`_emit_progress` (``None`` when there is no pipe) and ``hub`` is the
-    agent's ``ChannelHub`` or ``None``.
+    ``emit`` forwards the card events to ``progress`` via :func:`_emit_progress`.
 
     A WATCHDOG pipe (see :func:`watchdog_progress`) is not a surface: it feeds
-    ``_agent_deadline`` and reaches nobody. When only a watchdog pipe is
-    present and no hub can ask, there is nothing that could show the card, so
-    the gate fail-closes IMMEDIATELY — the turn keeps the budget it would have
-    spent waiting, and the mind is told 'no_surface' rather than being left to
-    read a timeout as a refusal (I-015).
-
+    ``_agent_deadline`` and reaches nobody. With no hub that can ask, nothing
+    could show the card, so the gate fail-closes IMMEDIATELY with 'no_surface'
+    rather than leaving the mind to read a timeout as a refusal (I-015).
     Otherwise the console path: :func:`ask_without_pipe` → 'allowed' /
-    'denied', and 'no_surface' when there is neither a capable hub nor an
-    approval callback. Fail-closed: only an explicit allow is 'allowed'.
+    'denied', and 'no_surface' with neither a capable hub nor a callback.
+    Fail-closed: only an explicit allow is 'allowed'.
     """
     from .channels import ChannelHub
     from . import ui_approval
+    if is_background_channel(source):
+        log.info(f"⛔ Background turn ({source}) is non-interactive — no approval card for this {tier}-tier command: {command[:120]}")
+        return "background_refused"
     hub = getattr(agent, "channels", None)
     capable_hub = hub if isinstance(hub, ChannelHub) else None
     can_ask = False
@@ -1306,11 +1308,6 @@ async def ask_human(agent, command, tier, progress, *, reason: str | None = None
         except Exception as e:
             log.warning(f"Channel approval lookup failed: {e}")
     # A surface is a pipe a PERSON can see a card on, or a hub that can ask.
-    # A watchdog pipe is neither: it exists only to feed `_agent_deadline`, and
-    # routing to the card gate on its behalf parks the gate where no one is
-    # looking and burns the turn's budget waiting (I-015). When no surface can
-    # actually show the card, fail closed at once — the honest verdict is
-    # "no_surface", not a timeout.
     has_surface = progress_is_surface(progress)
     if has_surface or can_ask:
         emit = None
@@ -3075,7 +3072,8 @@ class GaladrielAgent:
                             _eff_reason = _adj_reason or hook_reason
                             _ask_kw = {"reason": _eff_reason} if _eff_reason else {}
                             outcome = await ask_human(self, command, _eff_tier, progress, source=channel_id, **_ask_kw)
-                            approved = outcome == "allowed"
+                            if outcome == "background_refused":
+                                return False, background_refusal_message(channel_id, _eff_tier, command)
                             try:
                                 adjudicator.record_answer(command, _eff_tier, outcome, data_root=Path(self.memory.memory_dir).parent)
                             except Exception:
