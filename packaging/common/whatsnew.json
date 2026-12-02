@@ -1,11 +1,11 @@
 {
-  "version": "1.28.161-mind",
-  "name": "JOB EVENTS, FIFO QUEUE & MODERNIZED JOB WATCHER",
-  "codename": "JOB EVENTS, FIFO QUEUE & MODERNIZED JOB WATCHER",
-  "date": "2026-12-01",
-  "summary": "Adds a first-class Tower-only job event API (POST /api/scheduler/job) backed by a serialized FIFO queue that waits behind in-flight foreground turns and delivers with the Job event identity, modernizes JobWatcher with a configurable neutral marker folder started without Discord, and suppresses empty-reply placeholder sentinels on silent ticks.",
+  "version": "1.28.162-mind",
+  "name": "TOOL INPUT COERCION & EXCEPTION ISOLATION",
+  "codename": "TOOL INPUT COERCION & EXCEPTION ISOLATION",
+  "date": "2026-12-02",
+  "summary": "Adds schema-driven input coercion at the tool dispatch boundary so stringified integer, number, and boolean arguments from any provider are safely coerced or rejected with a structured error string, and isolates unexpected tool exceptions inside the agent turn loop so a tool bug costs the tool and never kills the turn.",
   "lines": [
-    "FIFO Job Queue & POST /api/scheduler/job (9b6bd68, harness/job_queue.py, harness/scheduler.py & tower/app_controls.py): adds serialized FIFO Scheduler.enqueue_job and POST /api/scheduler/job (202) that waits behind active foreground turns without blocking on background Steward/Dreamer rhythms, runs the caller's prompt verbatim with zero restart preamble, and delivers as the Job event on Tower-only and Discord bodies.",
-    "Modernized Configurable JobWatcher & Silent-Tick Fix (9b6bd68, harness/job_watcher.py & harness/scheduler.py): starts JobWatcher from Scheduler.start() on Tower-only bodies with idempotent start(), replaces hardcoded marker paths and narration text with configurable marker_dir / AEDELGARD_JOB_MARKER_DIR and verbatim caller prompts under event='job', and suppresses provider empty-reply placeholders on silent ticks."
+    "Schema-Driven Tool Input Coercion (2914f53, harness/tool_coerce.py, harness/tools.py & harness/palace.py): coerces non-None integer, finite number, and boolean tool inputs against declared tool schemas before dispatch, returns a clean [error] message on invalid types instead of raising, and adds belt-and-suspenders int() clamping in palace.search and palace.diary_read.",
+    "Turn-Level Tool Exception Isolation (2914f53, harness/tool_exec_guard.py, harness/progress_pipe.py & harness/agent.py): wraps hooked tool execution in a zero-growth guard so unexpected Exceptions become structured [error] tool results with ok=False ledger/flight recording and preserved tool_hook error observability, while asyncio.CancelledError continues to propagate."
   ]
 }
