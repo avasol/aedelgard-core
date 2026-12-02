@@ -1,11 +1,11 @@
 {
-  "version": "1.28.162-mind",
-  "name": "TOOL INPUT COERCION & EXCEPTION ISOLATION",
-  "codename": "TOOL INPUT COERCION & EXCEPTION ISOLATION",
+  "version": "1.28.163-mind",
+  "name": "STEWARD NON-INTERACTIVE GUARD",
+  "codename": "STEWARD NON-INTERACTIVE GUARD",
   "date": "2026-12-02",
-  "summary": "Adds schema-driven input coercion at the tool dispatch boundary so stringified integer, number, and boolean arguments from any provider are safely coerced or rejected with a structured error string, and isolates unexpected tool exceptions inside the agent turn loop so a tool bug costs the tool and never kills the turn.",
+  "summary": "Enforces a fail-closed non-interactive approval guard on silent background rhythms (Steward and Dreamer) so automated maintenance ticks can never page the operator with interactive red or DEFCON approval cards, and scopes Steward seal/vault inspection strictly to notarized/ while forbidding secret and keyring files.",
   "lines": [
-    "Schema-Driven Tool Input Coercion (2914f53, harness/tool_coerce.py, harness/tools.py & harness/palace.py): coerces non-None integer, finite number, and boolean tool inputs against declared tool schemas before dispatch, returns a clean [error] message on invalid types instead of raising, and adds belt-and-suspenders int() clamping in palace.search and palace.diary_read.",
-    "Turn-Level Tool Exception Isolation (2914f53, harness/tool_exec_guard.py, harness/progress_pipe.py & harness/agent.py): wraps hooked tool execution in a zero-growth guard so unexpected Exceptions become structured [error] tool results with ok=False ledger/flight recording and preserved tool_hook error observability, while asyncio.CancelledError continues to propagate."
+    "Silent Background Non-Interactive Guard (227fe71, harness/background_turns.py & harness/agent.py): automatically declines red/DEFCON approval requests during silent background turns (steward/dreamer/ambient) with a structured refusal instead of opening an interactive approval card or paging channels, while preserving normal interactive approvals for user turns.",
+    "Steward Seal & Vault Boundaries (227fe71, harness/steward_dreamer.py): scopes Steward's Mission vault integrity checks strictly to notarized/ and explicitly forbids reading or probing secret files, keyrings, or credentials during autonomous housekeeping."
   ]
 }
