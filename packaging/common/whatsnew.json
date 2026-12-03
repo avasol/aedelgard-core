@@ -1,11 +1,11 @@
 {
-  "version": "1.28.163-mind",
-  "name": "STEWARD NON-INTERACTIVE GUARD",
-  "codename": "STEWARD NON-INTERACTIVE GUARD",
-  "date": "2026-12-02",
-  "summary": "Enforces a fail-closed non-interactive approval guard on silent background rhythms (Steward and Dreamer) so automated maintenance ticks can never page the operator with interactive red or DEFCON approval cards, and scopes Steward seal/vault inspection strictly to notarized/ while forbidding secret and keyring files.",
+  "version": "1.28.164-mind",
+  "name": "STREAMING MIND SYNC & CURATED WAKE-UP L1",
+  "codename": "STREAMING MIND SYNC & CURATED WAKE-UP L1",
+  "date": "2026-12-03",
+  "summary": "Eliminates mind_sync.push memory spikes and event-loop stalls via file-backed streaming zip assembly and chunked AEDMIND2 sealing, and replaces stale stock MemPalace wake-up dumps with a fast, curated read-only SQLite L1 summary scoped to each body's data root.",
   "lines": [
-    "Silent Background Non-Interactive Guard (227fe71, harness/background_turns.py & harness/agent.py): automatically declines red/DEFCON approval requests during silent background turns (steward/dreamer/ambient) with a structured refusal instead of opening an interactive approval card or paging channels, while preserving normal interactive approvals for user turns.",
-    "Steward Seal & Vault Boundaries (227fe71, harness/steward_dreamer.py): scopes Steward's Mission vault integrity checks strictly to notarized/ and explicitly forbids reading or probing secret files, keyrings, or credentials during autonomous housekeeping."
+    "Streaming File-Backed Mind Sync Push (b99041c, harness/mind_sync_stream.py & harness/mind_sync.py): streams zip packaging and AEDMIND2 encryption in chunks to disk and uploads via a re-iterable _FileStream, preventing multi-hundred-MB RAM spikes and main-loop stalls on large palaces.",
+    "Curated Read-Only SQLite Wake-Up L1 (d47f0e2, harness/palace_wakeup.py, harness/palace.py & harness/palace_worker.py): generates a bounded (<=1,600 char) wake-up snapshot of the newest active drawers directly from chroma.sqlite3 while excluding _registry, mempalace_closets, superseded/retired drawers, and legacy L0 identity headers, and scopes wake_up.md to the active data root."
   ]
 }

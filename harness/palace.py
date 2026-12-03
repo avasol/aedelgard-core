@@ -18,8 +18,9 @@ Environment overrides:
                              Read by the mempalace library itself.
     PALACE_ARCHIVE_ROOT      Where conversation/tool_result archives land.
                              Default ~/.mempalace/archive.
-    PALACE_WAKE_UP_FILE      Cached wake-up snapshot path.
-                             Default ~/.mempalace/wake_up.md.
+    PALACE_WAKE_UP_FILE      Cached wake-up snapshot path. Default is scoped to
+                             this body: <MEMPALACE_PATH parent>/wake_up.md, else
+                             ~/.mempalace/wake_up.md.
     PALACE_WAKE_UP_INJECT    Set to "0" to disable wake-up injection into
                              the dynamic system prompt block.
 """
@@ -45,6 +46,7 @@ from .crier import current_mind_version as _current_mind_version
 from .palace_hnsw_guard import install_hnsw_quarantine_guard, restore_falsely_quarantined_hnsw, find_unindexed_hnsw_orphans, heal_unindexed_hnsw_orphans, query_collection_with_orphan_heal, flush_palace_hnsw_if_needed
 install_hnsw_quarantine_guard()
 from . import palace_io
+from . import palace_wakeup
 palace_io.install_chroma_lock()
 
 # Last mine diagnosis (palace_mine_guard.MineDiagnosis) — for cause-bearing reports.
@@ -59,23 +61,16 @@ FAST_DRAW_FAILURES = 0
 
 # Budget for one full `mempalace mine`.
 #
-# MEASURED on this body (2026-11-02), against a copy of the live palace
-# (~116k drawers, 794 MB sqlite, 187 MB HNSW index), on the frozen interpreter:
-#   one 6 KB drawer                118.5 - 165.0 s
-#   a 206-file daily_logs batch     184.7 s
-#   a 364 KB conversation batch     274.9 s   <- worst legitimate case
-#
-# The mine's cost is O(CORPUS), not O(batch): the post-mine passes (hallway
-# recomputation over the whole wing, full `PRAGMA quick_check`) run regardless
-# of how small the batch is, and they run AFTER the drawer has already
-# committed. The old 90 s budget killed successful mines.
-#
-# 600 s is ~2.2x the measured worst case. It cannot leak a process: the guard
-# reaps a timed-out mine (kill + wait) before re-raising. Input size is already
-# bounded upstream by mine_guard.preflight (MAX_BATCH_FILES / MAX_BATCH_BYTES),
-# so a larger budget only lets a bounded, legitimate mine finish. A full-mine
-# speed-up is a SEPARATE cut: the corpus-wide post-passes are mempalace's own
-# business and live in the frozen bundle, not in this vessel.
+# MEASURED on this body (2026-11-02), live palace copy (~116k drawers, 794 MB
+# sqlite, 187 MB HNSW), frozen interpreter: one 6 KB drawer 118.5-165.0 s; a
+# 206-file daily_logs batch 184.7 s; a 364 KB batch 274.9 s (worst legitimate
+# case). The mine is O(CORPUS), not O(batch): the post-mine passes (hallway
+# recomputation, full `PRAGMA quick_check`) run AFTER the drawer has committed,
+# whatever the batch size — the old 90 s budget killed successful mines. 600 s is
+# ~2.2x that worst case and cannot leak a process (the guard reaps a timed-out
+# mine, kill + wait, before re-raising); input is bounded upstream by
+# mine_guard.preflight, so a larger budget only lets a bounded mine finish. A
+# full-mine speed-up is a SEPARATE cut: those passes are the frozen bundle's own.
 def _env_int(name: str, default: int) -> int:
     """Guarded int over os.environ.
 
@@ -98,8 +93,7 @@ WAKE_UP_TIMEOUT_SEC = 30
 def _resolve_mempalace_bin() -> str | None:
     """Path to runnable `mempalace` console-script, or None for in-process (frozen app/absent script)."""
     import shutil
-    # Frozen build (PyInstaller / py2app): no sibling console-script exists;
-    # force the in-process path.
+    # Frozen build (PyInstaller / py2app): no sibling console-script exists.
     if getattr(sys, "frozen", False):
         return None
     cand = Path(sys.executable).parent / "mempalace"
@@ -120,13 +114,12 @@ MEMPALACE_BIN = _resolve_mempalace_bin()
 def _mempalace_worker_command() -> list[str]:
     """argv prefix that launches the palace worker as a SEPARATE OS process.
 
-    The worker is ``harness/palace_worker.py``; it reads a JSON request on
-    stdin and runs exactly one mempalace CLI command before exiting.
-
-    On the frozen body there is no sibling ``python``, so the worker is run
-    through the Shell's existing ``--run-mcp <mind_root> <server>`` script
-    mode (the mind root must be a directory and the worker a file). In
-    source/dev mode the running interpreter runs the worker directly.
+    The worker is ``harness/palace_worker.py``; it reads a JSON request on stdin
+    and runs exactly one command before exiting. On the frozen body there is no
+    sibling ``python``, so the worker is run through the Shell's existing
+    ``--run-mcp <mind_root> <server>`` script mode (the mind root must be a
+    directory and the worker a file). In source/dev mode the running interpreter
+    runs the worker directly.
     """
     worker = str(Path(__file__).resolve().parent / "palace_worker.py")
     if getattr(sys, "frozen", False):
@@ -141,10 +134,8 @@ def _reap_process_sync(proc) -> None:
     Synchronous on purpose: this runs on the timeout/cancellation path, where
     awaiting again is unsafe (the task may already be cancelled, and an await
     inside a cancelled task is itself a hazard). Kill+wait on a direct child is
-    bounded and instant. Never raises.
-
-    A memory op that outlives its timeout keeps holding mempalace's exclusive
-    palace lock; every later mine then fails instantly.
+    bounded and instant, and an op that outlives its timeout would otherwise keep
+    mempalace's exclusive palace lock, failing every later mine. Never raises.
     """
     try:
         if proc.poll() is None:
@@ -160,25 +151,20 @@ def _reap_process_sync(proc) -> None:
 async def _run_mempalace(args: list[str], timeout: int) -> tuple[int, str, str]:
     """Run a mempalace operation, returning (returncode, stdout, stderr).
 
-    The operation ALWAYS runs in a separate OS process (``palace_worker.py``
-    via ``_mempalace_worker_command()``) — there is deliberately NO in-process
-    route, so a memory operation can never keep running inside the viewport /
-    GUI process after its timeout. The request (``{"args": ..., "palace": ...}``)
-    is written to the worker's stdin as JSON, stdin is closed, and the worker's
-    output is awaited with *timeout*.
+    The operation ALWAYS runs in a separate OS process (``palace_worker.py`` via
+    ``_mempalace_worker_command()``) — there is deliberately NO in-process route,
+    so a memory operation can never keep running inside the viewport / GUI
+    process after its timeout. The request is written to the worker's stdin as
+    JSON, stdin is closed, and the output is awaited with *timeout*.
 
     The child is spawned with ``subprocess.Popen`` and driven from a worker
-    thread (``asyncio.to_thread``) rather than ``asyncio.create_subprocess_exec``.
-    A task whose FIRST await is ``create_subprocess_exec`` and that is cancelled
-    during loop shutdown (a fire-and-forget archive task when ``asyncio.run``
-    tears down) wedges the event loop in ``select`` forever — reproduced
-    minimally, independent of palace logic. The thread-based spawn is
-    cancellation-safe in every teardown path.
+    thread (``asyncio.to_thread``) rather than ``create_subprocess_exec``: a task
+    whose FIRST await is ``create_subprocess_exec`` and that is cancelled during
+    loop shutdown wedges the event loop in ``select`` forever (reproduced
+    minimally, independent of palace logic).
 
     On timeout OR cancellation the child is killed and waited on (synchronously)
-    before the timeout/cancel is re-raised, so no orphan survives to hold the
-    palace lock.
-
+    before the timeout/cancel is re-raised, so no orphan holds the palace lock.
     `args` excludes the program name (e.g. ["mine", "/path", "--wing", "agent"]).
     """
     import subprocess as _subprocess
@@ -217,10 +203,9 @@ async def _run_mempalace_direct(
     Returns (rc, stdout, stderr) on success, or None to signal 'not handled'
     (caller falls through to subprocess / in-process CLI paths).
 
-    Handles:
-      mine <dir> [--wing W] [--agent A] [--mode M] [--extract E]
-      wake-up [--wing W]
-
+    Handles `mine <dir> [--wing W] [--agent A] [--mode M] [--extract E]` and
+    `wake-up [--wing W]` — the latter read-only, from the curated L1 generator
+    when the palace has a chroma.sqlite3 (see harness/palace_wakeup.py).
     Anything else returns None (not handled).
     """
     if not args:
@@ -238,11 +223,16 @@ async def _run_mempalace_direct(
             else:
                 i += 1
 
+        palace = _palace_path()
+        curated = Path(palace) / "chroma.sqlite3"
+
         @palace_io.locked
         def _do_wakeup() -> str:
+            if curated.is_file():
+                # Fast read-only curated L1: no MemoryStack, no oldest-2000 L0.
+                return palace_wakeup.build_curated_l1(palace, wing=wing)
             from mempalace.layers import MemoryStack
-            stack = MemoryStack(palace_path=_palace_path())
-            return stack.wake_up(wing=wing)
+            return MemoryStack(palace_path=palace).wake_up(wing=wing)
 
         text = await asyncio.wait_for(asyncio.to_thread(_do_wakeup), timeout=timeout)
         return (0, text, "")
@@ -1277,7 +1267,20 @@ async def glean_unmined_days(memory_dir: str = "memory") -> None:
 # ─── Wake-up injection ─────────────────────────────────────────────
 
 def _wake_up_file() -> Path:
-    return Path(os.environ.get("PALACE_WAKE_UP_FILE", DEFAULT_WAKE_UP_FILE))
+    """Where this body's cached wake-up snapshot lives (scoped, never shared).
+
+    PALACE_WAKE_UP_FILE wins when set; otherwise the snapshot lives inside the
+    body's own data root — <MEMPALACE_PATH parent>/wake_up.md — so two bodies on
+    one machine never read each other's wake-up; with neither set, the legacy
+    ~/.mempalace/wake_up.md default applies.
+    """
+    explicit = os.environ.get("PALACE_WAKE_UP_FILE")
+    if explicit:
+        return Path(explicit)
+    palace = os.environ.get("MEMPALACE_PATH")
+    if palace:
+        return Path(palace).expanduser().parent / "wake_up.md"
+    return Path(DEFAULT_WAKE_UP_FILE)
 
 
 def read_wake_up_text() -> str:

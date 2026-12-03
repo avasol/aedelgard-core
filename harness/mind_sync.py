@@ -49,6 +49,17 @@ into the seal that way.
 The plaintext is the mind zip (config + memory + palace + skills; secrets
 and recovery artefacts excluded) — the same artifact as the Tower's
 "Download your whole mind" export.
+
+Streaming push (2026-10-03): a live mind zips to multiple GB, so a push no
+longer builds the zip and the seal as in-memory byte strings (which held the
+whole mind in RAM twice over and swapped the event loop out mid-turn on a
+busy machine). build_mind_zip_to_file() writes the same archive straight to
+disk through the same single walker, seal_mind_file() seals it chunk by
+chunk into the identical AEDMIND2 envelope while hashing the ciphertext
+incrementally, and _FileStream uploads the sealed temp file as a re-iterable
+streaming HTTP body (so the POST-to-PUT fallback and the 401 retry replay
+the same bytes). Peak RAM is O(chunk_size); the temp files live in a
+TemporaryDirectory that is dropped on success and on failure alike.
 """
 
 from __future__ import annotations
@@ -140,6 +151,14 @@ _EXCLUDE_PATTERNS = (
     re.compile(r"\.drift-"),              # drift-recovery snapshots
     re.compile(r"^pre_vacuum_backup"),    # human VACUUM safety copies
 )
+
+
+# THE LINEAGE ID (config/mind_id) travels INSIDE the mind: it is what makes a
+# restored mind the SAME mind to the vault guard instead of a newborn. It is
+# identity, not content — restored like the manifest, never counted as a mind
+# file (see restore_mind_zip) and resolved before the pack walk (see
+# _write_mind_zip), so two exports of one mind always agree on their contents.
+_MIND_ID_REL = Path("config") / "mind_id"
 
 
 def _is_excluded(rel: Path) -> bool:
@@ -314,6 +333,23 @@ def seal_mind(aedk: str, plaintext: bytes) -> bytes:
     return _seal_v2(aedk, plaintext)
 
 
+from .mind_sync_stream import _FileStream, seal_mind_file_with
+
+
+def seal_mind_file(aedk: str, src_path: Path, dst_path: Path,
+                   chunk_size: int = _CHUNK_SIZE) -> tuple[str, int]:
+    """Seal a FILE under AEDMIND2 without holding plaintext or ciphertext in RAM."""
+    return seal_mind_file_with(
+        aedk, src_path, dst_path,
+        chunk_size=chunk_size,
+        derive_key=_derive_key,
+        magic_v2=MAGIC_V2,
+        salt_len=_SALT_LEN,
+        nonce_len=_NONCE_LEN,
+        hkdf_info_v2=_HKDF_INFO_V2,
+    )
+
+
 def unseal_mind(aedk: str, blob: bytes) -> bytes:
     """Open a sealed mind, whichever version it was written under."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -432,7 +468,7 @@ def mind_identity(data_root: Path) -> str:
     INSIDE the sealed zip (config/mind_id) — so a restored mind keeps its
     lineage on any device, while a newborn mints its own. The vault guard
     tells them apart without the broker seeing anything."""
-    p = Path(data_root) / "config" / "mind_id"
+    p = Path(data_root) / _MIND_ID_REL
     try:
         mid = p.read_text(encoding="utf-8").strip()
         if mid:
@@ -637,53 +673,97 @@ def iter_mind_files(data_root: Path):
             yield f, rel
 
 
-def build_mind_zip(data_root: Path) -> bytes:
-    """Zip everything that MAKES the mind, nothing that unlocks it."""
+def _write_mind_zip(data_root: Path, z: zipfile.ZipFile) -> None:
+    """Walk the mind ONCE and write every travelling file plus MANIFEST.json
+    into an already-open ZipFile.
+
+    The one walker behind both the in-memory export (`build_mind_zip`) and the
+    file-backed streaming export (`build_mind_zip_to_file`): the exclude
+    policy, the SQLite live-snapshot, the per-entry compression and the
+    manifest shape are written here and nowhere else, so the two shapes can
+    never drift apart.
+    """
     data_root = Path(data_root).resolve()
-    buf = io.BytesIO()
+    # Resolve the lineage id BEFORE the walk: mind_identity() mints
+    # config/mind_id on first need, and a walker that ran first would pack a
+    # mind without the very file that carries its lineage — and pack it on the
+    # second run but not the first, so two exports of the same mind would
+    # disagree on their own contents.
+    mind_id = mind_identity(data_root)
     count = 0
     sqlite_snapshots = 0
     largest_name, largest_bytes = "", 0
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
-        for f, rel in iter_mind_files(data_root):
+    for f, rel in iter_mind_files(data_root):
+        try:
             try:
-                try:
-                    size = f.stat().st_size
-                except OSError:
-                    size = 0
-                if size > largest_bytes:
-                    largest_name, largest_bytes = rel.as_posix(), size
-                ct, cl = _zip_compression(rel)
-                if _is_sqlite_file(f):
-                    snap = _sqlite_snapshot_bytes(f)
-                    if snap is not None:
-                        z.writestr(rel.as_posix(), snap,
-                                   compress_type=ct, compresslevel=cl)
-                        sqlite_snapshots += 1
-                        count += 1
-                        continue
-                    # snapshot failed → fall through to raw copy so the
-                    # seal never fails for a marginal DB. Zero silent
-                    # data loss; worst case matches pre-cut behaviour.
-                z.write(f, arcname=rel.as_posix(),
-                        compress_type=ct, compresslevel=cl)
-                count += 1
+                size = f.stat().st_size
             except OSError:
-                pass  # live sqlite lock etc. — skip, never fail the seal
-        z.writestr("MANIFEST.json", json.dumps({
-            "mind_id": mind_identity(data_root),
-            "exported_at": datetime.now().astimezone().isoformat(),
-            "body_version": os.environ.get("AEDELGARD_BODY_VERSION", "dev"),
-            "files": count,
-            "sqlite_snapshots": sqlite_snapshots,
-            "largest_file": largest_name,
-            "largest_file_bytes": largest_bytes,
-            "contents": list(_INCLUDE_AREAS) + list(_INCLUDE_ROOT_FILES),
-            "envelope": "AEDMIND2",
-            "excluded": "keys, credentials, and recovery artefacts — the "
-                        "mind travels, the locks stay, forensics stay local",
-        }, indent=2))
+                size = 0
+            if size > largest_bytes:
+                largest_name, largest_bytes = rel.as_posix(), size
+            ct, cl = _zip_compression(rel)
+            if _is_sqlite_file(f):
+                snap = _sqlite_snapshot_bytes(f)
+                if snap is not None:
+                    z.writestr(rel.as_posix(), snap,
+                               compress_type=ct, compresslevel=cl)
+                    sqlite_snapshots += 1
+                    count += 1
+                    continue
+                # snapshot failed → fall through to raw copy so the
+                # seal never fails for a marginal DB. Zero silent
+                # data loss; worst case matches pre-cut behaviour.
+            z.write(f, arcname=rel.as_posix(),
+                    compress_type=ct, compresslevel=cl)
+            count += 1
+        except OSError:
+            pass  # live sqlite lock etc. — skip, never fail the seal
+    z.writestr("MANIFEST.json", json.dumps({
+        "mind_id": mind_id,
+        "exported_at": datetime.now().astimezone().isoformat(),
+        "body_version": os.environ.get("AEDELGARD_BODY_VERSION", "dev"),
+        "files": count,
+        "sqlite_snapshots": sqlite_snapshots,
+        "largest_file": largest_name,
+        "largest_file_bytes": largest_bytes,
+        "contents": list(_INCLUDE_AREAS) + list(_INCLUDE_ROOT_FILES),
+        "envelope": "AEDMIND2",
+        "excluded": "keys, credentials, and recovery artefacts — the "
+                    "mind travels, the locks stay, forensics stay local",
+    }, indent=2))
+
+
+def build_mind_zip(data_root: Path) -> bytes:
+    """Zip everything that MAKES the mind, nothing that unlocks it."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+        _write_mind_zip(Path(data_root).resolve(), z)
     return buf.getvalue()
+
+
+def build_mind_zip_to_file(data_root: Path, dest_path: Path) -> Path:
+    """Zip the mind straight to `dest_path` — the streaming twin of
+    `build_mind_zip`.
+
+    Identical bytes-into-zip structure (same walker, same excludes, same
+    per-entry compression, same manifest) but the archive never lives in RAM:
+    a multi-GB palace streams through zipfile at O(1) memory instead of a
+    multi-GB BytesIO plus its getvalue() copy. Returns `dest_path`.
+    """
+    dest_path = Path(dest_path)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with zipfile.ZipFile(dest_path, "w", zipfile.ZIP_DEFLATED,
+                             compresslevel=1) as z:
+            _write_mind_zip(Path(data_root).resolve(), z)
+    except BaseException:
+        # never leave a half-written zip behind for a caller to seal
+        try:
+            dest_path.unlink()
+        except OSError:
+            pass
+        raise
+    return dest_path
 
 
 # Packing IS sealing's first half: one walker, one policy. This alias exists so
@@ -695,7 +775,9 @@ pack_mind_zip = build_mind_zip
 def restore_mind_zip(data_root: Path, zip_bytes: bytes) -> int:
     """Extract a mind zip into data_root. Path-safe: only files under the
     known areas, no traversal, secrets never restored (they were never
-    packed). Returns the number of files written. Restart the body after."""
+    packed). Returns the number of mind CONTENT files written — the pack's
+    lineage id (config/mind_id) is inherited identity, laid down like the
+    manifest and never counted as content. Restart the body after."""
     data_root = Path(data_root).resolve()
     written = 0
     had_ledger = False
@@ -733,7 +815,13 @@ def restore_mind_zip(data_root: Path, zip_bytes: bytes) -> int:
                 os.utime(dest, (stamp, stamp))
             except Exception:
                 pass
-            written += 1
+            if rel != _MIND_ID_REL:
+                # The lineage id is the pack's IDENTITY, not one of its content
+                # files. It is laid down on every restore (an adopting body
+                # inherits the vault's lineage — that is how a restored mind
+                # stays the SAME mind to the vault guard, not a newborn), but
+                # it is never counted as a restored mind file.
+                written += 1
     if not had_ledger:
         try:
             memory_dir = data_root / "memory"
@@ -749,6 +837,9 @@ def restore_mind_zip(data_root: Path, zip_bytes: bytes) -> int:
         except Exception:
             pass
     return written
+
+
+# _FileStream is re-exported from harness/mind_sync_stream.py above.
 
 
 # ── The courier — talks to the broker's blind vault ─────────────────────
@@ -960,29 +1051,67 @@ class MindSyncClient:
                 rescue.mkdir(parents=True, exist_ok=True)
                 stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
                 (rescue / f"vault_{stamp}.sealed").write_bytes(vault_blob)
-        blob = seal_mind(self._seal_key(), build_mind_zip(data_root))
-        sha = hashlib.sha256(blob).hexdigest()
-        # The vault key never travels: the ciphertext is sealed under the LOCAL
-        # secret, the broker only ever sees the aedk at /v1/sessions.
-        headers = {"X-Mind-SHA256": sha, "X-Mind-Id": local_id}
-        r = self._request("POST", "/v1/sync/mind", read_timeout=900.0,
-                          content=blob, headers=headers)
-        if r.status_code == 404:
-            # A broker on the Wave 6 wire serves the blind vault on PUT; a 404
-            # to our POST means "no such route here" rather than a rejection, so
-            # the identical ciphertext goes up the current verb.
-            r = self._request("PUT", "/v1/sync/mind", read_timeout=900.0,
-                              content=blob, headers=headers)
-        if r.status_code != 200:
-            raise RuntimeError(f"push HTTP {r.status_code}: {r.text[:200]}")
-        out = {**r.json(), "sealed_bytes": len(blob),
-               "mind_id": local_id, "forced": bool(force and vault_blob)}
-        out["receipt"] = self._write_receipt(data_root, "push", {
-            "sha256": sha, "sealed_bytes": len(blob), "mind_id": local_id,
-            "envelope": "AEDMIND2",
-            "forced": out["forced"],
-            "replaced_previous": bool(out.get("has_previous"))})
-        return out
+        # STREAMING PUSH (2026-10-03). A busy mind seals to multi-GB: building
+        # the zip in a BytesIO, sealing it into a second bytes object, then
+        # handing that bytes to httpx held the mind in RAM three times over
+        # (zip + seal + request body) and swapped the event loop out mid-turn.
+        # Now each stage is a file on a temp disk and the wire body is a
+        # re-iterable file stream: the plaintext zip is unlinked the moment it
+        # is sealed, and RAM stays O(chunk_size) end to end.
+        with tempfile.TemporaryDirectory(prefix="mindsync_push_") as _tmp:
+            scratch = Path(_tmp)
+            zip_path = scratch / "mind.zip"
+            sealed_path = scratch / "mind.aedmind"
+            try:
+                build_mind_zip_to_file(data_root, zip_path)
+                sha, sealed_bytes = seal_mind_file(
+                    self._seal_key(), zip_path, sealed_path)
+                # The plaintext mind must not linger a second longer than the
+                # seal needs it — drop it before a single byte goes on the wire.
+                try:
+                    zip_path.unlink()
+                except OSError:
+                    pass
+                body = _FileStream(sealed_path)
+                # The vault key never travels: the ciphertext is sealed under
+                # the LOCAL secret, the broker only ever sees the aedk at
+                # /v1/sessions. Content-Length is stated explicitly because the
+                # body is a stream — without it httpx would chunk the upload and
+                # the broker could not check the size against X-Mind-SHA256.
+                headers = {"X-Mind-SHA256": sha, "X-Mind-Id": local_id,
+                           "Content-Length": str(sealed_bytes)}
+                r = self._request("POST", "/v1/sync/mind", read_timeout=900.0,
+                                  content=body, headers=headers)
+                if r.status_code == 404:
+                    # A broker on the Wave 6 wire serves the blind vault on PUT;
+                    # a 404 to our POST means "no such route here" rather than a
+                    # rejection, so the identical ciphertext goes up the current
+                    # verb. _FileStream re-opens the file, so the replay is
+                    # byte-identical (and a 401 retry inside _request too).
+                    r = self._request("PUT", "/v1/sync/mind",
+                                      read_timeout=900.0,
+                                      content=body, headers=headers)
+                if r.status_code != 200:
+                    raise RuntimeError(f"push HTTP {r.status_code}: {r.text[:200]}")
+                out = {**r.json(), "sealed_bytes": sealed_bytes,
+                       "mind_id": local_id, "forced": bool(force and vault_blob)}
+                out["receipt"] = self._write_receipt(data_root, "push", {
+                    "sha256": sha, "sealed_bytes": sealed_bytes,
+                    "mind_id": local_id,
+                    "envelope": "AEDMIND2",
+                    "forced": out["forced"],
+                    "replaced_previous": bool(out.get("has_previous"))})
+                return out
+            finally:
+                # Whether we shipped, were refused, or raised mid-seal: nothing
+                # of this mind stays in the temp dir (the two explicit unlinks
+                # cover a caller whose TMPDIR cleanup is deferred, the context
+                # manager covers the directory itself).
+                for leftover in (zip_path, sealed_path):
+                    try:
+                        leftover.unlink()
+                    except OSError:
+                        pass
 
     def meta(self) -> dict:
         r = self._request("GET", "/v1/sync/mind/meta")
