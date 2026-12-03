@@ -13,25 +13,77 @@ The request arrives as JSON on stdin::
 The mempalace CLI does NOT honour ``MEMPALACE_PATH``; the palace is always
 passed explicitly as ``--palace``.
 
+``wake-up`` is the one exception: it is a single indexed read out of
+``chroma.sqlite3``, so it is answered HERE by ``palace_wakeup.build_curated_l1``
+without importing ``mempalace.cli`` at all (no chromadb, no embedding model, no
+CLI startup inside a subprocess a prompt build waits for). A palace without a
+``chroma.sqlite3`` still falls through to the CLI, byte for byte as before.
+
 Runnable as a script (``python harness/palace_worker.py``) or, on the frozen
-body, via the Shell's existing ``--run-mcp`` script mode.
+body, via the Shell's existing ``--run-mcp <mind_root> <server>`` script mode.
 """
 
 import json
 import sys
+from pathlib import Path
+
+
+def _wakeup_module():
+    """``harness.palace_wakeup`` as a package module, or as a bare script module.
+
+    ``python harness/palace_worker.py`` puts ``harness/`` (not the repo root) on
+    ``sys.path``, so the relative import is simply unavailable there.
+    """
+    try:
+        from . import palace_wakeup
+    except ImportError:  # run as a script, not as harness.palace_worker
+        import palace_wakeup
+    return palace_wakeup
+
+
+def _wing_of(args: list) -> str | None:
+    """Parse the optional ``--wing W`` out of a wake-up args list."""
+    wing = None
+    i = 1
+    while i < len(args):
+        if args[i] == "--wing" and i + 1 < len(args):
+            wing = args[i + 1]
+            i += 2
+        else:
+            i += 1
+    return wing
+
+
+def _stdout(message: str) -> None:
+    """Write to stdout, best-effort (a windowed bundle may have no console)."""
+    try:
+        stream = sys.stdout
+        if stream is None:
+            return
+        stream.write(message.rstrip("\n") + "\n")
+        stream.flush()
+    except Exception:
+        pass
 
 
 def run(request: dict) -> None:
-    """Invoke ``mempalace.cli.main()`` for a single request, then return.
+    """Answer a single request, then return.
 
-    ``request`` is ``{"args": [...], "palace": "/abs/path"}``. The CLI is
-    imported here (not at module import time) so tests can substitute a fake
-    module and so cold startup stays cheap.
+    ``request`` is ``{"args": [...], "palace": "/abs/path"}``. A ``wake-up``
+    against a palace that HAS a ``chroma.sqlite3`` is answered from the curated
+    L1 generator and returns here — the mempalace CLI is never imported on that
+    path. Everything else is the CLI, imported here (not at module import time)
+    so tests can substitute a fake module and so cold startup stays cheap.
     """
-    from mempalace.cli import main
-
     args = list(request.get("args") or [])
     palace = request.get("palace")
+    if palace and args and args[0] == "wake-up":
+        if Path(palace, "chroma.sqlite3").is_file():
+            text = _wakeup_module().build_curated_l1(palace, wing=_wing_of(args))
+            _stdout(text)
+            return
+    from mempalace.cli import main
+
     sys.argv = ["mempalace", "--palace", palace, *args]
     main()
 
