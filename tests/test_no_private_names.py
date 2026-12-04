@@ -8,7 +8,10 @@ inside its own test suite, which worker drones read).
 import ast
 import hashlib
 import io
+import os
 import re
+import subprocess
+import sys
 import tokenize
 from pathlib import Path
 
@@ -122,19 +125,136 @@ def test_no_private_names_in_shipped_comments():
     assert not hits, "private token in shipped comments: " + ", ".join(hits)
 
 
+_SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "dist", "build", ".venv", "venv", "debug"}
+_SKIP_SUFFIXES = (".png", ".ico", ".woff2", ".ttf", ".pyc", ".enc", ".zip", ".tar", ".gz")
+
+
+def _find_git_root(start: Path) -> Path | None:
+    """Walk upward from *start* to find the enclosing git repository root.
+
+    Stops before the user's home directory or filesystem root so invoking pytest
+    from ``$HOME`` or ``/tmp`` never mistakes an ambient directory for a repo.
+    """
+    home = Path.home().resolve()
+    cur = start.resolve()
+    for candidate in (cur, *cur.parents):
+        if candidate == home or candidate == candidate.parent:
+            return None
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
+def _external_target_root(
+    cwd: Path | None = None,
+    env_target: str | None = None,
+) -> Path | None:
+    """Resolve an external target repo when this guard is run outside ``ROOT``.
+
+    Precedence:
+    1. Explicit ``NO_PRIVATE_NAMES_TARGET`` env var (or *env_target* argument).
+    2. Enclosing git repo of *cwd* (default ``Path.cwd()``) when *cwd* lies
+       outside ``ROOT`` and the discovered repo does not contain ``ROOT``.
+    3. ``None`` during normal in-repo runs inside ``aedelgard-body`` or when
+       invoked from a non-repo ambient directory like ``/tmp`` or ``$HOME``.
+    """
+    raw = env_target if env_target is not None else os.environ.get("NO_PRIVATE_NAMES_TARGET")
+    if raw and raw.strip():
+        return Path(raw.strip()).expanduser().resolve()
+
+    cur = (cwd if cwd is not None else Path.cwd()).resolve()
+    try:
+        cur.relative_to(ROOT)
+        return None
+    except ValueError:
+        pass
+
+    git_root = _find_git_root(cur)
+    if git_root is None or git_root == ROOT:
+        return None
+    try:
+        ROOT.relative_to(git_root)
+        return None
+    except ValueError:
+        return git_root
+
+
+def _iter_repo_files(target: Path) -> list[Path]:
+    """Return candidate text files in *target*.
+
+    For git repositories, uses ``git ls-files -co --exclude-standard -z`` so
+    tracked and new uncommitted files are always scanned while gitignored
+    artifacts (datasets, virtualenvs, run outputs) are skipped cleanly.
+    """
+    if (target / ".git").exists():
+        try:
+            proc = subprocess.run(
+                ["git", "-C", str(target), "ls-files", "-co", "--exclude-standard", "-z"],
+                capture_output=True,
+                check=True,
+                timeout=30,
+            )
+            paths = []
+            for raw in proc.stdout.split(b"\x00"):
+                if not raw:
+                    continue
+                p = target / raw.decode("utf-8", errors="surrogateescape")
+                if p.is_file():
+                    paths.append(p)
+            return sorted(paths)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    out = []
+    for p in sorted(target.rglob("*")):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(target)
+        if any(part in _SKIP_DIRS for part in rel.parts):
+            continue
+        out.append(p)
+    return out
+
+
+def scan_target_repo(target: Path, hashes: set[str]) -> tuple[int, list[str]]:
+    """Scan all non-binary UTF-8 files in *target* against *hashes*.
+
+    Returns ``(scanned_file_count, hits)``. Raises ``FileNotFoundError`` if
+    *target* is not an existing directory so a mistyped path can never pass.
+    """
+    if not target.is_dir():
+        raise FileNotFoundError(f"S004 target directory does not exist: {target}")
+    scanned = 0
+    hits: list[str] = []
+    for p in _iter_repo_files(target):
+        if p.suffix.lower() in _SKIP_SUFFIXES:
+            continue
+        rel = p.relative_to(target)
+        if any(part in _SKIP_DIRS for part in rel.parts):
+            continue
+        try:
+            txt = p.read_text(encoding="utf-8")
+        except Exception:
+            continue
+        scanned += 1
+        hit = _has_forbidden(txt, hashes)
+        if hit:
+            hits.append(f"{rel} ({hit})")
+    return scanned, hits
+
+
 def test_entire_repo_clean_of_forbidden_tokens():
     """Every tracked text file in the repo (including docs, specs, packaging,
     scripts, and tests) must be free of forbidden private/client/infra tokens."""
     hashes = _forbidden_hashes()
     hits = []
-    skip_dirs = {".git", "__pycache__", ".pytest_cache", "dist", "build", ".venv", "venv", "debug"}
     for p in sorted(ROOT.rglob("*")):
         if not p.is_file():
             continue
         rel = p.relative_to(ROOT)
-        if any(part in skip_dirs for part in rel.parts):
+        if any(part in _SKIP_DIRS for part in rel.parts):
             continue
-        if p.suffix in (".png", ".ico", ".woff2", ".ttf", ".pyc", ".enc", ".zip", ".tar", ".gz"):
+        if p.suffix in _SKIP_SUFFIXES:
             continue
         try:
             txt = p.read_text(encoding="utf-8")
@@ -144,3 +264,76 @@ def test_entire_repo_clean_of_forbidden_tokens():
         if hit:
             hits.append(f"{rel} ({hit})")
     assert not hits, "private token in repo files: " + ", ".join(hits)
+
+
+def test_external_target_repo_clean_of_forbidden_tokens():
+    """When invoked from another git repo's CWD (or with NO_PRIVATE_NAMES_TARGET),
+    scan that target repo too — never silently return green on ROOT alone."""
+    target = _external_target_root()
+    if target is None:
+        return
+    hashes = _forbidden_hashes()
+    scanned, hits = scan_target_repo(target, hashes)
+    assert scanned > 0, f"S004 external target scan matched 0 files in {target}"
+    assert not hits, f"private token in external repo {target}: " + ", ".join(hits)
+
+
+def test_external_target_scoping_and_detection(tmp_path):
+    """Regression guard: CWD repo-scope resolution and forbidden-token detection
+    must catch leaks in an external repo without false-scanning ambient dirs."""
+    # Inside ROOT -> no external target.
+    assert _external_target_root(cwd=ROOT, env_target="") is None
+    assert _external_target_root(cwd=ROOT / "tests", env_target="") is None
+
+    # Non-git directory outside ROOT -> no accidental ambient scan.
+    non_repo = tmp_path / "ambient_dir"
+    non_repo.mkdir()
+    assert _external_target_root(cwd=non_repo, env_target="") is None
+
+    # External git repository -> resolves from repo root and nested subdirs.
+    ext_repo = tmp_path / "ext_repo"
+    (ext_repo / ".git").mkdir(parents=True)
+    sub = ext_repo / "docs" / "nested"
+    sub.mkdir(parents=True)
+    (ext_repo / "README.md").write_text("clean public text\n", encoding="utf-8")
+
+    assert _external_target_root(cwd=ext_repo, env_target="") == ext_repo.resolve()
+    assert _external_target_root(cwd=sub, env_target="") == ext_repo.resolve()
+    # Explicit env override works even when CWD is ROOT.
+    assert _external_target_root(cwd=ROOT, env_target=str(ext_repo)) == ext_repo.resolve()
+
+    # Synthetic hash set (zero real private names in test source).
+    sentinel_hash = hashlib.sha256(b"syntheticprivatetoken").hexdigest()
+    scanned, hits = scan_target_repo(ext_repo, {sentinel_hash})
+    assert scanned >= 1
+    assert hits == []
+
+    # Introducing a forbidden token is caught with exact relative path.
+    (sub / "leak.md").write_text("notes mentioning SyntheticPrivateToken here\n", encoding="utf-8")
+    scanned2, hits2 = scan_target_repo(ext_repo, {sentinel_hash})
+    assert scanned2 >= 2
+    assert len(hits2) == 1
+    assert hits2[0].startswith("docs/nested/leak.md (sha256:")
+
+
+if __name__ == "__main__":
+    raw_arg = sys.argv[1] if len(sys.argv) > 1 else None
+    target_dir = (
+        Path(raw_arg).expanduser().resolve()
+        if raw_arg
+        else (_external_target_root() or ROOT)
+    )
+    guard_hashes = _forbidden_hashes()
+    n_scanned, found_hits = scan_target_repo(target_dir, guard_hashes)
+    if n_scanned == 0:
+        print(f"S004 ERROR: scanned 0 files in {target_dir}", file=sys.stderr)
+        sys.exit(2)
+    if found_hits:
+        print(
+            f"S004 FAILED ({len(found_hits)} hit(s) in {target_dir}): "
+            + ", ".join(found_hits),
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    print(f"S004 CLEAN: scanned {n_scanned} files in {target_dir} against {len(guard_hashes)} hashes")
+    sys.exit(0)

@@ -61,6 +61,13 @@ _GIT_C_RE = re.compile(
     r"\bgit\b(?:\s+-{1,2}[^\s;&|]+)*\s+-C\s*(?:=\s*)?(?P<dir>\"[^\"]*\"|'[^']*'|[^\s;&|]+)"
 )
 
+# Leading or chained `cd <dir>` (including Windows `cd /d <dir>`) — captures
+# directory changes inside a shell pipeline before `git commit`/`git push`.
+_CD_RE = re.compile(
+    r"(?:^|[;&|(\n])\s*cd(?:\s+/d)?\s+(?P<dir>\"[^\"]+\"|'[^']+'|[^\s;&|()]+)",
+    re.IGNORECASE,
+)
+
 # The global repo-locating options, as they appear inside a command line. They
 # are stripped before regex matching so that a trigger written for the natural
 # shape (`git push …`) still fires on `git -C /repo push …`.
@@ -156,6 +163,32 @@ def _git_c_dirs(command: str) -> list[str]:
     return dirs
 
 
+def _cd_dirs(command: str, working_dir: Path | str | None = None) -> list[str]:
+    """Effective directories entered via `cd <dir>` in *command*, most-recent first.
+
+    Relative targets are resolved against the preceding `cd` directory or
+    *working_dir* so `cd ../public-repo && git commit` points at the real path.
+    """
+    dirs: list[str] = []
+    base_text = _as_text(working_dir).strip()
+    base: Path | None = Path(base_text).expanduser() if base_text else None
+    try:
+        for match in _CD_RE.finditer(command):
+            raw = (match.group("dir") or "").strip().strip("'\"")
+            if not raw or raw == "-":
+                continue
+            p = Path(raw).expanduser()
+            if not p.is_absolute() and base is not None:
+                p = (base / p).resolve(strict=False)
+            resolved = str(p)
+            dirs.append(resolved)
+            base = p
+    except (re.error, TypeError, ValueError, OSError):
+        return []
+    dirs.reverse()
+    return dirs
+
+
 def _command_variants(command: str) -> list[str]:
     """The command as typed, plus the same command with the global
     repo-locator options removed. A trigger regex is tried against each, so
@@ -172,8 +205,9 @@ def _command_variants(command: str) -> list[str]:
 
 
 def _path_scope_matches(filters: Any, command: str, working_dir: Path | str | None) -> bool:
-    """`path_contains` is satisfied by the git -C target, the working dir, or
-    the command text itself. An absent/empty filter list scopes nothing."""
+    """`path_contains` is satisfied by the explicit target repo (`git -C` or
+    `cd`), else `working_dir`, else (only when neither is known) the raw
+    command text. An absent/empty filter list scopes nothing."""
     if filters is None:
         return True
     if isinstance(filters, str):
@@ -185,7 +219,14 @@ def _path_scope_matches(filters: Any, command: str, working_dir: Path | str | No
     if not needles:
         return True
 
-    haystacks = [h for h in [_as_text(working_dir)] + _git_c_dirs(command) + [command] if h]
+    explicit_targets = _git_c_dirs(command) + _cd_dirs(command, working_dir)
+    wd_text = _as_text(working_dir).strip()
+    if explicit_targets:
+        haystacks = explicit_targets
+    elif wd_text:
+        haystacks = [wd_text]
+    else:
+        haystacks = [command] if command else []
     for needle in needles:
         for hay in haystacks:
             if needle in hay.lower():
@@ -227,9 +268,18 @@ def _build_check_cmd(value: Any) -> list[str]:
 
 def _target_dir(command: str, working_dir: Path | str | None,
                 data_root: Path | str | None) -> str | None:
-    """cwd for the check: the git -C target, else working_dir, else data_root —
-    taking the first that actually exists as a directory."""
-    candidates: list[str] = _git_c_dirs(command)
+    """cwd for the check: the `git -C` target, else effective `cd` target,
+    else `working_dir`, else `data_root` — taking the first existing dir."""
+    cd_dirs = _cd_dirs(command, working_dir)
+    base_for_git_c = cd_dirs[0] if cd_dirs else _as_text(working_dir).strip()
+    git_dirs: list[str] = []
+    for raw in _git_c_dirs(command):
+        p = Path(raw).expanduser()
+        if not p.is_absolute() and base_for_git_c:
+            p = (Path(base_for_git_c).expanduser() / p).resolve(strict=False)
+        git_dirs.append(str(p))
+
+    candidates: list[str] = git_dirs + cd_dirs
     for extra in (working_dir, data_root):
         text = _as_text(extra).strip()
         if text:
