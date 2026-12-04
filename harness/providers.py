@@ -27,6 +27,7 @@ import time
 from typing import Any, Protocol, runtime_checkable
 
 # Sol 6.2+ /v1/responses routing and Gemini 4 / thinking-config helpers (pure).
+from harness.anthropic_thinking import anthropic_thinking_kwargs, complete_with_adaptive_retry
 from harness.provider_routing import (
     build_gemini_prompt_parts, gemini_thinking_config, is_chat_tools_responses_400,
     is_gemini_thinking_400, is_shipped_tools_responses_model, sanitize_anthropic_thinking,
@@ -191,6 +192,7 @@ class AnthropicProvider:
 
     def __init__(self, client=None, api_key: str | None = None):
         self._key_defect = None
+        self._adaptive_models: set[str] = set()   # models that demanded adaptive
         if client is not None:
             self.client = client
         else:
@@ -213,7 +215,7 @@ class AnthropicProvider:
         # system[0] / tools[-1] / messages[-1] are passed through untouched —
         # they are attached upstream and ARE the caching contract.
         # `thinking` (THE MIRROR, body v0.14.1) is additive: absent -> byte-identical.
-        if self._key_defect:
+        if getattr(self, "_key_defect", None):
             raise RuntimeError("🔑 The stored Anthropic key can't be sent — "
                                + self._key_defect + " Fix it on the Keys page.")
         kwargs = dict(
@@ -223,9 +225,8 @@ class AnthropicProvider:
             tools=tools,
             messages=_strip_foreign_keys(messages),
         )
-        if cleaned := sanitize_anthropic_thinking(thinking):
-            kwargs["thinking"] = cleaned
-        return await self.client.messages.create(**kwargs)
+        return await complete_with_adaptive_retry(
+            self, model, thinking, kwargs, self.client.messages.create, log)
 
     def stream_complete(self, *, model, max_tokens, system, tools, messages,
                         thinking=None):
@@ -240,8 +241,7 @@ class AnthropicProvider:
             tools=tools,
             messages=_strip_foreign_keys(messages),
         )
-        if cleaned := sanitize_anthropic_thinking(thinking):
-            kwargs["thinking"] = cleaned
+        kwargs.update(anthropic_thinking_kwargs(self, model, thinking))
         return self.client.messages.stream(**kwargs)
 
     def usage(self, raw) -> Usage:

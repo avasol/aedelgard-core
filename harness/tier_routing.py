@@ -316,12 +316,25 @@ def thinking_param_for_level(level, max_tokens=None, default_thinking=None):
     ``off`` disables thinking (returns ``None``); an unset or unrecognized level
     means "no opinion" and returns ``default_thinking`` unchanged. A budget is
     capped by ``max_tokens`` so a level never claims more room than the turn has.
+
+    An ADAPTIVE ``default_thinking`` (``{"type": "adaptive"}``) is preserved
+    as-is: the model negotiates its own depth, so the level rides along as
+    ``level`` (plus any ``display`` the caller asked for) and NO
+    ``budget_tokens`` is claimed — writing ``type: "enabled"`` back over an
+    adaptive default would 400 the very models that only speak adaptive.
     """
     key = _label(level)
     if key in _LEVEL_OFF:
         return None
     if key not in LEVEL_BUDGETS:
         return default_thinking
+
+    if isinstance(default_thinking, dict) and \
+            default_thinking.get("type") == "adaptive":
+        adaptive = {"type": "adaptive", "level": key}
+        if "display" in default_thinking:
+            adaptive["display"] = default_thinking["display"]
+        return adaptive
 
     budget = LEVEL_BUDGETS[key]
     cap = _as_int(max_tokens)

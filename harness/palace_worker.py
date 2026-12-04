@@ -29,15 +29,35 @@ from pathlib import Path
 
 
 def _wakeup_module():
-    """``harness.palace_wakeup`` as a package module, or as a bare script module.
+    """``palace_wakeup`` for every way this module can be executed.
 
-    ``python harness/palace_worker.py`` puts ``harness/`` (not the repo root) on
-    ``sys.path``, so the relative import is simply unavailable there.
+    Three entry points reach this function, and only the first has a package:
+
+    1. **package import** (``import harness.palace_worker``): ``__package__`` is
+       ``harness``, so ``from . import palace_wakeup`` is the one correct import.
+    2. **frozen ``--run-mcp <mind_root> <server>``** (AppImage / .dmg / .msix):
+       ``packaging/common/shell.py`` runs the worker via
+       ``runpy.run_path(worker, run_name="__main__")``, which leaves
+       ``__package__ == ""`` and puts **mind_root** (``<root>``, NOT
+       ``<root>/harness``) on ``sys.path``. The module is reachable there as
+       ``harness.palace_wakeup``; if the shell did not put mind_root on the path
+       we add it ourselves from this file's own location.
+    3. **direct script** (``python harness/palace_worker.py``): ``__package__``
+       is empty here too, but ``sys.path[0]`` is ``harness/`` — not the repo
+       root — so ``palace_wakeup`` is a bare top-level module and neither the
+       relative import nor ``harness.*`` can be used.
     """
-    try:
+    if globals().get("__package__"):
         from . import palace_wakeup
-    except ImportError:  # run as a script, not as harness.palace_worker
+
+        return palace_wakeup
+    try:  # (3) script mode: harness/ is on sys.path
         import palace_wakeup
+    except ImportError:  # (2) frozen --run-mcp: only mind_root is on sys.path
+        mind_root = str(Path(__file__).resolve().parents[1])
+        if mind_root not in sys.path:
+            sys.path.insert(0, mind_root)
+        from harness import palace_wakeup
     return palace_wakeup
 
 
