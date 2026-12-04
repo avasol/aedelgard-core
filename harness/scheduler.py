@@ -205,8 +205,12 @@ DEFAULT_HEARTBEAT_PROMPT = (
     "You may check in, share an observation, "
     "note something interesting, or simply confirm you are watching. "
     "Keep it brief and natural — do not repeat the same thing every time. "
-    "If nothing noteworthy, a short check-in is fine."
+    "If nothing noteworthy, a short check-in is fine. "
+    "If nothing needs reporting right now, reply with exactly [SILENT] "
+    "and you will stay quiet."
 )
+
+from .scheduler_silent import is_silent_tick as _is_silent_tick_check
 
 # State file lives in config/ (ReadWritePaths in systemd)
 STATE_FILE_NAME = "scheduler_state.json"
@@ -1468,9 +1472,11 @@ class Scheduler:
                 self._last_send_error_kind = "error"
                 return False
             spoken = response.strip()
-            # The provider's empty-reply placeholder is a silent tick too: it is
-            # envelope text, never something the person said or asked to see.
-            if not spoken or spoken == _EMPTY_REPLY_PLACEHOLDER:
+            # Empty replies, the provider's empty-reply placeholder, and the
+            # sentinels non-Claude models emit when they have nothing to say are
+            # all silent ticks: envelope text, never something the person said
+            # or asked to see.
+            if _is_silent_tick_check(spoken, channel_id, _EMPTY_REPLY_PLACEHOLDER):
                 self._last_send_error_kind = None
                 log.info(f"Scheduler [{channel_id}] silent tick — nothing to report, skipping send")
                 return True

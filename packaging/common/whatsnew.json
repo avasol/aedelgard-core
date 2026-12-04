@@ -1,11 +1,12 @@
 {
-  "version": "1.28.164-mind",
-  "name": "STREAMING MIND SYNC & CURATED WAKE-UP L1",
-  "codename": "STREAMING MIND SYNC & CURATED WAKE-UP L1",
-  "date": "2026-12-03",
-  "summary": "Eliminates mind_sync.push memory spikes and event-loop stalls via file-backed streaming zip assembly and chunked AEDMIND2 sealing, and replaces stale stock MemPalace wake-up dumps with a fast, curated read-only SQLite L1 summary scoped to each body's data root.",
+  "version": "1.28.165-mind",
+  "name": "FROZEN WAKE-UP IMPORT, ADAPTIVE FALLBACK & SILENT HEARTBEAT",
+  "codename": "FROZEN WAKE-UP IMPORT, ADAPTIVE FALLBACK & SILENT HEARTBEAT",
+  "date": "2026-12-04",
+  "summary": "Fixes three production harness regressions: frozen AppImage --run-mcp palace_wakeup import resolution, adaptive thinking 400 fallback loops on Claude Opus 5.5, and non-Claude silent heartbeat artifact leakage.",
   "lines": [
-    "Streaming File-Backed Mind Sync Push (b99041c, harness/mind_sync_stream.py & harness/mind_sync.py): streams zip packaging and AEDMIND2 encryption in chunks to disk and uploads via a re-iterable _FileStream, preventing multi-hundred-MB RAM spikes and main-loop stalls on large palaces.",
-    "Curated Read-Only SQLite Wake-Up L1 (d47f0e2, harness/palace_wakeup.py, harness/palace.py & harness/palace_worker.py): generates a bounded (<=1,600 char) wake-up snapshot of the newest active drawers directly from chroma.sqlite3 while excluding _registry, mempalace_closets, superseded/retired drawers, and legacy L0 identity headers, and scopes wake_up.md to the active data root."
+    "Frozen --run-mcp Palace Wake-Up Import (ccc6ed9, harness/palace_worker.py): adds 3-mode import fallback (relative, harness.palace_wakeup, and sys.path-injected sibling) so runpy.run_path in frozen AppImage bundles resolves palace_wakeup cleanly.",
+    "Adaptive Fallback Thinking Negotiation (ccc6ed9, harness/providers.py, harness/anthropic_thinking.py & harness/tier_routing.py): retries Anthropic 400 adaptive-only rejections with type=adaptive + output_config.effort and preserves adaptive defaults across tier routing.",
+    "Non-Claude Silent Heartbeat Suppression (ccc6ed9, harness/scheduler.py & harness/scheduler_silent.py): suppresses [SILENT], HEARTBEAT_OK, and non-Claude silent-turn artifacts (e.g., No content. / 抑制) so quiet heartbeats never leak to Discord or Tower."
   ]
 }
