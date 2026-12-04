@@ -186,3 +186,68 @@ def test_invalid_regex_in_one_predicate_does_not_block_later_predicates(tmp_path
     ])
     res = sp.evaluate("git commit -m 'x'", data_root=tmp_path)
     assert res is not None and res.scar_id == "S004"
+
+
+def test_cd_target_resolves_cwd_and_path_scope(tmp_path):
+    """`cd <repo> && git commit ...` must both match path_contains on <repo>
+    AND run check_cmd with cwd=<repo> (not the caller's stale working_dir)."""
+    from harness import scar_predicates as sp
+
+    target = tmp_path / "public-repo"
+    other = tmp_path / "other-dir"
+    target.mkdir()
+    other.mkdir()
+    marker = target / "expected_marker.txt"
+    marker.write_text("present\n", encoding="utf-8")
+
+    _write_cfg(tmp_path, [{
+        "scar_id": "S004",
+        "name": "cwd-sensitive-check",
+        "command_regex": r"\bgit\s+(commit|push)\b",
+        "path_contains": ["public-repo"],
+        # Succeeds ONLY when executed with cwd == target (marker exists locally)
+        "check_cmd": [
+            "{python}", "-c",
+            "from pathlib import Path; import sys; sys.exit(0 if Path('expected_marker.txt').is_file() else 4)",
+        ],
+        "timeout_s": 5.0,
+    }])
+
+    # Absolute `cd <target> && git commit` from an unrelated working_dir must pass (cwd == target)
+    res = sp.evaluate(
+        f"cd {target} && git status -s && git commit -m 'ok'",
+        data_root=tmp_path,
+        working_dir=str(other),
+    )
+    assert res is None
+
+    # Relative `cd ../public-repo && git commit` must also resolve against working_dir
+    res_rel = sp.evaluate(
+        "cd ../public-repo && git commit -m 'ok'",
+        data_root=tmp_path,
+        working_dir=str(other),
+    )
+    assert res_rel is None
+
+
+def test_commit_message_mentioning_other_repo_does_not_false_trigger_path_scope(tmp_path):
+    """Mentioning a guarded repo's name inside a commit message in another repo
+    must not trigger the guarded repo's predicate against the wrong working_dir."""
+    from harness import scar_predicates as sp
+
+    other = tmp_path / "companion-repo"
+    other.mkdir()
+    _write_cfg(tmp_path, [{
+        "scar_id": "S004",
+        "name": "public-only",
+        "command_regex": r"\bgit\s+(commit|push)\b",
+        "path_contains": ["public-repo"],
+        "check_cmd": ["{python}", "-c", "import sys; sys.exit(4)"],
+    }])
+
+    res = sp.evaluate(
+        "git commit -m 'sync docs with public-repo'",
+        data_root=tmp_path,
+        working_dir=str(other),
+    )
+    assert res is None

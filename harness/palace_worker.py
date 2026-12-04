@@ -23,9 +23,66 @@ Runnable as a script (``python harness/palace_worker.py``) or, on the frozen
 body, via the Shell's existing ``--run-mcp <mind_root> <server>`` script mode.
 """
 
+import contextlib
+import importlib
 import json
+import os
 import sys
 from pathlib import Path
+
+# ``AEDELGARD_COMPUTE_HALLWAYS`` opt-in values that re-enable the hallways pass.
+_HALLWAYS_OPT_IN = ("1", "true", "yes")
+
+# Modules that may hold the ``compute_hallways_for_wing`` the miner calls. Both
+# are patched because a caller may reach it as ``miner.<name>`` (module-level
+# ``from .hallways import ...``) or via the hallways module itself.
+_HALLWAYS_MODULES = ("mempalace.miner", "mempalace.hallways")
+
+
+def _no_hallways(wing: str, col=None, **kwargs) -> list:
+    """No-op stand-in for ``compute_hallways_for_wing`` — always finds nothing."""
+    return []
+
+
+@contextlib.contextmanager
+def _suppress_incremental_hallways():
+    """Skip the O(N^2) hallway recompute for the duration of one ``mine`` run.
+
+    mempalace 3.8.0's ``miner._mine_impl()`` calls ``compute_hallways_for_wing``
+    at the end of EVERY mine — including a one-file incremental mine — which
+    paginates the whole collection (``col.get(limit=5000, offset=...)``) and
+    times out on 100k+ drawer palaces. Inside this context the function becomes
+    a no-op returning ``[]`` on every module that defines it, so the miner's call
+    is cheap and returns nothing to write.
+
+    Best-effort by design: a missing ``mempalace.miner``/``mempalace.hallways``
+    (older mempalace, a fake CLI in tests, a stripped body) is simply skipped.
+    Originals are restored UNCONDITIONALLY in ``finally`` — including when the
+    CLI raises or calls ``sys.exit()`` — so no later command in this process
+    inherits the stub.
+    """
+    saved = []
+    try:
+        for name in _HALLWAYS_MODULES:
+            try:
+                module = importlib.import_module(name)
+            except Exception:  # absent module / not a package / broken import
+                continue
+            original = getattr(module, "compute_hallways_for_wing", None)
+            if original is None:
+                continue
+            saved.append((module, original))
+            try:
+                module.compute_hallways_for_wing = _no_hallways
+            except Exception:
+                saved.pop()
+        yield
+    finally:
+        for module, original in reversed(saved):
+            try:
+                module.compute_hallways_for_wing = original
+            except Exception:
+                pass
 
 
 def _wakeup_module():
@@ -94,6 +151,11 @@ def run(request: dict) -> None:
     L1 generator and returns here — the mempalace CLI is never imported on that
     path. Everything else is the CLI, imported here (not at module import time)
     so tests can substitute a fake module and so cold startup stays cheap.
+
+    A ``mine`` runs inside ``_suppress_incremental_hallways()``: mempalace's
+    post-mine ``compute_hallways_for_wing`` (an O(N^2) full-collection scan, even
+    for a one-file incremental mine) is neutered for that call and restored
+    afterwards, unless ``AEDELGARD_COMPUTE_HALLWAYS=1/true/yes`` opts back in.
     """
     args = list(request.get("args") or [])
     palace = request.get("palace")
@@ -105,7 +167,16 @@ def run(request: dict) -> None:
     from mempalace.cli import main
 
     sys.argv = ["mempalace", "--palace", palace, *args]
-    main()
+    # An incremental ``mine`` must not pay the O(N^2) hallway recompute unless
+    # the operator explicitly opted back in via AEDELGARD_COMPUTE_HALLWAYS;
+    # every other command sees mempalace exactly as it shipped.
+    opt_in = os.environ.get("AEDELGARD_COMPUTE_HALLWAYS", "").strip().lower()
+    if args and args[0] == "mine" and opt_in not in _HALLWAYS_OPT_IN:
+        ctx = _suppress_incremental_hallways()
+    else:
+        ctx = contextlib.nullcontext()
+    with ctx:
+        main()
 
 
 def _emit(message: str) -> None:
