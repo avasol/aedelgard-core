@@ -49,6 +49,18 @@ from . import palace_io
 from . import palace_wakeup
 palace_io.install_chroma_lock()
 
+# The diary drawer path — boundary-aware chunking, the batched oversized write
+# and the diary tools — lives in harness/palace_diary.py. Its names (the private
+# chunking helpers included) are re-exported here: callers and tests reach for
+# them through harness.palace, and the body ships that surface.
+from . import palace_diary
+from .palace_diary import (  # noqa: F401  (re-exported surface, not used here)
+    DIARY_CHUNK_SIZE_DEFAULT, DIARY_HALL, DIARY_ROOM, DIARY_TYPE,
+    _DIARY_SENTENCE_END, _DIARY_WHITESPACE,
+    _mcp_chunk_size, _mcp_collection_error, _mcp_sanitized,
+    _mine_already_running_diag, _split_diary_chunks, _write_diary_chunks,
+)
+
 # Last mine diagnosis (palace_mine_guard.MineDiagnosis) — for cause-bearing reports.
 LAST_MINE_DIAGNOSIS = None
 
@@ -1976,53 +1988,22 @@ def diary_write(entry: str, topic: str = "general", agent_name: str = DEFAULT_DI
 
     Use this to record end-of-session reflections: what happened, what was
     learned, what matters. Persistent across restarts.
+
+    Boundary-aware chunking and the batched oversized write live in
+    `harness/palace_diary.py`; the palace path and the archive root are
+    resolved HERE so MEMPALACE_PATH / PALACE_ARCHIVE_ROOT — and any caller
+    that patches them — keep steering the write.
     """
-    if not entry or not entry.strip():
-        return "[diary write] empty entry — nothing saved."
-    from .threat_scan import first_threat_message as _first_threat
-    _threat_msg = _first_threat(entry, scope="all")
-    if _threat_msg:
-        return f"[diary write] refused: {_threat_msg}"
-    lock_diag = mine_guard.probe_mine_lock(_palace_path())
-    if lock_diag is not None:  # I-066: never load a locked palace's HNSW to embed
-        return mine_guard.defer_diary_entry(entry, topic, agent_name, lock_diag,
-                                            archive_root=_archive_root())
-    try:
-        from mempalace.mcp_server import tool_diary_write as _dw
-        with palace_io.LOCK:
-            result = _dw(agent_name=agent_name, entry=entry, topic=topic)
-    except Exception as e:
-        return f"[diary write] {type(e).__name__}: {e}"
-    if isinstance(result, dict) and result.get("error"):
-        return f"[diary write] {result['error']}"
-    return f"Diary entry saved to wing `{agent_name}`, topic `{topic}`."
+    return palace_diary.diary_write(
+        entry, topic, agent_name,
+        palace_path=_palace_path(), archive_root=_archive_root(),
+        default_agent=DEFAULT_DIARY_AGENT,
+    )
 
 
 def diary_read(last_n: int = 10, agent_name: str = DEFAULT_DIARY_AGENT) -> str:
-    """Read the most recent N diary entries for an agent."""
-    try:
-        from mempalace.mcp_server import tool_diary_read as _dr
-        with palace_io.LOCK:
-            result = _dr(agent_name=agent_name, last_n=max(1, min(int(last_n), 50)))
-    except Exception as e:
-        return f"[diary read] {type(e).__name__}: {e}"
-
-    if isinstance(result, dict) and result.get("error"):
-        return f"[diary read] {result['error']}"
-
-    entries = (result or {}).get("entries") or (result or {}).get("diary_entries") or []
-    if not entries:
-        return f"No diary entries yet for agent `{agent_name}`."
-
-    lines = [f"**Diary — `{agent_name}` (last {len(entries)})**", ""]
-    for e in entries:
-        ts = e.get("timestamp") or e.get("filed_at") or "?"
-        tp = e.get("topic", "?")
-        txt = (e.get("entry") or e.get("content") or "").strip()
-        lines.append(f"### {ts}  _(topic: {tp})_")
-        lines.append(txt)
-        lines.append("")
-    return "\n".join(lines).rstrip()
+    """Read the most recent N diary entries for an agent (see palace_diary)."""
+    return palace_diary.diary_read(last_n, agent_name)
 
 
 # ─── Taxonomy ──────────────────────────────────────────────────────
