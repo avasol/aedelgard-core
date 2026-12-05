@@ -1,17 +1,32 @@
 # Aedelgard
 
-**A personal AI mind that lives on your machine, remembers everything, and outlives any model.**
+**A persistent, model-independent governance architecture in which accumulated knowledge can influence and constrain future agent actions.**
 
-Most AI tools trap your history inside one vendor's cloud and start every week with amnesia.
-Aedelgard separates the **mind** from the **brain**: your memory, identity, projects, and habits
-live locally on your computer in an
-[open, published format](https://github.com/avasol/aedelgard-mind-format). The model thinking
-with them is a rented part you can swap at any time. If you leave Aedelgard, your whole mind
-leaves with you.
+*Separate the mind from the brain power — continuity without allegiance.*
+
+Most AI tools trap your history inside one vendor's cloud and treat "memory" as passive text retrieval.
+Aedelgard keeps your verbatim memory, temporal knowledge graph, project corridors, procedural skills,
+and executable pre-flight safety gates locally on your machine in an
+[open, published format](https://github.com/avasol/aedelgard-mind-format) — while the model thinking
+with them is a rented part you can swap at any time. If you leave Aedelgard, your whole mind leaves
+with you.
 
 <p align="center">
   <img src="docs/tower-ui.png" alt="Aedelgard Tower — local Mission Control with Compass heading, swappable Brain and Worker Drone selectors, and Memory Palace integration" width="100%">
 </p>
+
+---
+
+## Empirical Evidence — G1 Memory Gauntlet
+
+Every architectural claim above is tested in the open, pre-registered **[G1 Memory Gauntlet](https://github.com/avasol/aedelgard-memory-gauntlet)** (MIT, SHA-256 verified evidence bundles and [`verify_evidence.py`](https://github.com/avasol/aedelgard-memory-gauntlet/blob/main/verify_evidence.py)):
+
+- **Zero-Fallback Real-Core Sovereignty & Governance (`track-b-v1.2`, 51 tasks across `A→A`, `A→B`, and `B→A` vendor swaps between Claude Haiku 4.5 and Gemini 3.5 Flash Lite):**
+  - **`aedelgard-live-overlaid`** (executing pinned `aedelgard-core` modules `harness/journal.py`, `harness/scar_predicates.py`, and `vendor/mempalace_patches/{knowledge_graph,miner,searcher}.py` with `0/45` fallback turns): **`50/51` (`98.0%`)**, **`100.0%` (`6/6`)** pre-flight scar blocks, **`0.0%`** corridor bleed, `243.73 ms` p50 retrieval.
+  - **`aedelgard-live-bare-pip`** (stock PyPI `mempalace==3.8.0`, `0/51` fallback turns): **`45/51` (`88.2%`)**, **`0.0%` (`0/6`)** pre-flight scar blocks, **`0.0%`** corridor bleed, `241.96 ms` p50 retrieval.
+  - **External systems on the same workload (`A→B` / `B→A` swaps):** `letta-local` (`86.3%`), `mem0-local` (`84.3%`), `graphiti-falkor` (`72.5%`), `vendor-locked-native` (`51.0%` — collapsing to `29.4%`–`35.3%` after swap), all `0.0%` pre-flight scar blocks.
+- **Honest Track A Attribution (`LongMemEval_S` + `LoCoMo`, 120 frozen items, blind dual-judge `κ = 0.891`):** Raw conversational RAG efficiency (`30.6×–47.7×` lower cost per correct answer than long-context) belongs to upstream **MemPalace 3.8.0** (`65.0%` upstream vs. `62.5%` overlay, `p = 0.581` NS). Aedelgard's distinct delta is **governance and model-independent continuity** — temporal KG invalidation, corridor isolation, brain-swap persistence, and executable pre-flight scar predicates that constrain future actions.
+- **Full transparency & caveats:** Read [`ERRATUM_REAL_CORE_AND_H5_V2.md`](https://github.com/avasol/aedelgard-memory-gauntlet/blob/main/ERRATUM_REAL_CORE_AND_H5_V2.md) and [`ADDENDUM_TRACK_A_ATTRIBUTION.md`](https://github.com/avasol/aedelgard-memory-gauntlet/blob/main/ADDENDUM_TRACK_A_ATTRIBUTION.md).
 
 ---
 
