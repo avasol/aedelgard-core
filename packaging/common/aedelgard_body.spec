@@ -31,6 +31,25 @@ if os.path.isfile(_kg_patch):
 else:
     raise SystemExit("vendor/mempalace_patches/knowledge_graph.py missing - refuse to freeze an unpatched mempalace")
 
+# ── Vendor overlay: speaker-aware boundary chunking (convo_miner, LIVING-MEMORY)
+# Same overlay the Dockerfile applies. Stock mempalace 3.8.0 sliced a turn with
+# a hard chunk_size guillotine, cutting words/contractions mid-token and
+# dropping the speaker prefix from continuation drawers. Verified by substance:
+# the marker string must exist in the destination after the copy, or the build
+# dies here (S005 — a green check that never inspected what it froze).
+_convo_patch = os.path.join(ROOT, "vendor", "mempalace_patches", "convo_miner.py")
+if os.path.isfile(_convo_patch):
+    import mempalace as _mp2, shutil as _sh2
+    _convo_dst = os.path.join(os.path.dirname(_mp2.__file__), "convo_miner.py")
+    _sh2.copyfile(_convo_patch, _convo_dst)
+    with open(_convo_dst, encoding="utf-8") as _f:
+        assert "LIVING-MEMORY" in _f.read(), "convo_miner overlay copy failed"
+    print("mempalace patched (speaker-aware chunking) at", _convo_dst)
+else:
+    raise SystemExit(
+        "vendor/mempalace_patches/convo_miner.py missing - refuse to freeze a guillotine chunker"
+    )
+
 # Data: ship the UI, the default soul/config, and (if present) the ONNX model.
 datas = [
     (os.path.join(ROOT, "tower", "templates"), "tower/templates"),
@@ -99,8 +118,9 @@ hiddenimports = [
     "harness.crier", "harness.error_humanizer", "harness.fresh_narrative",
     "harness.graft", "harness.job_watcher", "harness.journal", "harness.keyring",
     "harness.local_approval", "harness.look", "harness.melious_discovery",
-    "harness.memory", "harness.mind_sync", "harness.palace", "harness.principles",
-    "harness.prompt_trace", "harness.providers", "harness.safety", "harness.scars",
+    "harness.memory", "harness.mind_sync", "harness.palace", "harness.palace_diary",
+    "harness.principles", "harness.prompt_trace", "harness.providers",
+    "harness.safety", "harness.scars",
     "harness.scheduler", "harness.stdio_guard", "harness.testimony", "harness.tls_trust", "harness.tools",
     "harness.toolshed", "harness.ui_approval", "harness.update_check",
     "harness.kin_drop", "harness.kinlink", "harness.kin_watch",

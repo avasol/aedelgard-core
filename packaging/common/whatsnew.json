@@ -1,11 +1,11 @@
 {
-  "version": "1.28.166-mind",
-  "name": "INCREMENTAL MINE HALLWAY SKIP & S004 CWD SCOPING",
-  "codename": "INCREMENTAL MINE HALLWAY SKIP & S004 CWD SCOPING",
-  "date": "2026-12-04",
-  "summary": "Eliminates the O(N^2) hallway recomputation swap storm and 10-minute timeout loop on incremental palace mines, and fixes CWD/external-repo scoping in the S004 private-names gate.",
+  "version": "1.28.167-mind",
+  "name": "BOUNDARY-AWARE CHUNKING FOR CONVERSATIONS & DIARY",
+  "codename": "BOUNDARY-AWARE CHUNKING FOR CONVERSATIONS & DIARY",
+  "date": "2026-12-05",
+  "summary": "Eliminates the 800-character mid-word/speaker-slicing guillotine in both MemPalace conversation mining (Shell 0.28.4 overlay) and harness diary writes (Mind 1.28.167-mind).",
   "lines": [
-    "Incremental Palace Mine Hallway Skip (22d7d76, harness/palace_worker.py): wraps incremental mine invocations in a context manager that skips mempalace.miner.compute_hallways_for_wing unless AEDELGARD_COMPUTE_HALLWAYS=1/true/yes, restoring the original function in finally and leaving non-mine commands untouched.",
-    "S004 External-Repo & cd CWD Scoping (5476683, harness/scar_predicates.py & tests/test_no_private_names.py): resolves git -C and cd targets accurately for the S004 commit gate and adds git-aware external-repo scanning when test_no_private_names.py is invoked from a sibling repository."
+    "Speaker-Aware Conversation Chunking (67060b0, vendor/mempalace_patches/convo_miner.py, Shell 0.28.4): replaces stock mempalace 3.8.0's raw 800-char slice with natural boundary splitting (paragraph, line, sentence, whitespace) and active-speaker breadcrumb continuity across continuation chunks.",
+    "Boundary-Aware Diary Chunking (80a7771, harness/palace.py, Mind 1.28.167-mind): splits oversized diary_write reflections on natural prose boundaries and writes them in a single batched col.add preserving MemPalace's exact diary metadata contract."
   ]
 }

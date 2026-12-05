@@ -66,6 +66,23 @@ RUN python -c "import mempalace, os, shutil; \
     && python -c "import inspect; from mempalace.searcher import search_memories; \
     assert 'include_stale' in inspect.signature(search_memories).parameters; \
     print('include_stale overlay verified')"
+# Speaker-aware boundary chunking (convo_miner): stock 3.8.0 sliced a turn with
+# a hard 800-char guillotine — words/contractions cut mid-token ("... I'm" ->
+# "'m thinking ...") and continuation drawers lost the speaker prefix they
+# continued (unattributed speech in multi-speaker transcripts). The overlay
+# splits on natural boundaries and re-prepends the active speaker label.
+# Verified by substance: the LIVING-MEMORY marker must land in the destination.
+COPY vendor/mempalace_patches/convo_miner.py /tmp/convo_miner_patch.py
+RUN python -c "import mempalace, os, shutil; \
+    dst=os.path.join(os.path.dirname(mempalace.__file__),'convo_miner.py'); \
+    shutil.copyfile('/tmp/convo_miner_patch.py', dst); print('convo_miner patched at', dst)" \
+    && python -c "import inspect; from mempalace import convo_miner as c; \
+    src=inspect.getsource(c); \
+    assert 'LIVING-MEMORY' in src, 'convo_miner overlay did not land'; \
+    t='Alice: '+' '.join('Sentence number %d describes the northern ridge.' % i for i in range(30)); \
+    cs=c.chunk_exchanges(t, chunk_size=800, min_chunk_size=10); \
+    assert len(cs) > 1 and all(x['content'].startswith('Alice: ') and 1 <= len(x['content']) <= 800 for x in cs), cs; \
+    print('speaker-aware chunking overlay verified:', len(cs), 'chunks')"
 # hallways.py overlay RETIRED 2026-11-05 (I-028): the vendored file was a stale
 # 3.3.x cut whose signature (wing, col, min_count) lacked `config` — while the
 # vendored miner.py CALLS it with config=. That mismatch crashed a Windows body
