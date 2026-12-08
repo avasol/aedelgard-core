@@ -205,3 +205,117 @@ def test_vendored_convo_miner_marker_and_build_wiring():
     assert "convo_miner.py" in spec, (
         "packaging/common/aedelgard_body.spec must overlay vendor/mempalace_patches/convo_miner.py"
     )
+
+
+def test_standalone_session_date_header_carried_onto_continuation_chunks():
+    """Standalone session-date header (e.g. ``[date:2023-05-08]``) must be
+    carried onto continuation chunks alongside the active speaker label,
+    without duplicating the date on chunk 0."""
+    cm = _load_vendored_convo_miner()
+    sentences = [
+        f"Detail {i} covers the coastal railway timetable and ferry connection."
+        for i in range(26)
+    ]
+    transcript = "[date:2023-05-08]\nAlice: " + " ".join(sentences)
+    assert len(transcript) > 1600
+
+    chunks = cm.chunk_exchanges(transcript, chunk_size=800, min_chunk_size=10)
+    assert len(chunks) >= 3
+    for idx, ch in enumerate(chunks):
+        c = ch["content"]
+        assert 1 <= len(c) <= 800, f"chunk {idx} out of bounds: {len(c)}"
+        assert ch["chunk_index"] == idx
+        assert "2023-05-08" in c, f"chunk {idx} lost session date header: {c[:80]!r}"
+        assert c.count("2023-05-08") == 1, f"chunk {idx} double-stamped date: {c[:80]!r}"
+        if idx > 0:
+            assert "Alice: " in c[:60], f"chunk {idx} lost speaker breadcrumb: {c[:80]!r}"
+
+
+def test_multi_session_date_headers_update_across_paragraphs_and_formats():
+    """Session-date headers in markdown/labelled formats carry across
+    paragraphs and update cleanly when a newer session header appears."""
+    cm = _load_vendored_convo_miner()
+    s1_alice = "Alice: " + " ".join(
+        f"We planted heirloom tomatoes in raised bed {i} behind the greenhouse."
+        for i in range(16)
+    )
+    s1_bob_para = "Bob: " + " ".join(
+        f"I repaired the cedar irrigation trough section {i} before sunset."
+        for i in range(16)
+    )
+    s2_bob = "Bob: " + " ".join(
+        f"Our alpine cabin roof inspection item {i} showed dry rafters."
+        for i in range(16)
+    )
+    transcript = (
+        f"## Session 1 — 2023-05-08\n{s1_alice}\n\n"
+        f"{s1_bob_para}\n\n"
+        f"Date: 2023-05-15\n{s2_bob}"
+    )
+
+    chunks = cm.chunk_exchanges(transcript, chunk_size=800, min_chunk_size=10)
+    assert len(chunks) >= 6
+    for idx, ch in enumerate(chunks):
+        c = ch["content"]
+        assert 1 <= len(c) <= 800
+        if "raised bed" in c:
+            assert "2023-05-08" in c and "2023-05-15" not in c, (
+                f"Session 1 Alice chunk wrong date: {c[:80]!r}"
+            )
+            assert "Alice: " in c[:80], f"Session 1 Alice chunk missing speaker: {c[:80]!r}"
+        if "irrigation trough" in c:
+            # Second paragraph in Session 1 (no repeated header) still inherits 2023-05-08.
+            assert "2023-05-08" in c and "2023-05-15" not in c, (
+                f"Session 1 Bob paragraph lost inherited date: {c[:80]!r}"
+            )
+            assert "Bob: " in c[:80], f"Session 1 Bob chunk missing speaker: {c[:80]!r}"
+        if "alpine cabin roof" in c:
+            assert "2023-05-15" in c and "2023-05-08" not in c, (
+                f"Session 2 chunk failed to advance date: {c[:80]!r}"
+            )
+            assert "Bob: " in c[:80], f"Session 2 Bob chunk missing speaker: {c[:80]!r}"
+
+
+def test_inline_dated_speaker_label_not_double_stamped():
+    """If the speaker label already carries a bracketed date, continuation
+    chunks must not prepend the standalone session date a second time."""
+    cm = _load_vendored_convo_miner()
+    turn = "[2023-05-08] Bob: " + " ".join(
+        f"Log entry {i} confirms the backup checksum matched on mirror node."
+        for i in range(24)
+    )
+    transcript = f"[date:2023-05-08]\n{turn}"
+    chunks = cm.chunk_exchanges(transcript, chunk_size=800, min_chunk_size=10)
+    assert len(chunks) >= 3
+    for idx, ch in enumerate(chunks):
+        c = ch["content"]
+        assert 1 <= len(c) <= 800
+        if idx > 0:
+            assert c.count("2023-05-08") == 1, (
+                f"chunk {idx} double-stamped inline dated speaker: {c[:80]!r}"
+            )
+            assert "Bob: " in c[:60]
+
+
+def test_date_breadcrumb_respects_tiny_budget_and_ignores_prose_dates():
+    """Ordinary prose lines mentioning dates are not treated as session
+    headers, and tiny chunk budgets never starve or infinite-loop."""
+    cm = _load_vendored_convo_miner()
+
+    # 1. Ordinary prose mentioning an ISO date is NOT a standalone header.
+    prose = (
+        "On 2023-05-08 we visited the lighthouse and talked for hours.\n"
+        + " ".join(f"Followup observation {i} about the lens optics." for i in range(30))
+    )
+    chunks = cm.chunk_exchanges(prose, chunk_size=800, min_chunk_size=10)
+    assert len(chunks) >= 2
+    assert "2023-05-08" not in chunks[1]["content"], (
+        f"Prose line was misclassified as a session date header: {chunks[1]['content'][:80]!r}"
+    )
+
+    # 2. Tiny chunk_size with both date header and long speaker label terminates safely.
+    tiny_src = "[date:2023-05-08]\nLongSpeakerIdentifierName: hello world from a tiny budget test here."
+    tiny = cm.chunk_exchanges(tiny_src, chunk_size=30, min_chunk_size=5)
+    assert len(tiny) >= 3
+    assert all(1 <= len(c["content"]) <= 30 for c in tiny)
+

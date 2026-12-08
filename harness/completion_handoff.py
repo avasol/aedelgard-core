@@ -45,7 +45,7 @@ def parse_outcome(text):
     return None, clean
 
 
-async def review(prompt, respond, root, on_outcome=None):
+async def review(prompt, respond, root, on_outcome=None, refund=None):
     """At most three attempts, across retries/restarts; record before each call.
 
     ``on_outcome`` (optional) is told the parsed outcome right after it is saved
@@ -53,6 +53,13 @@ async def review(prompt, respond, root, on_outcome=None):
     delivery happens. It is also told ``{"state": "needs_attention"}`` once when
     the retries are exhausted. A raising ``on_outcome`` never escapes and never
     changes the returned text.
+
+    ``refund`` (optional) is a predicate called with an exception raised by
+    ``respond``. When it returns truthy the attempt is not counted — the call
+    produced nothing — so the state stays ``pending`` for a later retry instead
+    of being mislabelled after three failed attempts. The error is still saved as
+    ``last_error``. A predicate that itself raises is treated as no refund, and
+    any other failure burns the attempt as before (a crash-loop guard).
     """
     directory = Path(root) / 'reviews'
     directory.mkdir(parents=True, exist_ok=True)
@@ -87,7 +94,20 @@ async def review(prompt, respond, root, on_outcome=None):
             'Continue the unresolved assignment: write the full report again, '
             'including the JSON trailer.\n'
             'Previous response:\n' + state['response'])
-        response = await respond(prompt + CONTRACT + continuation)
+        try:
+            response = await respond(prompt + CONTRACT + continuation)
+        except Exception as e:
+            state['last_error'] = str(e)[:500]
+            refunded = False
+            if callable(refund):
+                try:
+                    refunded = bool(refund(e))
+                except Exception:
+                    refunded = False
+            if refunded:
+                state['attempts'] -= 1
+            save()
+            raise
         if response is None:
             return None
         outcome, clean = parse_outcome(response)

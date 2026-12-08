@@ -5,11 +5,18 @@ register functions below and hands each the helpers it reads.
 """
 from datetime import datetime, timezone
 
-from flask import jsonify, render_template, request
+from flask import jsonify, render_template, request, send_from_directory
 
 
 def register_drone_views(app):
     """Drone state, briefs and tide, and their pages."""
+    @app.route("/favicon.ico")
+    def favicon_ico():
+        # THE MARK ON EVERY TAB: browsers ask /favicon.ico at the site root, not
+        # the per-page <link>; answer with the Aedelgard tile instead of a 404.
+        return send_from_directory(app.static_folder, "logo-tile.svg",
+                                   mimetype="image/svg+xml")
+
     @app.route("/api/drone", methods=["GET"])
     def api_drone_get():
         """The selected worker drone + its live queue, for the keybar's drone
