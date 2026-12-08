@@ -70,17 +70,20 @@ except ValueError:
 _AGENT_TURN_POLL = 0.25
 
 
-# Quota exhaustion is deliberately narrow: only an explicit "insufficient_quota"
-# or Anthropic's "credit balance is too low" text counts. A plain 429 rate limit
-# or a 5xx is a transient failure, not an exhausted account, and must not trip
-# the long quota pause (docs/SPEC_review_hardening.md §6).
+# Quota exhaustion is deliberately narrow: only an explicit "insufficient_quota",
+# Anthropic's "credit balance is too low" text, or Gemini's HTTP 402
+# "prepayment credits are depleted" counts. A plain 429 rate limit or a 5xx is a
+# transient failure, not an exhausted account, and must not trip the long quota
+# pause (docs/SPEC_review_hardening.md §6).
 def _is_quota_exhausted(exc_or_text) -> bool:
     """Return True only when the failure names an exhausted provider quota."""
     try:
         text = str(exc_or_text).lower()
     except Exception:
         return False
-    return ("insufficient_quota" in text) or ("credit balance is too low" in text)
+    return (("insufficient_quota" in text)
+            or ("credit balance is too low" in text)
+            or ("prepayment credits are depleted" in text))
 
 
 async def _agent_deadline(coro, what: str, timeout: float | None = None,
@@ -760,6 +763,20 @@ class Scheduler:
         except Exception as e:
             log.warning(f"Drone finished notice failed: {e}")
 
+    async def _notice_review_stalled(self, job_ids, kind, retry_in):
+        """Tell the person ONCE that a finished worker's review could not run.
+
+        The notice is body-authored (model=None): it states what the body knows —
+        which jobs finished, whether the provider is out of credit, and the words
+        of the last failure — never a guess dressed up as the workers' result.
+        Wording and delivery live in harness/completion_notice.py; a failed notice
+        never breaks the bell, which keeps the markers and retries.
+        """
+        from . import completion_notice
+        await completion_notice.notify_review_stalled(
+            getattr(self, "_deliver", None), job_ids, kind, retry_in,
+            getattr(self, "_last_send_error_text", None))
+
     async def _drone_bell_loop(self, first_delay=30.0, interval=30.0, max_ticks=None,
                                max_backoff=1800.0, quota_pause=1800.0,
                                defer_limit=900.0):
@@ -771,6 +788,7 @@ class Scheduler:
         exponentially (capped at max_backoff); an exhausted quota pauses for
         quota_pause. Only a success resets the failure count.
         """
+        from . import completion_notice
         from . import drone_service
         from . import assignments as assignments_mod
 
@@ -797,17 +815,7 @@ class Scheduler:
                         delivered_dir = os.path.join(d, "delivered")
                         inflight_dir = os.path.join(d, "inflight")
                         # Recover orphaned inflight/ markers left by an interrupted tick/boot.
-                        if os.path.isdir(inflight_dir):
-                            for name in sorted(os.listdir(inflight_dir)):
-                                if not name.endswith(".json"):
-                                    continue
-                                src = os.path.join(inflight_dir, name)
-                                if not os.path.isfile(src):
-                                    continue
-                                try:
-                                    os.replace(src, os.path.join(d, name))
-                                except OSError as e:
-                                    log.warning(f"Drone bell could not recover {name}: {e}")
+                        completion_notice.restore_inflight(d, inflight_dir)
                         readable = []
                         for name in sorted(os.listdir(d)):
                             if not name.endswith(".json"):
@@ -860,16 +868,8 @@ class Scheduler:
                                         # The immediate "worker finished; review
                                         # pending" notice is NOT delayed by a
                                         # deferral (the outbox is idempotent).
-                                        announcer = getattr(
-                                            self, "_announce_drone_finished", None)
-                                        if callable(announcer):
-                                            try:
-                                                await announcer(
-                                                    [m for _n, _p, m in readable])
-                                            except Exception as e:
-                                                log.warning(
-                                                    f"Drone bell completion announce "
-                                                    f"failed: {e}")
+                                        await completion_notice.announce_finished(
+                                            self, [m for _n, _p, m in readable])
                                         deferred_for += interval
                                         next_delay = interval
                                         log.info(
@@ -921,12 +921,8 @@ class Scheduler:
                             # Immediate factual notice BEFORE the model review:
                             # a failing/slow review cannot hide that the worker
                             # finished. A failing notice must never block review.
-                            announcer = getattr(self, "_announce_drone_finished", None)
-                            if callable(announcer):
-                                try:
-                                    await announcer([m for _n, _p, m in claimed])
-                                except Exception as e:
-                                    log.warning(f"Drone bell completion announce failed: {e}")
+                            await completion_notice.announce_finished(
+                                self, [m for _n, _p, m in claimed])
                             # docs/SPEC_whose_move_settled.md: settle the phase
                             # BEFORE delivery. The review reports its outcome
                             # through this attribute, so the whose-move chip
@@ -953,13 +949,8 @@ class Scheduler:
                             except BaseException:
                                 # The turn raised: restore so the next tick
                                 # retries these markers cleanly.
-                                for name, inflight_path, marker in claimed:
-                                    try:
-                                        os.replace(inflight_path, os.path.join(d, name))
-                                    except FileNotFoundError:
-                                        pass
-                                    _advance_assignment(
-                                        marker.get("id") or name[:-5], "result_ready")
+                                completion_notice.restore_claimed(
+                                    claimed, d, _advance_assignment)
                                 raise
                             finally:
                                 try:
@@ -970,31 +961,14 @@ class Scheduler:
                                 failures = 0
                                 deferred_for = 0.0
                                 next_delay = interval
-                                os.makedirs(delivered_dir, exist_ok=True)
-                                for name, inflight_path, marker in claimed:
-                                    try:
-                                        os.replace(inflight_path,
-                                                   os.path.join(delivered_dir, name))
-                                    except FileNotFoundError:
-                                        pass  # already removed during the turn
-                                    # Delivered for good: forget it from the
-                                    # in-memory waiting set the pill reads.
-                                    drone_service.mark_delivered(name[:-5])
-                                    jid = marker.get("id") or name[:-5]
-                                    # A job the review already settled (e.g.
-                                    # waiting_user) must not be advanced again.
-                                    if jid not in settled:
-                                        _advance_assignment(jid, "completed")
+                                completion_notice.deliver_claimed(
+                                    claimed, delivered_dir, drone_service,
+                                    _advance_assignment, settled)
                             else:
                                 # Delivery failed: put them back so the next
                                 # tick retries cleanly.
-                                for name, inflight_path, marker in claimed:
-                                    try:
-                                        os.replace(inflight_path, os.path.join(d, name))
-                                    except FileNotFoundError:
-                                        pass
-                                    _advance_assignment(
-                                        marker.get("id") or name[:-5], "result_ready")
+                                completion_notice.restore_claimed(
+                                    claimed, d, _advance_assignment)
                                 failures += 1
                                 if getattr(self, "_last_send_error_kind", "error") == "quota":
                                     next_delay = quota_pause
@@ -1003,6 +977,16 @@ class Scheduler:
                                         f"quota exhaustion; {len(claimed)} marker(s) waiting.")
                                 else:
                                     next_delay = min(interval * 2 ** failures, max_backoff)
+                                # First failure of a new episode: surface the
+                                # stalled review to the person ONCE, with the
+                                # true reason. Success resets `failures`, so a
+                                # later outage notifies again.
+                                if failures == 1:
+                                    await completion_notice.notify_claimed_stalled(
+                                        self, claimed,
+                                        getattr(self, "_last_send_error_kind",
+                                                "error") or "error",
+                                        next_delay)
                 except Exception as e:
                     log.warning(f"Drone bell tick failed: {e}")
                     failures += 1
@@ -1461,7 +1445,8 @@ class Scheduler:
                         origin="system")
 
                 work = review(prompt, respond_review, done_dir(),
-                              on_outcome=getattr(self, "_drone_on_outcome", None))
+                              on_outcome=getattr(self, "_drone_on_outcome", None),
+                              refund=_is_quota_exhausted)
             else:
                 work = self.agent.respond(prompt, channel_id=channel_id, progress=_beat,
                                           origin="system")
@@ -1470,6 +1455,7 @@ class Scheduler:
                 activity=lambda: clock["t"])
             if response is None:
                 self._last_send_error_kind = "error"
+                self._last_send_error_text = None  # a stall has no provider words
                 return False
             spoken = response.strip()
             # Empty replies, the provider's empty-reply placeholder, and the
@@ -1478,6 +1464,7 @@ class Scheduler:
             # or asked to see.
             if _is_silent_tick_check(spoken, channel_id, _EMPTY_REPLY_PLACEHOLDER):
                 self._last_send_error_kind = None
+                self._last_send_error_text = None
                 log.info(f"Scheduler [{channel_id}] silent tick — nothing to report, skipping send")
                 return True
             log.info(f"Scheduler [{channel_id}] response: {response[:100]}...")
@@ -1485,11 +1472,13 @@ class Scheduler:
             # Send to Discord — and report honestly whether it landed (B3).
             landed = await self._deliver(response, channel_id=channel_id)
             self._last_send_error_kind = None if landed is not False else "error"
+            self._last_send_error_text = None if landed is not False else "delivery failed"
             return landed is not False
 
         except Exception as e:
             log.exception(f"Scheduler [{channel_id}] error: {e}")
             self._last_send_error_kind = "quota" if _is_quota_exhausted(e) else "error"
+            self._last_send_error_text = str(e)[:500]
             return False
         finally:
             if cm is not None:
