@@ -44,6 +44,8 @@ CHANNEL = "tower"
 MAX_HELD = 24              # a stack, not an archive
 MAX_CHARS = 20000          # one held prompt; the composer's own limit is looser
 PREVIEW_CHARS = 140        # the shortened line the tray shows before the fold-out
+MAX_IMAGES = 5             # the composer's own per-message cap (tower/app.py _IMG_MAX_COUNT)
+MAX_IMAGE_CHARS = 7_200_000  # one data URL: 5 MiB of image, base64, plus its header
 
 
 class HoldRefused(ValueError):
@@ -74,9 +76,25 @@ def turn_is_running(agent, turn_id: str | None) -> bool:
         return False
 
 
-def _sha(text: str, turn_id: str | None, ts: float) -> str:
-    raw = f"{turn_id or '-'}\n{ts:.6f}\n{text}".encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()
+def _sha(text: str, turn_id: str | None, ts: float, images: list[str] = ()) -> str:
+    raw = f"{turn_id or '-'}\n{ts:.6f}\n{text}"
+    for image in images:  # a held screenshot is part of what was written
+        raw += "\n" + hashlib.sha256(image.encode("utf-8")).hexdigest()
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _images(images) -> list[str]:
+    """The screenshots held with a prompt, as the composer's data URLs."""
+    if images is None:
+        return []
+    if not isinstance(images, list) or not all(isinstance(i, str) for i in images):
+        raise HoldRefused("Images must be a list of data URLs.")
+    if len(images) > MAX_IMAGES:
+        raise HoldRefused(f"A held prompt keeps at most {MAX_IMAGES} images.")
+    for image in images:
+        if not image.startswith("data:image/") or len(image) > MAX_IMAGE_CHARS:
+            raise HoldRefused("One of the images could not be held — try re-attaching it.")
+    return list(images)
 
 
 def _clock(ts: float) -> str:
@@ -109,9 +127,11 @@ class PromptBuffer:
         write_text_atomic(self._path, json.dumps({"held": self._items}, indent=1))
 
     # ── the operator's acts ──
-    def hold(self, text: str, turn_id: str | None, now: float | None = None) -> dict:
+    def hold(self, text: str, turn_id: str | None, now: float | None = None,
+             images: list[str] | None = None) -> dict:
         text = (text or "").strip()
-        if not text:
+        images = _images(images)
+        if not text and not images:
             raise HoldRefused("Nothing to hold.")
         if len(text) > MAX_CHARS:
             raise HoldRefused(f"A held prompt is limited to {MAX_CHARS} characters.")
@@ -120,8 +140,10 @@ class PromptBuffer:
             if len(self._items) >= MAX_HELD:
                 raise HoldRefused(f"The buffer holds at most {MAX_HELD} prompts. "
                                   "Discard or send some first.")
-            item = {"sha": _sha(text, turn_id, ts), "text": text,
+            item = {"sha": _sha(text, turn_id, ts, images), "text": text,
                     "turn_id": turn_id, "ts": ts}
+            if images:
+                item["images"] = images
             self._items.append(item)
             self._save()
         return dict(item)
@@ -155,6 +177,8 @@ class PromptBuffer:
             item["preview"] = _preview(item["text"])
             item["folded"] = item["preview"] != item["text"]
             item["written"] = _clock(item["ts"])
+            # The tray polls this: it gets a count, never the image bytes.
+            item["image_count"] = len(item.pop("images", None) or [])
         return items
 
     def take(self, shas: Iterable[str], agent=None) -> list[dict]:
@@ -210,10 +234,12 @@ def compose(held: list[dict], current: str = "") -> str:
     ]
     for pos, item in enumerate(held, 1):
         turn = (item.get("turn_id") or "")[:8] or "none"
+        shots = len(item.get("images") or [])
         lines.append("")
         lines.append(f"── Held prompt {pos} of {n} · sha {item['sha'][:12]} "
-                     f"· written {_clock(item['ts'])} during turn {turn} ──")
-        lines.append(item["text"])
+                     f"· written {_clock(item['ts'])} during turn {turn}"
+                     + (f" · {shots} image{'' if shots == 1 else 's'} attached" if shots else "") + " ──")
+        lines.append(item["text"] or "(an image, no text)")
     if current:
         lines.append("")
         lines.append("── Current prompt (written after the result) ──")

@@ -133,3 +133,107 @@ def test_the_tray_is_its_own_file_and_sets_text_never_markup():
     html = (root / "tower/templates/chat.html").read_text(encoding="utf-8")
     assert "innerHTML" not in js
     assert "/static/prompt-buffer.js" in html and "/static/prompt-buffer.css" in html
+
+
+def _png():
+    import struct
+    import zlib
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\x00\xff\x00\x00")) + chunk(b"IEND", b""))
+
+
+def _posts(page, path):
+    import json as _json
+    got = []
+    page.on("request", lambda r: got.append(_json.loads(r.post_data or "{}"))
+            if r.method == "POST" and r.url.endswith(path) else None)
+    return got
+
+
+def test_a_screenshot_written_mid_turn_is_held_with_the_thought_and_leaves_the_composer():
+    st = {"turn": {"running": True, "turn_id": "9f2c41ab77e0"}, "held": [], "drones_running": 0}
+
+    def buffer(args, method="GET"):
+        if method == "POST":
+            h = _held(1, "Check this for later.", False)
+            h["image_count"] = 1
+            st["held"] = [h]
+        return st
+
+    def fn(page):
+        holds = _posts(page, "/api/chat/buffer")
+        page.wait_for_selector("#heldTray[data-turn='running']")
+        page.fill("#input", "start")
+        page.keyboard.press("Enter")
+        page.wait_for_function("document.querySelector('#send').classList.contains('halt')")
+        page.set_input_files("#fileInput", files=[{"name": "shot.png", "mimeType": "image/png", "buffer": _png()}])
+        page.wait_for_function("document.querySelectorAll('#attachbar .thumb').length === 1")
+        page.fill("#input", "Check this for later.")
+        page.keyboard.press("Enter")
+        page.wait_for_function("document.querySelectorAll('#heldTray .ht-slip').length === 1")
+        out = {"thumbs": page.evaluate("document.querySelectorAll('#attachbar .thumb').length"),
+               "input": page.input_value("#input"), "holds": holds,
+               "meta": page.inner_text("#heldTray .ht-meta")}
+        # a screenshot on its own is held too
+        page.set_input_files("#fileInput", files=[{"name": "shot.png", "mimeType": "image/png", "buffer": _png()}])
+        page.wait_for_function("document.querySelectorAll('#attachbar .thumb').length === 1")
+        page.keyboard.press("Enter")
+        page.wait_for_function("document.querySelectorAll('#attachbar .thumb').length === 0")
+        out["holds_after_image_only"] = len(holds)
+        return out
+
+    out, errors, calls = open_page(fn, init_script=ES_STUB, api={
+        "/api/chat/buffer": buffer, "/api/chat/send": {"turn_id": "t-page"}, "/api/history": {"history": []}})
+    assert not errors, errors
+    assert out["thumbs"] == 0 and out["input"] == ""
+    assert out["holds"][0]["text"] == "Check this for later."
+    assert len(out["holds"][0]["images"]) == 1 and out["holds"][0]["images"][0].startswith("data:image/png")
+    assert "1 image" in out["meta"]
+    assert out["holds_after_image_only"] == 2 and out["holds"][1]["text"] == "" and len(out["holds"][1]["images"]) == 1
+    assert [c for c in calls if c == ("POST", "/api/chat/send")] == [("POST", "/api/chat/send")]   # holds never send
+
+
+def test_carry_on_takes_the_riding_prompts_with_it_and_leaves_the_draft_alone():
+    held = [_held(1, "Check this for later.", True), _held(2, "After sending the first screenshot...", True),
+            _held(3, "Third issue: the pills.", True)]
+    held[0]["image_count"] = 1
+    st = {"turn": {"running": False, "turn_id": None}, "held": held, "drones_running": 0}
+
+    def compose(args, method="POST"):
+        st["held"] = []
+        return dict(st, message="[Harness · prompt buffer] three", images=["data:image/png;base64,QUJD"],
+                    sent=[h["sha"] for h in held])
+
+    def fn(page):
+        composes, sends = _posts(page, "/api/chat/buffer/compose"), _posts(page, "/api/chat/send")
+        page.wait_for_selector("#heldTray[data-turn='ended'] .ht-slip")
+        meta = page.inner_text("#heldTray .ht-slip:first-child .ht-meta")
+        # the operator's own draft and screenshot sit in the composer
+        page.set_input_files("#fileInput", files=[{"name": "mine.png", "mimeType": "image/png", "buffer": _png()}])
+        page.wait_for_function("document.querySelectorAll('#attachbar .thumb').length === 1")
+        page.fill("#input", "my draft")
+        page.click("#heldTray .ht-slip:nth-child(1) .ht-insert")
+        page.click("#heldTray .ht-slip:nth-child(2) .ht-insert")
+        page.click("#heldTray .ht-slip:nth-child(3) .ht-carry")
+        page.wait_for_function("document.querySelector('#thread .ht-badge')")
+        page.wait_for_timeout(100)
+        return {"meta": meta, "composes": composes, "sends": sends,
+                "badge": page.inner_text("#thread .ht-badge"),
+                "riders": page.evaluate("!!document.querySelector('#heldTray .ht-riders') && !document.getElementById('heldTray').hidden"),
+                "draft": page.input_value("#input"),
+                "thumbs": page.evaluate("document.querySelectorAll('#attachbar .thumb').length"),
+                "user": page.inner_text("#thread .msg.user")}
+
+    out, errors, _ = open_page(fn, init_script=ES_STUB, api={
+        "/api/chat/buffer": lambda a, m="GET": st, "/api/chat/buffer/compose": compose,
+        "/api/chat/send": {"turn_id": "t-page"}, "/api/history": {"history": []}})
+    assert not errors, errors
+    assert "(ended)" in out["meta"] and "1 image" in out["meta"]
+    assert out["composes"] == [{"shas": [h["sha"] for h in held], "message": ""}]   # all three, in written order
+    assert out["sends"][0]["message"].startswith("[Harness") and out["sends"][0]["images"] == [{"data": "data:image/png;base64,QUJD"}]
+    assert "3 held prompts sent" in out["badge"] and not out["riders"]
+    assert out["draft"] == "my draft" and out["thumbs"] == 1               # a carry never takes the draft
+    assert "Check this for later." in out["user"] and "Third issue" in out["user"]

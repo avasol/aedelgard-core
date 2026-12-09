@@ -15,8 +15,9 @@
  *   AeHold.intercept(text, busy)  called by sendMsg; true when the tray took it
  *   AeHold.badge()                a note for the user bubble when held text rode
  *   AeHold.sync()                 called by finish() at the end of a turn
- *   window.AeSendWire(display, wire, keepDraft)  chat.html's send, given the
- *                                 composed wire text the harness built
+ *   window.AeSendWire(display, wire, keepDraft, images)  chat.html's send, given
+ *                                 the composed wire text and held screenshots
+ *   window.AeAttach.take() / .put(list)  the composer's pending screenshots
  *   window.AeSendWire.busy()      true while the page's own turn is in flight
  * Every string lands through textContent, never as markup.
  * ────────────────────────────────────────────────────────────────────────── */
@@ -172,7 +173,8 @@
     sha.title = 'sha256 ' + h.sha;
     meta.appendChild(sha);
     meta.appendChild(el('span', null, ' · written ' + h.written +
-      (h.turn_id ? ' · during turn ' + String(h.turn_id).slice(0, 8) : ' · between turns')));
+      (h.turn_id ? ' · during turn ' + String(h.turn_id).slice(0, 8) + (sealed ? '' : ' (ended)') : ' · between turns') +
+      (h.image_count ? ' · ' + h.image_count + ' image' + (h.image_count === 1 ? '' : 's') : '')));
     if(sealed) meta.appendChild(el('span', 'ht-seal', ' · sealed'));
     main.appendChild(meta);
     if(h.folded){
@@ -183,7 +185,7 @@
       fold.appendChild(el('div', 'ht-full', h.text));
       main.appendChild(fold);
     } else {
-      main.appendChild(el('div', 'ht-preview', h.preview));
+      main.appendChild(el('div', 'ht-preview', h.preview || '(image only)'));
     }
     li.appendChild(main);
 
@@ -211,13 +213,16 @@
     return li;
   }
 
+  // Carry on sends this prompt now, and every prompt marked to ride goes with
+  // it, in the order written: a rider is never left behind in the tray.
   function carry(h){
     if(typeof window.AeSendWire !== 'function') return;
     if(pageBusy()){ say('A turn is running. Held prompts open when it ends.', true); return; }
-    api('/api/chat/buffer/compose', {shas: [h.sha], message: ''}).then(function(d){
-      riders = riders.filter(function(s){ return s !== h.sha; });
-      lastRide = [h];
-      window.AeSendWire(h.text, d.message, true);
+    var go = (state.held || []).filter(function(x){ return x.sha === h.sha || riders.indexOf(x.sha) >= 0; });
+    api('/api/chat/buffer/compose', {shas: go.map(function(x){ return x.sha; }), message: ''}).then(function(d){
+      riders = [];
+      lastRide = go;
+      window.AeSendWire(go.map(function(x){ return x.text; }).filter(Boolean).join('\n\n'), d.message, true, d.images);
       apply(d);
     }).catch(function(e){ say(e.message, true); sync(); });
   }
@@ -235,10 +240,12 @@
   // prompts the operator chose to insert ride with this send.
   function intercept(text, busy){
     if(busy){
-      if(!text) return false;
+      var shots = window.AeAttach ? window.AeAttach.take() : [];   // held with the thought, cleared from the composer
+      if(!text && !shots.length) return false;
       var i = input();
-      api('/api/chat/buffer', {text: text}).then(apply).catch(function(e){
+      api('/api/chat/buffer', {text: text, images: shots.map(function(a){ return a.data; })}).then(apply).catch(function(e){
         if(i && !i.value) i.value = text;
+        if(shots.length) window.AeAttach.put(shots);
         say(e.message, true);
       });
       if(i){ i.value = ''; i.dispatchEvent(new Event('input')); }
@@ -251,7 +258,7 @@
     api('/api/chat/buffer/compose', {shas: shas, message: text}).then(function(d){
       riders = [];
       lastRide = shas.map(function(s){ return by[s]; }).filter(Boolean);
-      window.AeSendWire(text, d.message, false);
+      window.AeSendWire(text, d.message, false, d.images);
       apply(d);
     }).catch(function(e){ say(e.message, true); sync(); });
     return true;

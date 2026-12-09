@@ -2,14 +2,16 @@
 
     GET  /api/chat/buffer              the turn's state (running or ended), the
                                        held stack, and drones still at work
-    POST /api/chat/buffer              {"text"} hold a prompt against the turn
+    POST /api/chat/buffer              {"text", "images"?} hold a prompt (and the
+                                       composer's screenshots) against the turn
                                        running now (none running: held as ready)
     POST /api/chat/buffer/discard      {"sha"} or {"all": true}
     POST /api/chat/buffer/compose      {"shas": [...], "message": "..."} take the
                                        named prompts and return the user message
                                        to send: insert when a message is given,
-                                       carry when it is not. 409 while their
-                                       turn still runs.
+                                       carry when it is not, plus the held
+                                       screenshots to send with it. 409 while
+                                       their turn still runs.
 
 The harness decides when a turn has ended (harness/prompt_buffer.py). Nothing
 here asks a model anything. ``tower/app.py`` is at its line ceiling, so the
@@ -48,9 +50,9 @@ def register_buffer(app, agent, data_root: Path | str) -> None:
 
     @app.post("/api/chat/buffer")
     def buffer_hold():
-        text = ((request.get_json(silent=True) or {}).get("text") or "")
+        data = request.get_json(silent=True) or {}
         try:
-            item = buf.hold(text, pb.running_turn(agent))
+            item = buf.hold(data.get("text") or "", pb.running_turn(agent), images=data.get("images"))
         except pb.HoldRefused as e:
             return jsonify({"error": str(e)}), 400
         return jsonify({"held": item["sha"], **_state()})
@@ -75,4 +77,5 @@ def register_buffer(app, agent, data_root: Path | str) -> None:
         except pb.HoldRefused as e:
             return jsonify({"error": str(e)}), 409
         return jsonify({"message": pb.compose(taken, str(data.get("message") or "")),
+                        "images": [i for t in taken for i in t.get("images") or []],
                         "sent": [t["sha"] for t in taken], **_state()})
