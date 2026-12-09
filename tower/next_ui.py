@@ -520,6 +520,9 @@ def _register_setup_routes(app: Flask, agent: Any, data_root_path: Path) -> None
     # THE FIRST-RUN QUESTIONS: due once, on a mind nobody has spoken to yet.
     from tower.first_run_routes import register_first_run
     register_first_run(app, agent, data_root_path)
+    # THE HELD THOUGHT: prompts written during a turn wait in the harness's buffer (tower/buffer_routes.py).
+    from tower.buffer_routes import register_buffer
+    register_buffer(app, agent, data_root_path)
 
 
 def _register_extra_routes(app: Flask, data_root_path: Path) -> None:

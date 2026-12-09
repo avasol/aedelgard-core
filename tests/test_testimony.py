@@ -82,8 +82,8 @@ def test_install_mode_source_here():
 def test_boot_writes_testimony(tmp_path, monkeypatch):
     """build_agent regenerates BODY.md before the mind first speaks."""
     import unittest.mock as um
-    with um.patch("harness.boot.GaladrielAgent", create=True), \
-         um.patch("harness.agent.GaladrielAgent") as A, \
+    with um.patch("harness.boot.MindAgent", create=True), \
+         um.patch("harness.agent.MindAgent") as A, \
          um.patch("harness.scheduler.Scheduler"), \
          um.patch("harness.job_watcher.JobWatcher"):
         A.return_value.model = "m"

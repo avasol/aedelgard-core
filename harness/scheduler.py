@@ -1455,7 +1455,18 @@ class Scheduler:
                 activity=lambda: clock["t"])
             if response is None:
                 self._last_send_error_kind = "error"
-                self._last_send_error_text = None  # a stall has no provider words
+                self._last_send_error_text = "turn timed out before replying"
+                # A scheduled turn the person is waiting on must not die mute:
+                # say so in the body's own voice rather than failing silently.
+                if channel_id != "drone":
+                    try:
+                        await self._deliver(
+                            f"⚠️ Scheduled turn [{channel_id}] timed out before replying"
+                            f" — check body.log.",
+                            channel_id=channel_id)
+                    except Exception as e:
+                        log.warning(
+                            f"Scheduler [{channel_id}] timeout notice failed: {e}")
                 return False
             spoken = response.strip()
             # Empty replies, the provider's empty-reply placeholder, and the

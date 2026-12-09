@@ -1,0 +1,221 @@
+"""THE HELD THOUGHT: prompts written while a turn runs wait in a side buffer.
+
+While the mind is working on a turn, the operator can keep writing. Nothing
+written then reaches the mind. Each prompt is HELD: stamped with a sha256, the
+turn it was written during, and the time, and kept here in the order written.
+
+The harness alone decides when a turn has ended. A held prompt is bound to the
+turn that was running when it was written, and it becomes ready only once that
+turn has left the agent's own running set (``Agent._running_turns``, kept in
+``Agent.respond``'s finally, after every tool loop and retry). Model text never
+ends a turn. A drone the turn dispatched may still be at work after the turn
+ends; its report comes back as a turn of its own, so it does not hold the
+buffer shut. The Tower shows it beside the buffer so the operator knows.
+
+At the end of a turn the Tower lays the ready prompts out in its harness tray,
+with no model involved. For each, the operator chooses:
+
+  discard   it is dropped and never sent
+  insert    it rides along with the operator's next prompt
+  carry     it is sent, on its own, as the next prompt
+
+``compose`` builds the user message for insert and carry. It always tells the
+mind, in the harness's voice, that the text was written BEFORE the last result,
+so a stale thought is not read as a reaction to what the mind just did.
+
+Held text lives only here and, once sent, in the conversation as a user message.
+It never enters the system prompt, so the cached stable prefix is untouched.
+
+Nothing here calls a model. State is one small JSON file, written atomically,
+so a restart of the body does not lose a thought.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import threading
+import time
+from pathlib import Path
+from typing import Iterable
+
+from harness.atomic_write import write_text_atomic
+
+CHANNEL = "tower"
+MAX_HELD = 24              # a stack, not an archive
+MAX_CHARS = 20000          # one held prompt; the composer's own limit is looser
+PREVIEW_CHARS = 140        # the shortened line the tray shows before the fold-out
+
+
+class HoldRefused(ValueError):
+    """A request the buffer refuses; the message is safe to show the operator."""
+
+
+def running_turn(agent, channel: str = CHANNEL) -> str | None:
+    """The turn the harness is running on ``channel`` right now, or None.
+
+    Read from the agent's own maps, the same ones halt relies on. Never raises."""
+    try:
+        running = set(getattr(agent, "_running_turns", ()) or ())
+        channels = dict(getattr(agent, "__dict__", {}).get("_running_channels", {}) or {})
+    except Exception:
+        return None
+    for turn_id, ch in channels.items():
+        if ch == channel and turn_id in running:
+            return turn_id
+    return None
+
+
+def turn_is_running(agent, turn_id: str | None) -> bool:
+    if not turn_id:
+        return False
+    try:
+        return turn_id in (getattr(agent, "_running_turns", ()) or ())
+    except Exception:
+        return False
+
+
+def _sha(text: str, turn_id: str | None, ts: float) -> str:
+    raw = f"{turn_id or '-'}\n{ts:.6f}\n{text}".encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _clock(ts: float) -> str:
+    return time.strftime("%H:%M:%S UTC", time.gmtime(ts))
+
+
+class PromptBuffer:
+    """The ordered stack of held prompts, persisted at ``path``."""
+
+    def __init__(self, path: str | Path | None = None):
+        self._path = Path(path) if path else None
+        self._lock = threading.Lock()
+        self._items: list[dict] = []
+        self._load()
+
+    # ── persistence ──
+    def _load(self) -> None:
+        if not self._path or not self._path.exists():
+            return
+        try:
+            data = json.loads(self._path.read_text(encoding="utf-8"))
+            self._items = [i for i in data.get("held", []) if isinstance(i, dict) and i.get("sha")]
+        except Exception:
+            self._items = []
+
+    def _save(self) -> None:
+        if not self._path:
+            return
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(self._path, json.dumps({"held": self._items}, indent=1))
+
+    # ── the operator's acts ──
+    def hold(self, text: str, turn_id: str | None, now: float | None = None) -> dict:
+        text = (text or "").strip()
+        if not text:
+            raise HoldRefused("Nothing to hold.")
+        if len(text) > MAX_CHARS:
+            raise HoldRefused(f"A held prompt is limited to {MAX_CHARS} characters.")
+        ts = time.time() if now is None else now
+        with self._lock:
+            if len(self._items) >= MAX_HELD:
+                raise HoldRefused(f"The buffer holds at most {MAX_HELD} prompts. "
+                                  "Discard or send some first.")
+            item = {"sha": _sha(text, turn_id, ts), "text": text,
+                    "turn_id": turn_id, "ts": ts}
+            self._items.append(item)
+            self._save()
+        return dict(item)
+
+    def discard(self, sha: str) -> bool:
+        with self._lock:
+            before = len(self._items)
+            self._items = [i for i in self._items if i["sha"] != sha]
+            if len(self._items) == before:
+                return False
+            self._save()
+        return True
+
+    def discard_all(self) -> int:
+        with self._lock:
+            n = len(self._items)
+            self._items = []
+            self._save()
+        return n
+
+    # ── reading ──
+    def items(self, agent=None) -> list[dict]:
+        """The stack in the order written, each with its readiness."""
+        with self._lock:
+            items = [dict(i) for i in self._items]
+        for pos, item in enumerate(items, 1):
+            held_open = turn_is_running(agent, item.get("turn_id"))
+            item["position"] = pos
+            item["ready"] = not held_open
+            item["short"] = item["sha"][:12]
+            item["preview"] = _preview(item["text"])
+            item["folded"] = item["preview"] != item["text"]
+            item["written"] = _clock(item["ts"])
+        return items
+
+    def take(self, shas: Iterable[str], agent=None) -> list[dict]:
+        """Remove and return the named prompts, in the order written.
+
+        Refuses, removing nothing, if any is unknown or its turn still runs:
+        the harness, not the page, decides that a turn has ended."""
+        wanted = list(dict.fromkeys(s for s in shas if s))
+        if not wanted:
+            raise HoldRefused("No held prompt named.")
+        with self._lock:
+            by_sha = {i["sha"]: i for i in self._items}
+            missing = [s for s in wanted if s not in by_sha]
+            if missing:
+                raise HoldRefused("A held prompt is gone (already sent or discarded).")
+            still = [s for s in wanted if turn_is_running(agent, by_sha[s].get("turn_id"))]
+            if still:
+                raise HoldRefused("The turn these were written during is still running. "
+                                  "They open when it ends.")
+            taken = [dict(i) for i in self._items if i["sha"] in wanted]
+            self._items = [i for i in self._items if i["sha"] not in wanted]
+            self._save()
+        return taken
+
+
+def _preview(text: str) -> str:
+    first = text.strip().split("\n", 1)[0]
+    if len(first) > PREVIEW_CHARS:
+        return first[:PREVIEW_CHARS - 1].rstrip() + "…"
+    if first != text.strip():
+        return first + " …"
+    return first
+
+
+def compose(held: list[dict], current: str = "") -> str:
+    """The user message for insert (``current`` given) or carry (none).
+
+    Held prompts come first, in the order written, each under its stamp; the
+    operator's current prompt, written after the result, comes last. The
+    harness's note opens the message so the mind reads the held text as what
+    it is: thoughts from before the last result."""
+    if not held:
+        raise HoldRefused("No held prompt to send.")
+    current = (current or "").strip()
+    n = len(held)
+    noun = "prompt" if n == 1 else f"{n} prompts"
+    lines = [
+        f"[Harness · prompt buffer] The operator wrote the held {noun} below "
+        "while your previous turn was still running, before they saw its result. "
+        "Read them as earlier thoughts, not as reactions to your last reply: some "
+        "may already be answered or overtaken by it. The operator has seen your "
+        "result and chose to send them.",
+    ]
+    for pos, item in enumerate(held, 1):
+        turn = (item.get("turn_id") or "")[:8] or "none"
+        lines.append("")
+        lines.append(f"── Held prompt {pos} of {n} · sha {item['sha'][:12]} "
+                     f"· written {_clock(item['ts'])} during turn {turn} ──")
+        lines.append(item["text"])
+    if current:
+        lines.append("")
+        lines.append("── Current prompt (written after the result) ──")
+        lines.append(current)
+    return "\n".join(lines)

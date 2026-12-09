@@ -548,6 +548,22 @@ def _recall_hits(drawers: list) -> list:
     return hits
 
 
+def _unflushed_small_verdict(verdict: dict) -> bool:
+    """Small fresh Chroma 1.5.x palace whose HNSW metadata pickle has not
+    flushed yet: status='unknown' + hnsw_count None, yet a real segment and a
+    small row count — the index still holds every row, so a corridor/hall
+    vector search is safe. Everything else stays fail-closed (#1222)."""
+    count = verdict.get("sqlite_count")
+    return (
+        verdict.get("status") == "unknown"
+        and verdict.get("diverged") is False
+        and verdict.get("hnsw_count") is None
+        and bool(verdict.get("segment_id"))
+        and isinstance(count, int) and not isinstance(count, bool)
+        and 0 <= count <= 2000
+    )
+
+
 def search(
     query: str,
     wing: str | None = None,
@@ -588,10 +604,10 @@ def search(
                 verdict = hnsw_capacity_status(path, "mempalace_drawers")
         except Exception as e:
             return f"[palace error] Unable to check vector index health: {e}"
-        # Fail closed: only the two documented, internally-consistent verdicts
-        # are trusted. Anything else (unknown status, missing/invalid keys,
-        # non-dict, or status/diverged disagreement) means health is unknown,
-        # so we must not touch the vector index — return a diagnostic instead.
+        # Fail closed: only the documented, internally-consistent verdicts are
+        # trusted, plus the bounded fresh/small unflushed shape below. Anything
+        # else (unknown status, bad keys, non-dict, status/diverged disagreement)
+        # means health is unknown — don't touch the vector index, diagnose.
         if not isinstance(verdict, dict):
             return ("[palace error] vector index health verdict is malformed "
                     "(not a mapping); cannot search while health is unknown")
@@ -601,6 +617,8 @@ def search(
             degraded = False
         elif status == "diverged" and diverged is True:
             degraded = True
+        elif _unflushed_small_verdict(verdict):
+            degraded = False  # fresh small palace, HNSW pickle not flushed yet
         else:
             return ("[palace error] vector index health is unknown or inconsistent "
                     f"(status={status!r}, diverged={diverged!r}); cannot search")

@@ -126,3 +126,7 @@ When people say *"the AI"* or *"the agent"*, they collapse the LLM weights, the 
 ### **AEDMIND2** *(not "cloud sync")*
 * **Modern equivalent:** Client-side authenticated encrypted archive format (published separately under CC BY 4.0 at [avasol/aedelgard-mind-format](https://github.com/avasol/aedelgard-mind-format)).
 * **Why we call it AEDMIND2:** Naming the format explicitly makes it a **contract**, not an implementation detail. Any third party can write a reader, exporter, or rival client — because a Mind that can leave is the only kind worth keeping.
+
+### **MindAgent** *(class name; formerly `GaladrielAgent`)*
+* **Modern equivalent:** The stateful conversational runtime class in `harness/agent.py`.
+* **Why we call it `MindAgent`:** In `v1.28.169-mind` the class was renamed from `GaladrielAgent` (the original private harness name) to `MindAgent` so the open core names the architectural role rather than a single persona. A one-line backwards-compatibility alias (`GaladrielAgent = MindAgent`) remains in `harness/agent.py` for existing callers and tests.

@@ -29,6 +29,7 @@ def _install_stubs(monkeypatch):
         def __init__(self, config_dir, memory_dir, working_dir, approval_callback=None):
             self.model = "stub-model"
 
+    agent_mod.MindAgent = FakeAgent
     agent_mod.GaladrielAgent = FakeAgent
 
     sched_mod = types.ModuleType("harness.scheduler")

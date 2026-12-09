@@ -1,12 +1,13 @@
 {
-  "version": "1.28.168-mind",
-  "name": "NO MUTE THREADS, KEYSTONE FAVICON & SESSION-DATE CARRY-FORWARD",
-  "codename": "NO MUTE THREADS, KEYSTONE FAVICON & SESSION-DATE CARRY-FORWARD",
-  "date": "2026-12-08",
-  "summary": "Prevents mute threads during provider quota outages (Gemini 402 detection, attempt refund, body-authored stalled-review notice), adds the Aedelgard keystone favicon to every Tower tab, and carries standalone session-date headers across continuation chunks in the bundled convo_miner overlay (Shell 0.28.5).",
+  "version": "1.28.171-mind",
+  "name": "THE HELD THOUGHT, NO-MUTE-THREADS PHASE 2 & SMALL-PALACE CORRIDOR SEARCH",
+  "codename": "THE HELD THOUGHT, NO-MUTE-THREADS PHASE 2 & SMALL-PALACE CORRIDOR SEARCH",
+  "date": "2026-12-09",
+  "summary": "Buffers user prompts typed during a running turn (PR #30), hardens watchdog approvals and turn rollback (No-Mute-Threads Phase 2), fixes corridor/hall vector search on fresh small Chroma 1.5.x palaces, extracts message_healers/ui_approval helpers, and renames the core runtime class to MindAgent (with backwards-compat alias).",
   "lines": [
-    "No Mute Threads on Provider Outage (8572bb6, a8bc956, Mind 1.28.168-mind): recognizes Gemini HTTP 402 prepayment-credit depletion as quota exhaustion, refunds completion_handoff.review attempts when the brain is unreachable so finished drone jobs never false-fail into needs_attention, and delivers a body-authored stalled-review notice once per outage episode.",
-    "Tower Keystone Favicon (8572bb6, a8bc956, Mind 1.28.168-mind): serves /static/logo-tile.svg at /favicon.ico and links it across all 14 Tower HTML templates.",
-    "Convo-Miner Session-Date Carry-Forward (0303d25, vendor/mempalace_patches/convo_miner.py, Shell 0.28.5): carries standalone session-date headers across continuation chunks and paragraphs in the bundled MemPalace overlay."
+    "The Held Thought (PR #30, 97ed8ec): buffers prompts written in Tower while a turn is running and drains them cleanly when the turn settles.",
+    "No-Mute-Threads Phase 2 (b6bbecc): watchdog pipes forward only approval_tick keepalives and cap approval wait at 600s; ask_everywhere supports timeout_seconds and honest CancelledError teardown; _respond_inner rolls back uncommitted in-memory messages on exception/cancellation while keeping the journal; non-drone scheduled timeouts deliver a body-authored notice.",
+    "Small-Palace Corridor/Hall Search (744298c): allows corridor/hall vector search on fresh small Chroma 1.5.x palaces (0..2000 rows, valid segment, unflushed HNSW pickle) while keeping malformed/large unknown verdicts fail-closed (#1222).",
+    "Code-Health & MindAgent Rename (1f600fe, 54e2fa9): extracts harness/message_healers.py and ui_approval helpers under ratchet ceilings, and renames GaladrielAgent -> MindAgent (keeping a backwards-compat alias and noting it in docs/TERMINOLOGY.md)."
   ]
 }

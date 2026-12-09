@@ -1,5 +1,6 @@
+"""Discord gateway — relays messages between Discord and the MindAgent."""
+
 from harness.response_status import present
-"""Discord gateway — relays messages between Discord and the GaladrielAgent."""
 
 import os
 import base64
@@ -11,7 +12,7 @@ from typing import Optional
 import discord
 from discord.ext import commands
 from harness import commands as core_commands
-from harness.agent import GaladrielAgent
+from harness.agent import MindAgent
 from harness.compaction import compact_conversation
 from harness.error_humanizer import humanize_anthropic_error
 from discord_bot import owner_gate
@@ -389,7 +390,7 @@ class DiscordChannel:
         return await self._ask(command, tier)
 
 
-def create_bot(agent: GaladrielAgent, scheduler=None, job_watcher=None) -> commands.Bot:
+def create_bot(agent: MindAgent, scheduler=None, job_watcher=None) -> commands.Bot:
     """Create and configure the Discord bot."""
     intents = discord.Intents.default()
     intents.message_content = True

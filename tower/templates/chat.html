@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/static/aedelgard-uniform.css"><!-- shared chat DNA (vendored; the same file the web app wears) -->
 <link rel="stylesheet" href="/static/tide.css"><!-- THE TIDE (T2): the chip + docked panel of the drones at work -->
 <link rel="stylesheet" href="/static/remembered.css"><!-- THE REMEMBERED CHIPS: the memories a reply drew on -->
+<link rel="stylesheet" href="/static/prompt-buffer.css"><!-- THE HELD THOUGHT: the harness tray for prompts written mid-turn -->
 <script src="/static/signal-working.js"></script><!-- THE WORKING SIGNAL: phrases, elapsed, renderer/media hooks -->
 <style>
   /* ── top bar (local: no key field — the mind is already yours here) ── */
@@ -811,6 +812,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
 <!-- THE TIDE (T2): the chip + docked panel viewer, its own static seam. -->
 <script src="/static/tide.js"></script>
 <script src="/static/remembered.js"></script>
+<script src="/static/prompt-buffer.js"></script><!-- THE HELD THOUGHT: hold mid-turn prompts; the harness opens them at turn end -->
 <script>
 (function(){
   // ── LOCAL transport: the body's own tower APIs. No keys, no sessions. ──
@@ -1012,7 +1014,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     if(!v&&!attach.length)return false;
     // Slash commands are always sendable — they don't go to the brain
     if(v.startsWith('/'))return true;
-    return !busy && v.length>0;
+    return (!busy||!!window.AeHold) && v.length>0;   // mid-turn, Enter HOLDS (prompt-buffer.js)
   }
   // THE REINS: while a turn streams, the send button becomes the stop.
   var currentTurn=null;
@@ -1083,7 +1085,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       if(currentTurn && currentTurn!==turnId) return true;
       return false;
     }
-  function finish(){ busy=false; currentTurn=null; setHaltMode(false); refresh(); dropBubble('weave');dropBubble('act');dropBubble('mirror');dropBubble('reconnect');dropBubble('stall');dropBubble('quiet'); $scroll.scrollTop=$scroll.scrollHeight; setTimeout(function(){$wmBar.classList.remove('visible');},2200); }
+  function finish(){ busy=false; currentTurn=null; setHaltMode(false); refresh(); dropBubble('weave');dropBubble('act');dropBubble('mirror');dropBubble('reconnect');dropBubble('stall');dropBubble('quiet'); $scroll.scrollTop=$scroll.scrollHeight; setTimeout(function(){$wmBar.classList.remove('visible');},2200); if(window.AeHold)AeHold.sync(); }
   // Each DISCOVERED turn owns its OWN assistant bubble — a later reply never
   // overwrites an earlier message, and a page with no messages yet still shows
   // the reply. The initial live turn and every wake-discovered turn render
@@ -2877,8 +2879,12 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       })
       .catch(function(e){if(pendingMsg&&pendingMsg.parentNode){pendingMsg.parentNode.removeChild(pendingMsg.closest('.msg')||pendingMsg);}addMsg('assistant',md('Command failed: '+(e&&e.message?e.message:e)));});
   }
-  function sendMsg(){
-    var text=$input.value.trim();if(!text&&!attach.length)return;
+  // THE HELD THOUGHT: the tray sends a held prompt through here with the wire text the harness composed.
+  window.AeSendWire=function(display,wire,keep){var d=$input.value;$input.value=display;sendMsg(wire);if(keep){$input.value=d;sizeInput();refresh();}};window.AeSendWire.busy=function(){return busy;};
+  function sendMsg(wire){
+    var text=$input.value.trim();if(typeof wire!=='string')wire='';
+    if(!wire&&!text.startsWith('/')&&window.AeHold&&AeHold.intercept(text,busy))return;   // held, or riders composed first
+    if(!text&&!attach.length)return;
     // Non-slash messages must wait for the current turn to finish
     if(busy && !text.startsWith('/'))return;
       // Sending anything retires every ready-to-click option button.
@@ -2925,7 +2931,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         return;
       }
     }
-    addMsg('user',imgHtml+(text?'<p>'+esc(text).replace(/\n/g,'<br>')+'</p>':''));
+    addMsg('user',imgHtml+(text?'<p>'+esc(text).replace(/\n/g,'<br>')+'</p>':'')+(wire&&window.AeHold?AeHold.badge():''));
     renderedCount+=1;
     var bodyEl=addMsg('assistant','');
     var steps=document.createElement('div');steps.className='steps';
@@ -3004,7 +3010,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     function fallbackBlocking(){
       if(sendGen!==sendGeneration) return;
       fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({message:text,images:imgs})})
+        body:JSON.stringify({message:wire||text,images:imgs})})
         .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
         .then(function(res){
           if(sendGen!==sendGeneration) return; // stale fallback owns nothing
@@ -3036,7 +3042,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     sendGeneration++;   // any wake fetch already in flight is now stale
      var sendGen=sendGeneration;   // this send's generation
     fetch('/api/chat/send',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({message:text,images:imgs})})
+      body:JSON.stringify({message:wire||text,images:imgs})})
       .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
       .then(function(res){
         if(sendGen!==sendGeneration) return; // stale send owns nothing
