@@ -168,3 +168,35 @@ def test_holding_with_no_turn_running_is_ready_at_once(client):
     assert d["held"][0]["turn_id"] is None and d["held"][0]["ready"] is True
     assert c.post("/api/chat/buffer", json={"text": ""}).status_code == 400
     assert json.loads(c.post("/api/chat/buffer/compose", json={"shas": "x"}).data)["error"]
+
+
+SHOT = "data:image/png;base64,iVBORw0KGgo="
+
+
+def test_a_screenshot_is_held_with_its_prompt_and_comes_back_on_send(client):
+    c, agent, root = client
+    agent.start("t1")
+    d = c.post("/api/chat/buffer", json={"text": "check this", "images": [SHOT]}).get_json()
+    held = d["held"][0]
+    assert held["image_count"] == 1 and "images" not in held          # the polled state carries no bytes
+    assert SHOT in (root / "memory" / "prompt_buffer.json").read_text()  # a restart keeps it
+    only = c.post("/api/chat/buffer", json={"text": "", "images": [SHOT, SHOT]}).get_json()["held"][1]
+    assert only["image_count"] == 2 and only["text"] == ""            # a screenshot alone can be held
+    agent.end("t1")
+    d = c.post("/api/chat/buffer/compose", json={"shas": [held["sha"], only["sha"]], "message": ""}).get_json()
+    assert d["images"] == [SHOT, SHOT, SHOT]                          # in the order written
+    assert "1 image attached" in d["message"] and "2 images attached" in d["message"]
+    assert "(an image, no text)" in d["message"]
+
+
+def test_images_are_part_of_the_sha_and_bad_ones_are_refused(tmp_path):
+    buf = pb.PromptBuffer(tmp_path / "b.json")
+    a = buf.hold("same", "t", now=1.0)
+    b = buf.hold("same", "t", now=1.0, images=[SHOT])
+    assert a["sha"] != b["sha"]
+    assert a["sha"] == pb._sha("same", "t", 1.0)                      # text-only shas unchanged
+    for bad in (["https://x/y.png"], [SHOT] * 6, "data:image/png;base64,x", ["data:image/png;base64," + "A" * pb.MAX_IMAGE_CHARS]):
+        with pytest.raises(pb.HoldRefused):
+            buf.hold("x", "t", images=bad)
+    with pytest.raises(pb.HoldRefused):
+        buf.hold("", "t", images=[])

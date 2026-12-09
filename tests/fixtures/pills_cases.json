@@ -303,5 +303,140 @@
   "text": "x\n[[options: 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀]]",
   "clean": "x\n[[options: 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀]]",
   "options": []
+ },
+ {
+  "name": "unicode_space_after_tag_ideographic",
+  "text": "Klart.\n\n[[options: Ja | Nej]]　",
+  "clean": "Klart.",
+  "options": [
+   "Ja",
+   "Nej"
+  ]
+ },
+ {
+  "name": "unicode_space_after_tag_thin",
+  "text": "Klart.\n\n[[options: Ja | Nej]] ",
+  "clean": "Klart.",
+  "options": [
+   "Ja",
+   "Nej"
+  ]
+ },
+ {
+  "name": "unicode_space_narrow_nbsp_before_colon",
+  "text": "Vill du det?\n\n[[options : Ja | Nej]]",
+  "clean": "Vill du det?",
+  "options": [
+   "Ja",
+   "Nej"
+  ]
+ },
+ {
+  "name": "unicode_space_em_inside_open",
+  "text": "Klart.\n\n[[ options: Ja | Nej]]",
+  "clean": "Klart.",
+  "options": [
+   "Ja",
+   "Nej"
+  ]
+ },
+ {
+  "name": "unicode_space_ideographic_line_lead",
+  "text": "Klart.\n\n　[[options: Ja | Nej]]",
+  "clean": "Klart.",
+  "options": [
+   "Ja",
+   "Nej"
+  ]
+ },
+ {
+  "name": "inline_prose_keeps_nbsp",
+  "text": "Klart nu. [[options: A | B]]",
+  "clean": "Klart nu.",
+  "options": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "inline_prose_keeps_zwj_emoji",
+  "text": "Familjen 👨‍👩‍👧 är klar. [[options: A | B]]",
+  "clean": "Familjen 👨‍👩‍👧 är klar.",
+  "options": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "swedish_keyword_alternativ",
+  "text": "Klart.\n\n[[alternativ: Fortsätt | Pausa]]",
+  "clean": "Klart.",
+  "options": [
+   "Fortsätt",
+   "Pausa"
+  ]
+ },
+ {
+  "name": "german_keyword_optionen",
+  "text": "Fertig.\n\n[[Optionen: Weiter | Stopp]]",
+  "clean": "Fertig.",
+  "options": [
+   "Weiter",
+   "Stopp"
+  ]
+ },
+ {
+  "name": "cjk_keyword_and_period",
+  "text": "完了しました。\n\n[[選択肢：続ける｜やめる]]。",
+  "clean": "完了しました。",
+  "options": [
+   "続ける",
+   "やめる"
+  ]
+ },
+ {
+  "name": "trailing_italic_pill",
+  "text": "Here is the answer. *[[options: Release | Hold]]*",
+  "clean": "Here is the answer.",
+  "options": [
+   "Release",
+   "Hold"
+  ]
+ },
+ {
+  "name": "triple_emphasis_standalone",
+  "text": "Done.\n\n***[[options: Go | Wait]]***",
+  "clean": "Done.",
+  "options": [
+   "Go",
+   "Wait"
+  ]
+ },
+ {
+  "name": "period_before_closing_emphasis",
+  "text": "Done.\n\n*[[options: Go | Wait]].*",
+  "clean": "Done.",
+  "options": [
+   "Go",
+   "Wait"
+  ]
+ },
+ {
+  "name": "trailing_exclamation_after_pill",
+  "text": "Ready.\n\n[[options: Go | Wait]]!",
+  "clean": "Ready.",
+  "options": [
+   "Go",
+   "Wait"
+  ]
+ },
+ {
+  "name": "trailing_pill_preserves_prose_bold",
+  "text": "**Done.** [[options: Go | Wait]]",
+  "clean": "**Done.**",
+  "options": [
+   "Go",
+   "Wait"
+  ]
  }
 ]

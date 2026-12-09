@@ -2199,14 +2199,39 @@ function parsePills(text) {
   if (typeof text !== 'string') return { text: text, options: [] };
 
   // A pill tag may open on either bracket style, each bracket optionally
-  // escaped by a markdown reflex backslash; the keyword is case-insensitive
-  // and the colon may be ASCII or fullwidth, with slack around it.
+  // escaped by a markdown reflex backslash; the keyword may be any of the
+  // localized spellings a model answers in, case-insensitively; the colon may
+  // be ASCII or fullwidth, with slack around it. Markdown emphasis (1-3 `*`
+  // or `_`) may wrap the tag — a whole line or a trailing one — and one
+  // sentence mark may trail it, outside or inside that emphasis (`]]!`,
+  // `]].`, `]].*`). Emphasis that closes *before* an unwrapped trailing tag
+  // belongs to the prose and is kept (see `**Done.** [[options: …]]`).
   const OPEN = '\\\\?(?:\\[|［)\\\\?(?:\\[|［)';
   const CLOSE = '\\\\?(?:\\]|］)\\\\?(?:\\]|］)';
-  const START = new RegExp(OPEN, 'g');
-  const TAIL = new RegExp('^' + OPEN + '\\s*options\\s*[:：]\\s*([\\s\\S]*?)\\s*' + CLOSE +
-                          '\\s*[*_]*\\.?\\s*$', 'i');
+  const KEYWORD = '(?:options|alternativ|valinnat|valg|val|optionen|opciones|' +
+                  'opzioni|opções|opties|選択肢|选项|選項|선택지)';
+  const EMPH = '[*_]{1,3}';
+  const PUNCT = '[.!?。！？]';
+  // A label may never contain a bracket, so the body cannot cross one; that
+  // keeps a malformed tag from swallowing the prose after it.
+  const BODY = '([^\\[\\]［］]*?)';
+  // An optional emphasis opener hugging the tag, and what may follow its
+  // closing bracket: a stray sentence mark, one emphasis wrapper, or both —
+  // in either order. The keyword list covers the languages a reply may be in
+  // (Swedish, Norwegian/Danish, German, Spanish, Italian, Portuguese, Dutch,
+  // Finnish, Japanese, Chinese and Korean spellings of "options").
+  const LEADING = '[ \\t]*(?:' + EMPH + ')?';
+  const ENDING = '\\s*' + PUNCT + '?\\s*(?:' + EMPH + ')?\\s*' + PUNCT + '?\\s*$';
+  const TAG = OPEN + '\\s*' + KEYWORD + '\\s*[:：]\\s*' + BODY + '\\s*' + CLOSE + ENDING;
+  // A pill block on its own line (bare or emphasis-wrapped) …
+  const STANDALONE = new RegExp('^' + LEADING + TAG, 'i');
+  // … or trailing at the END of a line: prose may precede it. The `$` anchor
+  // keeps mid-sentence documentation ("write [[options: A | B]] like this")
+  // intact.
+  const TRAILING = new RegExp(LEADING + TAG, 'i');
   const ONLY_SPACE_OR_EMPHASIS = /^[\s*_]*$/;
+  // Nothing a reader sees: every blank the fold above drops or flattens.
+  const BLANK_TAIL = /[\s\u200b\u200c\u200d\ufeff]+$/;
   const BAD_IN_LABEL = /[\[\]［］\u000a]/;
 
   // Fold invisible characters (zero-width, BOM) out of a line and NBSP into a
@@ -2253,27 +2278,27 @@ function parsePills(text) {
     if (!fenced) {
       const folded = fold(line);
       const s = folded.out;
-      let stripped = false;
-      START.lastIndex = 0;
-      let m;
-      while ((m = START.exec(s)) !== null) {
-        const at = m.index;
-        const prefix = s.slice(0, at);
-        const tail = TAIL.exec(s.slice(at));
-        if (!tail) continue;                       // tag is not at end of the line
-        const labels = labelsOf(tail[1]);
-        if (!labels) continue;                     // invalid grammar: leave it as text
-        if ((prefix.match(/`/g) || []).length % 2 === 1) continue;   // inside `code`
+      let at = 0;
+      let labels = null;
+      let match = STANDALONE.exec(s);              // a bare pill line, or a wrapped one
+      if (match) labels = labelsOf(match[1]);
+      if (!labels) {
+        match = TRAILING.exec(s);                  // prose followed by a pill tag
+        if (match) { labels = labelsOf(match[1]); at = match.index; }
+      }
+      if (labels) {
+        if ((s.slice(0, at).match(/`/g) || []).length % 2 === 1) {
+          kept.push(line);                         // inside `code`: never a pill
+          continue;
+        }
         found = true;
         options = labels;
-        stripped = true;
-        if (!ONLY_SPACE_OR_EMPHASIS.test(prefix)) {
-          // Trailing inline tag: the prose before it survives, right-trimmed.
-          kept.push(line.slice(0, folded.map[at]).replace(/\s+$/, ''));
-        }
-        break;
+        // Prose before a trailing tag survives, right-trimmed; a whole-line tag
+        // (bare or emphasis-wrapped) leaves nothing and goes with its line.
+        const prose = line.slice(0, folded.map[at]).replace(BLANK_TAIL, '');
+        if (!ONLY_SPACE_OR_EMPHASIS.test(prose)) kept.push(prose);
+        continue;                                  // the tag itself never survives
       }
-      if (stripped) continue;                      // the tag itself never survives
     }
     kept.push(line);
   }
