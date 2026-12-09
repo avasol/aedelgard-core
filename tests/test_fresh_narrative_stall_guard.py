@@ -32,13 +32,17 @@ def test_shadow_observe_runs_when_explicitly_enabled(tmp_path, monkeypatch):
     monkeypatch.setattr(palace, "search", lambda q, k=3: f"results for {q[:20]}")
 
     fn.shadow_observe(tmp_path, "chan1", "check status", [{"role": "user", "content": "check status"}])
-    deadline = time.monotonic() + 6.0
+    # _SHADOW_LOCK is acquired synchronously before shadow_observe returns and
+    # released in _run()'s finally block after _append_jsonl() flushes/closes.
+    # Waiting on it eliminates the TOCTOU window where open(path, "a") creates
+    # a 0-byte .jsonl file before write()+flush() complete under CPU load.
+    assert fn._SHADOW_LOCK.acquire(timeout=6.0), "shadow_observe thread did not finish within 6.0s"
+    fn._SHADOW_LOCK.release()
+
     shadow_dir = tmp_path / "fresh_narrative_shadow"
-    while time.monotonic() < deadline and not list(shadow_dir.glob("*.jsonl")):
-        time.sleep(0.03)
     files = list(shadow_dir.glob("*.jsonl"))
     assert len(files) == 1
-    row = json.loads(files[0].read_text().strip())
+    row = json.loads(files[0].read_text(encoding="utf-8").strip())
     assert row["channel"] == "chan1"
     assert "results for" in row["hits_preview"]
 
@@ -64,7 +68,8 @@ def test_shadow_observe_single_flight_drops_overlapping_calls(tmp_path, monkeypa
     fn.shadow_observe(tmp_path, "chan1", "second query", [{"role": "user", "content": "second"}])
     time.sleep(0.1)
     release.set()
-    time.sleep(0.15)
+    assert fn._SHADOW_LOCK.acquire(timeout=6.0), "first shadow_observe thread did not release _SHADOW_LOCK"
+    fn._SHADOW_LOCK.release()
     assert len(calls) == 1
 
 

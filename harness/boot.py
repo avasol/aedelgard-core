@@ -1,6 +1,6 @@
 """Agent construction, extracted from main.py so it has exactly one home.
 
-`build_agent()` builds the GaladrielAgent + Scheduler + JobWatcher and wires them
+`build_agent()` builds the MindAgent + Scheduler + JobWatcher and wires them
 together — the identical sequence main.py's keyed-boot path used inline. Having it
 here lets:
   • main.py call it (no behaviour change — guarded by a parity test), and
@@ -24,7 +24,7 @@ def build_agent(config_dir, memory_dir, base_dir, *, body_mode=False):
     ask the human at the keyboard instead of fail-closing — the native-body
     behaviour. Non-body runs pass False (unattended = refuse destructive).
     """
-    from harness.agent import GaladrielAgent
+    from harness.agent import MindAgent
     from harness.scheduler import Scheduler
     from harness.job_watcher import JobWatcher
     from harness.channels import ChannelHub
@@ -105,7 +105,7 @@ def build_agent(config_dir, memory_dir, base_dir, *, body_mode=False):
             pass
 
     _emit("Initialising agent…")
-    agent = GaladrielAgent(
+    agent = MindAgent(
         config_dir=config_dir,
         memory_dir=memory_dir,
         working_dir=base_dir,

@@ -206,7 +206,86 @@ async def _ask_tracked(channel, command: str, tier: str, delivered: dict,
     return name, res
 
 
-async def ask_everywhere(command: str, tier: str, emit=None, hub=None, card=None) -> str:
+async def _emit_approval_request(emit, approval_id: str, command: str,
+                                 tier: str, card, gate_minutes: float,
+                                 delivered: dict) -> None:
+    """Announce the gate on ``emit`` as an ``approval_request`` card.
+
+    The card carries the tier, the wait bound and the classifier's reason
+    (:func:`harness.safety.card_reason`, blank when it cannot speak), plus every
+    extra field of a consent ``card`` except its own ``command`` — the gate's
+    ``command`` is the one surfaces render.
+
+    The delivery ledger is honest here: ``"failed"`` the moment the emit raises
+    (and the exception is re-raised so the gate fails closed), ``"sent"`` once
+    the card is on its way.
+    """
+    try:
+        from .safety import card_reason
+        _reason = card_reason(command, tier)
+    except Exception:
+        _reason = ""
+    _ev = dict(type="approval_request", approval_id=approval_id,
+               command=command, tier=tier,
+               reason=_reason,
+               timeout_minutes=gate_minutes)
+    if card:
+        _ev.update({k: v for k, v in card.items() if k != "command"})
+    try:
+        await emit(**_ev)
+    except Exception:
+        delivered["tower"] = "failed"
+        raise
+    delivered["tower"] = "sent"
+
+
+async def _emit_approval_resolved(emit, approval_id: str, outcome: str,
+                                  surface: str | None) -> None:
+    """Tell the pipe the gate has settled; a dead pipe never fails the gate."""
+    if emit is None:
+        return
+    try:
+        await emit(type="approval_resolved", approval_id=approval_id,
+                   allowed=(outcome == "allowed"),
+                   timed_out=(outcome == "timed_out"),
+                   surface=surface)
+    except Exception:
+        pass
+
+
+async def _settle_and_cancel_waiters(channels, waiters: set,
+                                     surface: str | None) -> None:
+    """Tear the gate down: name the winner, then cancel every losing waiter.
+
+    A channel whose card is about to be cancelled because ANOTHER device
+    answered learns which surface won, so its extension can render
+    "answered on edge" instead of a bare "answered elsewhere". A ``timeout``
+    (or an unnamed surface) is nobody's win and is not propagated.
+    """
+    if surface and surface != "timeout":
+        for channel in channels:
+            setter = getattr(channel, "set_settled_surface", None)
+            try:
+                if callable(setter):
+                    setter(surface)
+                elif hasattr(channel, "_settled_surface"):
+                    channel._settled_surface = surface
+            except Exception:
+                pass
+    for t in list(waiters):
+        if not t.done():
+            t.cancel()
+    if waiters:
+        try:
+            await asyncio.gather(*waiters, return_exceptions=True)
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            pass
+
+
+async def ask_everywhere(command: str, tier: str, emit=None, hub=None, card=None,
+                         *, timeout_seconds: float | None = None) -> str:
     """ONE ASKING (SPEC_convoy5 A1.1): one gate, every surface.
 
     Registers the gate in the pending registry exactly as
@@ -233,18 +312,40 @@ async def ask_everywhere(command: str, tier: str, emit=None, hub=None, card=None
     ``ask_approval_outcome`` can accept it, so a card opened by a background
     routine says so on every surface.
 
-    Returns exactly one of 'allowed', 'denied', 'timed_out' or 'failed'; never
-    raises (an emit that raises on ``approval_request`` gives 'failed').
+    ``timeout_seconds`` is an explicit per-gate bound that OVERRIDES the
+    ``APPROVAL_TIMEOUT_MINUTES`` env bound when it is a positive number; left at
+    ``None`` (the default) the gate waits exactly as long as it always did.
+
+    Returns exactly one of 'allowed', 'denied', 'timed_out' or 'failed' (or
+    'cancelled' in ``_closed`` when the asking task was cancelled); never
+    raises on plumbing failure (an emit that raises on ``approval_request``
+    gives 'failed'). A ``CancelledError`` is a CALLER cancellation, not a
+    failure: the pending future is cancelled, the gate leaves ``_pending``,
+    ``_closed`` records 'cancelled', and the ``CancelledError`` is re-raised so
+    the turn really stops.
     """
     approval_id = uuid.uuid4().hex
     loop = asyncio.get_running_loop()
     fut: asyncio.Future = loop.create_future()
-    bound = timeout_minutes() * 60.0
+    # An explicit per-gate bound wins over the env setting, so a caller that
+    # must answer inside its own deadline (a watchdog-capped turn) can say so.
+    override: float | None = None
+    if timeout_seconds is not None:
+        try:
+            override = float(timeout_seconds)
+        except (TypeError, ValueError):
+            override = None
+    if override is not None and override > 0:
+        bound = override
+        gate_minutes = bound / 60.0
+    else:
+        gate_minutes = timeout_minutes()
+        bound = gate_minutes * 60.0
     deadline = time.monotonic() + bound
     rec = {
         "fut": fut, "loop": loop, "command": command,
         "tier": tier, "ts": time.time(), "seen": False,
-        "deadline": deadline, "timeout_minutes": timeout_minutes(),
+        "deadline": deadline, "timeout_minutes": gate_minutes,
         "surface": None,
     }
     if card:                       # a consent card rides the same gate
@@ -269,23 +370,8 @@ async def ask_everywhere(command: str, tier: str, emit=None, hub=None, card=None
     waiters: set = {resolver}
     try:
         if emit is not None:
-            try:
-                from .safety import card_reason
-                _reason = card_reason(command, tier)
-            except Exception:
-                _reason = ""
-            _ev = dict(type="approval_request", approval_id=approval_id,
-                       command=command, tier=tier,
-                       reason=_reason,
-                       timeout_minutes=timeout_minutes())
-            if card:
-                _ev.update({k: v for k, v in card.items() if k != "command"})
-            try:
-                await emit(**_ev)
-            except Exception:
-                delivered["tower"] = "failed"
-                raise
-            delivered["tower"] = "sent"
+            await _emit_approval_request(emit, approval_id, command, tier,
+                                         card, gate_minutes, delivered)
         if hub is not None:
             try:
                 channels = list(hub.asking_channels())
@@ -346,17 +432,26 @@ async def ask_everywhere(command: str, tier: str, emit=None, hub=None, card=None
             if not waiters:  # nothing left to wait on (defensive)
                 outcome = "failed"
                 break
-        if emit is not None:
-            try:
-                await emit(type="approval_resolved", approval_id=approval_id,
-                           allowed=(outcome == "allowed"),
-                           timed_out=(outcome == "timed_out"),
-                           surface=surface)
-            except Exception:
-                pass
+        await _emit_approval_resolved(emit, approval_id, outcome, surface)
         log.info(f"🔴 Approval {approval_id[:8]} {outcome} via "
                  f"{surface or 'unknown'}: {command[:120]}")
         return outcome
+    except asyncio.CancelledError:
+        # The CALLER was cancelled (the turn was abandoned / the watchdog fired
+        # / the app closed): not a failure and not a decision. Tear the gate
+        # down honestly — cancel the pending future, say so in the log, and let
+        # the ``finally`` below record 'cancelled' in ``_closed`` and remove the
+        # gate from ``_pending`` — then re-raise so the cancellation really
+        # stops the turn instead of being swallowed into a 'failed' deny.
+        outcome = "cancelled"
+        log.info(f"🔴 Approval {approval_id[:8]} cancelled via "
+                 f"{surface or 'unknown'}: {command[:120]}")
+        if not fut.done():
+            try:
+                fut.cancel()
+            except Exception:  # a loop already gone; the finally still runs
+                pass
+        raise
     except Exception as e:  # any plumbing failure → deny, never crash the turn
         log.warning(f"UI approval failed ({e}) — DENIED (fail-closed): "
                     f"{command}")
@@ -368,26 +463,7 @@ async def ask_everywhere(command: str, tier: str, emit=None, hub=None, card=None
         # A channel whose card is about to be cancelled because ANOTHER device
         # answered learns which surface won, so its extension can render
         # "answered on edge" instead of a bare "answered elsewhere".
-        if surface and surface != "timeout":
-            for channel in channels:
-                setter = getattr(channel, "set_settled_surface", None)
-                try:
-                    if callable(setter):
-                        setter(surface)
-                    elif hasattr(channel, "_settled_surface"):
-                        channel._settled_surface = surface
-                except Exception:
-                    pass
-        for t in list(waiters):
-            if not t.done():
-                t.cancel()
-        if waiters:
-            try:
-                await asyncio.gather(*waiters, return_exceptions=True)
-            except asyncio.CancelledError:
-                pass
-            except Exception:
-                pass
+        await _settle_and_cancel_waiters(channels, waiters, surface)
         _record_closed(approval_id, outcome, surface=surface)
         _pending.pop(approval_id, None)
 

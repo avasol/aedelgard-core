@@ -3,7 +3,7 @@
 An unexpected `Exception` raised while a tool executes must cost the *tool*, not
 the *turn*. Before this guard existed, a broken tool (a `TypeError` deep inside a
 search backend, a `RuntimeError` from an index) escaped
-`harness.tool_hook.run_with_tool_hook()` and unwound `GaladrielAgent.respond()`
+`harness.tool_hook.run_with_tool_hook()` and unwound `MindAgent.respond()`
 entirely: no `tool_result` ever reached the model, no `tool_done` event was
 emitted, and the turn died mid-flight.
 

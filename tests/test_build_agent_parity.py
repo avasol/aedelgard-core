@@ -5,7 +5,7 @@ wiring the old inline boot in main.py used — agent constructed with the given
 config/memory/working dirs, scheduler + job_watcher cross-attached, and the
 body-mode approval callback installed iff body_mode=True.
 
-We stub GaladrielAgent/Scheduler/JobWatcher so the test needs no API key and no
+We stub MindAgent/Scheduler/JobWatcher so the test needs no API key and no
 network — it verifies the wiring contract, not the model.
 """
 
@@ -25,6 +25,7 @@ def _install_stubs(monkeypatch, record):
             record["working_dir"] = working_dir
             record["approval_callback"] = approval_callback
             self.model = "stub-model"
+    agent_mod.MindAgent = FakeAgent
     agent_mod.GaladrielAgent = FakeAgent
 
     sched_mod = types.ModuleType("harness.scheduler")

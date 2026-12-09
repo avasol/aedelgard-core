@@ -198,7 +198,7 @@ def test_closed_records_each_outcome(monkeypatch):
     assert _closed_ids()[seen["id3"]] == "timed_out"
 
 
-def test_cancelled_gate_closes_as_answered_elsewhere():
+def test_cancelled_gate_closes_as_cancelled():
     seen = {}
 
     async def emit(**ev):
@@ -214,7 +214,7 @@ def test_cancelled_gate_closes_as_answered_elsewhere():
             await task
     asyncio.run(main())
     assert ui_approval.pending_count() == 0
-    assert _closed_ids()[seen["id"]] == "answered_elsewhere"
+    assert _closed_ids()[seen["id"]] == "cancelled"
 
 
 def test_closed_forgets_after_ten_minutes(monkeypatch):

@@ -1,0 +1,78 @@
+"""THE HELD THOUGHT'S ROUTES: the prompt buffer the Tower's harness tray shows.
+
+    GET  /api/chat/buffer              the turn's state (running or ended), the
+                                       held stack, and drones still at work
+    POST /api/chat/buffer              {"text"} hold a prompt against the turn
+                                       running now (none running: held as ready)
+    POST /api/chat/buffer/discard      {"sha"} or {"all": true}
+    POST /api/chat/buffer/compose      {"shas": [...], "message": "..."} take the
+                                       named prompts and return the user message
+                                       to send: insert when a message is given,
+                                       carry when it is not. 409 while their
+                                       turn still runs.
+
+The harness decides when a turn has ended (harness/prompt_buffer.py). Nothing
+here asks a model anything. ``tower/app.py`` is at its line ceiling, so the
+routes live here and ``register_next_ui`` registers them once.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from flask import jsonify, request
+
+from harness import prompt_buffer as pb
+
+
+def _drones_running() -> int:
+    try:
+        from harness import drone_service
+        return int((drone_service.activity_snapshot() or {}).get("running", 0) or 0)
+    except Exception:
+        return 0
+
+
+def register_buffer(app, agent, data_root: Path | str) -> None:
+    buf = pb.PromptBuffer(Path(data_root) / "memory" / "prompt_buffer.json")
+    app.extensions["prompt_buffer"] = buf
+
+    def _state():
+        turn_id = pb.running_turn(agent)
+        return {"turn": {"running": bool(turn_id), "turn_id": turn_id},
+                "held": buf.items(agent),
+                "drones_running": _drones_running()}
+
+    @app.get("/api/chat/buffer")
+    def buffer_state():
+        return jsonify(_state())
+
+    @app.post("/api/chat/buffer")
+    def buffer_hold():
+        text = ((request.get_json(silent=True) or {}).get("text") or "")
+        try:
+            item = buf.hold(text, pb.running_turn(agent))
+        except pb.HoldRefused as e:
+            return jsonify({"error": str(e)}), 400
+        return jsonify({"held": item["sha"], **_state()})
+
+    @app.post("/api/chat/buffer/discard")
+    def buffer_discard():
+        data = request.get_json(silent=True) or {}
+        if data.get("all"):
+            buf.discard_all()
+        elif not buf.discard(str(data.get("sha") or "")):
+            return jsonify({"error": "That held prompt is already gone."}), 404
+        return jsonify(_state())
+
+    @app.post("/api/chat/buffer/compose")
+    def buffer_compose():
+        data = request.get_json(silent=True) or {}
+        shas = data.get("shas") or []
+        if not isinstance(shas, list):
+            return jsonify({"error": "shas must be a list"}), 400
+        try:
+            taken = buf.take([str(s) for s in shas], agent)
+        except pb.HoldRefused as e:
+            return jsonify({"error": str(e)}), 409
+        return jsonify({"message": pb.compose(taken, str(data.get("message") or "")),
+                        "sent": [t["sha"] for t in taken], **_state()})
