@@ -620,6 +620,8 @@ def _copy_tree(
                 rel, text, org=org, old_org=old_org, copyright_holder=copyright_holder
             )
             dst_path.write_bytes(rewritten.encode("utf-8"))
+        # Keep the mode bits: a shipped hook or build script must stay executable.
+        shutil.copymode(src_path, dst_path)
         kept += 1
     return kept
 
