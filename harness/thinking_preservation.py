@@ -43,6 +43,18 @@ Two modes mirror the API's own choice:
 
 Inert on any brain that does not send thinking blocks (other providers drop
 them at the seam; this sees nothing to do).
+
+A second, cheaper post-turn cut lives here too — the sibling of the recovery
+path above, but NOT a recovery: it is an economy cut run at turn end.
+
+  * ``strip_completed_turn_thinking_enabled()`` — kill switch, reads
+    ``AEDELGARD_STRIP_COMPLETED_THINKING`` (on by default).
+  * ``strip_completed_turn_thinking(messages, start_idx)`` — IN-PLACE strip of
+    thinking/redacted_thinking blocks and provider ``thought_signature`` /
+    ``thoughtSignature`` keys from the assistant turns of the turn that just
+    completed (``messages[start_idx:]`` only).  Earlier turns are never
+    touched, so the warm prompt cache on the prior prefix stays intact.
+    Idempotent, never raises, returns the number of dropped blocks/keys.
 """
 
 from __future__ import annotations
@@ -127,6 +139,100 @@ def strip_thinking_blocks(messages: list) -> tuple[list, int]:
                 m = {**m, "content": [{"type": "text", "text": "(reasoning elided)"}]}
         out.append(m)
     return out, removed
+
+
+_STRIP_COMPLETED_OFF = ("0", "false", "off", "no")
+
+# Provider keys that carry a thought signature on a tool_use block.
+_SIGNATURE_KEYS = ("thought_signature", "thoughtSignature")
+
+
+def strip_completed_turn_thinking_enabled() -> bool:
+    """Kill switch for the turn-end thinking/signature economy cut.
+
+    Reads ``AEDELGARD_STRIP_COMPLETED_THINKING``; default is ON ("1").  Any of
+    ``"0"``, ``"false"``, ``"off"``, ``"no"`` (case/whitespace insensitive)
+    turns it OFF.  An empty or unrecognised value falls back to the default —
+    a typo must not silently disable the cut.
+    """
+    import os
+    raw = os.environ.get("AEDELGARD_STRIP_COMPLETED_THINKING")
+    if raw is None:
+        return True
+    val = raw.strip().lower()
+    if not val:
+        return True
+    return val not in _STRIP_COMPLETED_OFF
+
+
+def strip_completed_turn_thinking(messages: list, start_idx: int = 0) -> int:
+    """Strip completed-turn reasoning from ``messages[start_idx:]`` IN PLACE.
+
+    At turn end the assistant turns of the turn that just finished no longer
+    need their reasoning: dropping ``thinking`` / ``redacted_thinking`` blocks
+    and provider ``thought_signature`` / ``thoughtSignature`` keys saves prompt
+    tokens on every later request.
+
+    ONLY ``messages[start_idx:]`` is mutated (the just-completed turn).  Everything
+    before ``start_idx`` is left byte-identical so the warm prompt cache on the
+    prior prefix stays intact.
+
+    Returns the number of dropped blocks plus popped signature keys.  Disabled
+    by the kill switch, or given a non-list ``messages`` / an out-of-bounds
+    ``start_idx``, it does nothing and returns 0.  Never raises; idempotent.
+    """
+    removed = 0
+    try:
+        if not strip_completed_turn_thinking_enabled():
+            return 0
+        if not isinstance(messages, list):
+            return 0
+        if not isinstance(start_idx, int):
+            return 0
+        if start_idx < 0 or start_idx >= len(messages):
+            return 0
+
+        for idx in range(start_idx, len(messages)):
+            m = messages[idx]
+            if not isinstance(m, dict) or m.get("role") != "assistant":
+                continue
+            content = m.get("content")
+            if not isinstance(content, list):
+                continue
+
+            new_content = []
+            dropped_here = 0
+            changed = False
+            for block in content:
+                if isinstance(block, dict) and block.get("type") in _THINKING_TYPES:
+                    dropped_here += 1
+                    changed = True
+                    continue
+                if isinstance(block, dict) and block.get("type") == "tool_use":
+                    # Gemini replays functionCall parts with a dummy signature
+                    # when this key is absent, so popping it is safe.
+                    for key in _SIGNATURE_KEYS:
+                        if key in block:
+                            block.pop(key, None)
+                            dropped_here += 1
+                            changed = True
+                new_content.append(block)
+
+            if not changed:
+                continue
+
+            if new_content:
+                m["content"] = new_content
+            else:
+                # A turn that held ONLY thinking blocks — an empty content list
+                # is rejected by the API.  Keep a minimal text block so the
+                # message shape (and any tool-pair ordering) still holds.
+                m["content"] = [{"type": "text", "text": "(reasoning elided)"}]
+            removed += dropped_here
+    except Exception:  # pragma: no cover - a live turn must never die here
+        log.debug("strip_completed_turn_thinking failed; leaving history as-is",
+                  exc_info=True)
+    return removed
 
 
 def recovery_mode() -> str:

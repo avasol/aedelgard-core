@@ -1419,9 +1419,10 @@ class MindAgent:
             if not msgs:
                 return None
             stamps = getattr(self, "_last_turn_end", None)
-            if not isinstance(stamps, dict) or channel_id not in stamps:
-                return None
-            idle_s = time.time() - stamps[channel_id]
+            # Unknown idle (no stamp yet, e.g. post-restart replay) is None, not
+            # a reason to skip: an oversized thread must still hit MAX_TOKENS.
+            idle_s = (time.time() - stamps[channel_id]) if (
+                isinstance(stamps, dict) and channel_id in stamps) else None
             tokens_before = sum(_estimate_msg_tokens(m) for m in msgs)
             if not rollover.should_roll(tokens_before, idle_s):
                 return None
@@ -2656,6 +2657,8 @@ class MindAgent:
                                     messages[_turn_start_idx:])
                     from .notarize import compact_turn_edit_file_tool_uses as _ctef
                     _ctef(messages, _turn_start_idx)
+                    from .thinking_preservation import strip_completed_turn_thinking as _sctt
+                    _sctt(messages, _turn_start_idx)
                 except Exception as _e:
                     log.warning(f"cascade archive/post-turn compaction failed: {_e}")
                 # COMPASS AUTO-NAVIGATOR: score recent turns, shift heading if clear

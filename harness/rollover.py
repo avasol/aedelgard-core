@@ -14,6 +14,10 @@ So: the thread is archived (palace) and replaced IN PLACE by a small CARRY:
 Tool calls, tool results and image payloads are not carried; the journal keeps
 them.
 
+A warm cache is no excuse for an unbounded thread: above MAX_TOKENS
+(AEDELGARD_ROLLOVER_MAX_TOKENS, default 150000, 0 disables) the thread rolls
+over regardless of idleness, so the carry keeps every call small.
+
 The carry is journaled as a `[rollover]` event (meta.carry), so a journal
 replay can rebuild the same thread. Kill switch: AEDELGARD_ROLLOVER=0.
 """
@@ -45,6 +49,7 @@ def _env_int(name: str, default: int) -> int:
 
 IDLE_S = _env_float("AEDELGARD_ROLLOVER_IDLE_S", 300.0)      # ephemeral cache TTL
 MIN_TOKENS = _env_int("AEDELGARD_ROLLOVER_MIN_TOKENS", 60000)
+MAX_TOKENS = _env_int("AEDELGARD_ROLLOVER_MAX_TOKENS", 150000)  # warm-cache hard cap; 0 disables
 KEEP = _env_int("AEDELGARD_ROLLOVER_KEEP", 2)
 CARRY_MAX_CHARS = 8000
 HEADER_TAG = "[SYSTEM:ROLLOVER]"
@@ -55,9 +60,14 @@ def enabled() -> bool:
     return os.environ.get("AEDELGARD_ROLLOVER", "1").strip().lower() not in ("0", "false", "off", "no")
 
 
-def should_roll(tokens: int, idle_s: Optional[float], min_tokens: int = None, idle_threshold: float = None) -> bool:
+def should_roll(tokens: int, idle_s: Optional[float], min_tokens: int = None, idle_threshold: float = None,
+                max_tokens: int = None) -> bool:
+    """Roll over when the thread is too large (warm or not) or when a cold cache meets a large thread."""
     min_tokens = MIN_TOKENS if min_tokens is None else min_tokens
     idle_threshold = IDLE_S if idle_threshold is None else idle_threshold
+    max_tokens = MAX_TOKENS if max_tokens is None else max_tokens
+    if max_tokens > 0 and tokens >= max_tokens:
+        return True
     return idle_s is not None and idle_s >= idle_threshold and tokens >= min_tokens
 
 
