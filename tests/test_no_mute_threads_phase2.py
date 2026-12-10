@@ -366,3 +366,32 @@ def test_send_agent_message_does_not_double_notify_drone_on_timeout(monkeypatch)
     ok = asyncio.run(Scheduler._send_agent_message(s, "review", channel_id="drone"))
     assert ok is False
     assert delivered == [], "drone timeouts are notified once via _drone_bell_loop"
+
+
+def test_a_rolled_back_turn_stays_rolled_back_after_a_restart(tmp_path, monkeypatch):
+    """Memory and journal must agree: the rollback drops the stranded user
+    message from memory, so the journal replay on the next boot must drop it
+    too — while the journal itself keeps the verbatim row (append-only)."""
+    class _FailingProvider:
+        name = "test"
+        supports_caching = False
+
+        async def complete(self, **kwargs):
+            raise RuntimeError("HTTP 503: upstream unavailable")
+
+    ag = _make_minimal_agent(tmp_path, _FailingProvider())
+    monkeypatch.setattr(ag, "_maybe_rollover", lambda *a, **k: False)
+    for n in (1, 2):
+        with pytest.raises(RuntimeError, match="503"):
+            asyncio.run(ag.respond(f"[SYSTEM:REFLECTION] tick {n}", channel_id="reflection"))
+    assert ag.conversations.get("reflection", []) == []
+
+    joined = "\n".join(p.read_text(encoding="utf-8")
+                       for p in (tmp_path / "memory" / "journal").glob("*.jsonl"))
+    assert "tick 1" in joined and "tick 2" in joined          # the record is kept
+
+    reborn = GaladrielAgent(api_key="test-key", model="test-model",   # the next boot
+                            config_dir=str(tmp_path / "config"),
+                            memory_dir=str(tmp_path / "memory"),
+                            working_dir=str(tmp_path))
+    assert reborn.conversations.get("reflection", []) == []   # replay agrees with memory

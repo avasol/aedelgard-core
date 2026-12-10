@@ -6,12 +6,15 @@
                                        composer's screenshots) against the turn
                                        running now (none running: held as ready)
     POST /api/chat/buffer/discard      {"sha"} or {"all": true}
-    POST /api/chat/buffer/compose      {"shas": [...], "message": "..."} take the
+    POST /api/chat/buffer/compose      {"shas": [...], "message": "...",
+                                       "attached"?: n} take the
                                        named prompts and return the user message
                                        to send: insert when a message is given,
                                        carry when it is not, plus the held
                                        screenshots to send with it. 409 while
-                                       their turn still runs.
+                                       their turn still runs, or when their
+                                       screenshots plus the ``attached`` ones
+                                       in the composer pass the 5-image cap.
 
 The harness decides when a turn has ended (harness/prompt_buffer.py). Nothing
 here asks a model anything. ``tower/app.py`` is at its line ceiling, so the
@@ -73,7 +76,11 @@ def register_buffer(app, agent, data_root: Path | str) -> None:
         if not isinstance(shas, list):
             return jsonify({"error": "shas must be a list"}), 400
         try:
-            taken = buf.take([str(s) for s in shas], agent)
+            try:
+                attached = max(0, int(data.get("attached") or 0))
+            except (TypeError, ValueError):
+                attached = 0
+            taken = buf.take([str(s) for s in shas], agent, attached=attached)
         except pb.HoldRefused as e:
             return jsonify({"error": str(e)}), 409
         return jsonify({"message": pb.compose(taken, str(data.get("message") or "")),

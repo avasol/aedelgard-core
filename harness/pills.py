@@ -15,7 +15,7 @@ its own line OR trailing at the end of a prose line, the keyword is
 case-insensitive and may be written in any of the languages the mind answers in
 (``options``, ``alternativ``, ``optionen``, ``選択肢``…), whitespace may pad the
 brackets and the colon, markdown ``*``/``_`` emphasis (up to three markers)
-around the tag and the sentence-ending punctuation (``. ! ? 。 ！ ？``) before or
+around the tag and runs of sentence-ending punctuation (``. ! ? 。 ！ ？``) before or
 after that emphasis are tolerated, fullwidth CJK delimiters (``［ ］ ： ｜``) and
 markdown-escaped pipes ``\|`` are accepted, and invisible characters
 (zero-width joiners, BOM, NBSP) plus Unicode line breaks are normalized before
@@ -61,8 +61,9 @@ _KEYWORDS = (
 )
 _KEYWORD = r"\s*(?:" + "|".join(sorted(_KEYWORDS, key=len, reverse=True)) + r")\s*"
 
-# One sentence-ending mark, in any of the scripts a reply may close in. It is
-# tolerated after the closing brackets and after a wrapping emphasis marker —
+# Sentence-ending marks, in any of the scripts a reply may close in. A run of
+# them (``...``, ``!!``, ``?!``) is tolerated after the closing brackets and
+# after a wrapping emphasis marker —
 # and BEFORE a closing marker, because a model that emphasises the pill line
 # often puts the period inside it (``*[[options: A | B]].*``).
 _PUNCT = r"[.!?。！？]"
@@ -76,19 +77,19 @@ _TAG = _OPEN + _KEYWORD + _COLON + r"\s*" + _BODY + r"\s*" + _CLOSE
 # be wrapped in emphasis and may carry trailing sentence punctuation.
 _STANDALONE = re.compile(
     "^(?P<open>" + _EMPHASIS_MARK + r")?" + _TAG
-    + r"\s*" + _PUNCT + r"?(?P<close>" + _EMPHASIS_MARK + r")?" + _PUNCT + r"?$",
+    + r"\s*" + _PUNCT + r"*(?P<close>" + _EMPHASIS_MARK + r")?" + _PUNCT + r"*$",
     re.IGNORECASE,
 )
 # A pill block trailing at the END of a line: prose may precede it, and stray
 # trailing punctuation is swallowed with it. The ``$`` anchor is what keeps
 # mid-sentence documentation ("write [[options: A | B]] like this") intact.
-_TRAILING = re.compile(_TAG + r"\s*" + _PUNCT + r"?\s*$", re.IGNORECASE)
+_TRAILING = re.compile(_TAG + r"\s*" + _PUNCT + r"*\s*$", re.IGNORECASE)
 # The same, wrapped in emphasis — the marker must touch the bracket (so prose
 # bold such as ``**Done.** [[options: A]]`` is left alone) and the closing
 # marker must be the one that opened it.
 _TRAILING_EMPHASIZED = re.compile(
     r"(?P<emph>" + _EMPHASIS_MARK + r")" + _TAG
-    + r"\s*" + _PUNCT + r"?(?P=emph)" + r"\s*" + _PUNCT + r"?\s*$",
+    + r"\s*" + _PUNCT + r"*(?P=emph)" + r"\s*" + _PUNCT + r"*\s*$",
     re.IGNORECASE,
 )
 # Markdown emphasis (``*`` / ``_``, up to three of them) wrapping a whole line,

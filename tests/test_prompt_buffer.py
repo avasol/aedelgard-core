@@ -200,3 +200,19 @@ def test_images_are_part_of_the_sha_and_bad_ones_are_refused(tmp_path):
             buf.hold("x", "t", images=bad)
     with pytest.raises(pb.HoldRefused):
         buf.hold("", "t", images=[])
+
+
+def test_a_send_over_the_image_cap_is_refused_before_the_tray_lets_go(client):
+    """The chat refuses more than MAX_IMAGES per message. Two held prompts with
+    three screenshots each, or held ones plus the composer's own, must be refused
+    BEFORE take() removes them, or the refused send loses them from the tray."""
+    c, agent, _ = client
+    a = c.post("/api/chat/buffer", json={"text": "a", "images": [SHOT] * 3}).get_json()["held"][0]
+    b = c.post("/api/chat/buffer", json={"text": "b", "images": [SHOT] * 3}).get_json()["held"][1]
+    r = c.post("/api/chat/buffer/compose", json={"shas": [a["sha"], b["sha"]], "message": ""})
+    assert r.status_code == 409 and "image" in r.get_json()["error"]
+    r = c.post("/api/chat/buffer/compose", json={"shas": [a["sha"]], "message": "x", "attached": 3})
+    assert r.status_code == 409
+    assert len(c.get("/api/chat/buffer").get_json()["held"]) == 2       # nothing was taken
+    d = c.post("/api/chat/buffer/compose", json={"shas": [a["sha"]], "message": "x", "attached": 2}).get_json()
+    assert len(d["images"]) == 3                                        # 3 held + 2 composer = 5 fits

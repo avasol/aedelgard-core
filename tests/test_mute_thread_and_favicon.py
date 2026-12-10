@@ -215,3 +215,50 @@ def test_favicon_ico_route_serves_the_mark():
     assert resp.status_code == 200
     assert resp.mimetype == "image/svg+xml"
     assert b"<svg" in resp.get_data()[:400]
+
+
+# ── an unreachable brain refunds too, not only an exhausted quota ─────────────
+
+def _status_error(code):
+    class StatusError(Exception):
+        status_code = code
+    return StatusError(f"HTTP {code}")
+
+
+def _unreachable_errors():
+    import httpx
+    out = [httpx.ConnectError("connection refused"), httpx.ReadTimeout("read timed out"),
+           _status_error(503), _status_error(529), _status_error(429)]
+    try:
+        import anthropic
+        out.append(anthropic.APIConnectionError(request=httpx.Request("POST", "https://x")))
+    except Exception:
+        pass
+    return out
+
+
+@pytest.mark.parametrize("exc", _unreachable_errors(), ids=lambda e: type(e).__name__)
+def test_drone_review_refunds_when_the_brain_cannot_be_reached(tmp_path, monkeypatch, exc):
+    from harness import drone_service
+    monkeypatch.setattr(drone_service, 'done_dir', lambda: str(tmp_path / 'done'))
+    replies = [exc] * 4 + [
+        'Reviewed.\n<task_outcome>{"state":"completed","evidence":"diff read"}</task_outcome>']
+
+    async def respond(prompt, **kw):
+        r = replies.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    s = _fake(respond)
+    for _ in range(4):
+        assert asyncio.run(Scheduler._send_agent_message(s, 'Review job abc', 'drone')) is False
+    assert asyncio.run(Scheduler._send_agent_message(s, 'Review job abc', 'drone')) is True
+    assert 'needs attention' not in s.delivered[-1].lower()
+
+
+@pytest.mark.parametrize("exc", [ValueError("bad tool input"), _status_error(400)],
+                         ids=["ValueError", "HTTP400"])
+def test_a_brain_that_answers_with_an_error_still_burns_the_attempt(tmp_path, exc):
+    from harness.completion_handoff import brain_unreachable
+    assert not brain_unreachable(exc)

@@ -36,9 +36,10 @@ class _FakeCol:
         return self._get_res
 
 
-def test_supersede_dry_run_shows_corridor_filters_inactive_and_prefers_active_corridor(monkeypatch):
-    """Gap 1: supersede_drawer dry-run must print [corridor=...], drop non-active drawers
-    when active candidates exist, and rank active-corridor matches ahead of other corridors."""
+def test_supersede_dry_run_shows_corridor_filters_inactive_and_keeps_closest_first(monkeypatch):
+    """Gap 1: supersede_drawer dry-run must print [corridor=...] and drop non-active drawers
+    when active candidates exist. Closeness orders the list: the corridor is a tag the mind
+    reads, never a rank that could push a closer drawer in another corridor out of view."""
     col = _FakeCol(
         query_res={
             "ids": [["d_retired", "d_other", "d_active"]],
@@ -64,9 +65,31 @@ def test_supersede_dry_run_shows_corridor_filters_inactive_and_prefers_active_co
     assert "d_retired" not in out, f"inactive drawer should be filtered when active candidates exist:\n{out}"
     assert "[corridor=alpha_app]" in out
     assert "[corridor=beta_app]" in out
-    assert out.index("d_active") < out.index("d_other"), (
-        f"active-corridor match d_active must rank ahead of other-corridor d_other:\n{out}"
+    assert out.index("d_other") < out.index("d_active"), (
+        f"the closer match d_other (0.12) must rank ahead of d_active (0.25):\n{out}"
     )
+
+
+def test_dry_run_never_drops_the_closest_match_for_its_corridor(monkeypatch):
+    """Three weak matches in the open corridor must not push a much closer match
+    filed under another corridor off the three-line candidate list."""
+    ids = ["d_best", "d_a1", "d_a2", "d_a3"]
+    col = _FakeCol(
+        query_res={
+            "ids": [ids],
+            "documents": [["release gate checklist", "alpha notes 1", "alpha notes 2", "alpha notes 3"]],
+            "metadatas": [[{"lifecycle_status": "active", "corridor": "beta_app"}]
+                          + [{"lifecycle_status": "active", "corridor": "alpha_app"}] * 3],
+            "distances": [[0.05, 0.60, 0.61, 0.62]],
+        }
+    )
+    monkeypatch.setattr(palace, "_drawers_collection", lambda: col)
+    monkeypatch.setattr(compass, "current", lambda: {"slug": "alpha_app", "name": "alpha-app"})
+
+    out = _run(palace.retire_drawer("release gate checklist", "obsolete"))
+
+    assert "d_best" in out and "[corridor=beta_app]" in out, out
+    assert "d_a3" not in out, out
 
 
 def test_retire_dry_run_shows_unscoped_corridor_and_falls_back_when_all_inactive(monkeypatch):
