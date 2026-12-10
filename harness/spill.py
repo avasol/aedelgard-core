@@ -18,8 +18,8 @@ import sqlite3
 import time
 from pathlib import Path
 
-_DEFAULT_THRESHOLD = 6000
-_DEFAULT_READ = 8000
+_DEFAULT_THRESHOLD = 4500
+_DEFAULT_READ = 4000
 _MAX_READ = 12000
 _HEAD = 2000
 _TAIL = 1500

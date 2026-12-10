@@ -1,14 +1,12 @@
 {
-  "version": "1.28.174-mind",
-  "name": "FIVE RELEASE-REGRESSION FIXES",
-  "codename": "FIVE RELEASE-REGRESSION FIXES",
+  "version": "1.28.175-mind",
+  "name": "PROMPT-TOKEN ECONOMY CUTS",
+  "codename": "PROMPT-TOKEN ECONOMY CUTS",
   "date": "2026-12-10",
-  "summary": "Fixes five regressions discovered across 1.28.168 through 1.28.173: over-cap held-thought sends now fail with 409 before draining the tray, Python and Edge match Tower on runs of trailing pill punctuation, drone completion handoff refunds attempts on unreachable brains, supersede/retire dry-run keeps closest-first ordering, and journal replay drops rolled-back turns cleanly.",
+  "summary": "Cuts recurring prompt-token growth across three levers: adds a warm-cache rollover ceiling (150k tokens) at clean turn boundaries, strips completed-turn thinking blocks and thought signatures at turn-end without busting earlier cached turns, tightens spill thresholds and spill_read defaults, and spills oversized drone completion payloads.",
   "lines": [
-    "Held-Thought Over-Cap Guard (04a6379): POST /api/prompt-buffer/send checks the combined character cap before take(), returning HTTP 409 while leaving held prompts intact in the tray.",
-    "Cross-Surface Pill Punctuation Parity (ffff349): Python harness/pills.py and Edge tower/edge_widget/index.html now accept runs of trailing sentence punctuation just as Tower does, backed by shared fixture cases.",
-    "Drone Handoff Brain-Unreachable Refund (1963dec): completion_handoff refunds the delivery attempt on 429, 5xx, and transport failures rather than burning retries while the brain is unreachable.",
-    "Compass Dry-Run Distance Ordering (e6a8a49): palace supersede/retire dry-runs preserve closest-first semantic distance ordering while retaining corridor tags on every candidate.",
-    "Journal Replay Turn-Rollback Parity (e166848): journal replay drops turns marked rolled back so restarted sessions match the live conversation window."
+    "Warm-Cache Rollover Ceiling (harness/rollover.py, harness/agent.py): Adds AEDELGARD_ROLLOVER_MAX_TOKENS (default 150,000; 0 disables) so active threads roll over cleanly at turn boundaries instead of climbing into long-context pricing cliffs, while preserving post-restart oversized-thread rollover.",
+    "Completed-Turn Thinking Strip (harness/thinking_preservation.py, harness/agent.py): Strips thinking/redacted_thinking blocks and thought_signature metadata from only the just-completed turn at turn-end (gated by AEDELGARD_STRIP_COMPLETED_THINKING, default on), preserving active tool loops and earlier cached turns verbatim.",
+    "Spill Tightening & Drone-Done Spill (harness/spill.py, harness/tools.py, harness/scheduler.py): Tightens _DEFAULT_THRESHOLD to 4,500 chars and spill_read default length to 4,000 chars (max 12,000), and routes oversized [SYSTEM:DRONE_DONE] payloads through spill.maybe_spill()."
   ]
 }

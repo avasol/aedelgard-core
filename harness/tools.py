@@ -678,7 +678,7 @@ TOOL_DEFINITIONS = [
                 },
                 "length": {
                     "type": "integer",
-                    "description": "How many characters to return (default 8000, max 12000).",
+                    "description": "How many characters to return (default 4000, max 12000).",
                 },
                 "find": {
                     "type": "string",
@@ -1002,6 +1002,10 @@ def _shoulder_guard(name: str, inputs: dict, memory_manager) -> str | None:
 async def execute_tool(name: str, inputs: dict, memory_manager=None, working_dir: str = None,
                        conversation: str = None, on_recall=None):
     from harness import tool_hook as _th
+    if name == "spill_read" and isinstance(inputs, dict):
+        # Resolve the page size once at the entry point, so the audited args
+        # and the read itself agree on the schema's default (4000, max 12000).
+        inputs = {**inputs, "length": inputs.get("length", 4000)}
     _fn = lambda: _execute_tool_budgeted(name, inputs, memory_manager=memory_manager, working_dir=working_dir, conversation=conversation, on_recall=on_recall)
     if not _th.in_tool_hook():
         _dr = Path(memory_manager.memory_dir).parent if getattr(memory_manager, "memory_dir", None) else None
@@ -1119,7 +1123,7 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
             Path(_resolve_memory_dir(memory_manager)).parent,
             inputs.get("id", ""),
             offset=inputs.get("offset", 0),
-            length=inputs.get("length", 8000),
+            length=inputs.get("length", 4000),
             find=inputs.get("find"),
         )
     elif name == "journal_find":
