@@ -181,11 +181,14 @@ class PromptBuffer:
             item["image_count"] = len(item.pop("images", None) or [])
         return items
 
-    def take(self, shas: Iterable[str], agent=None) -> list[dict]:
+    def take(self, shas: Iterable[str], agent=None, attached: int = 0) -> list[dict]:
         """Remove and return the named prompts, in the order written.
 
         Refuses, removing nothing, if any is unknown or its turn still runs:
-        the harness, not the page, decides that a turn has ended."""
+        the harness, not the page, decides that a turn has ended. Refuses too
+        when their screenshots plus the ``attached`` ones already in the
+        composer would pass the chat's per-message cap: the send would be
+        refused AFTER the tray let go, and the held prompts would be lost."""
         wanted = list(dict.fromkeys(s for s in shas if s))
         if not wanted:
             raise HoldRefused("No held prompt named.")
@@ -198,6 +201,10 @@ class PromptBuffer:
             if still:
                 raise HoldRefused("The turn these were written during is still running. "
                                   "They open when it ends.")
+            shots = attached + sum(len(by_sha[s].get("images") or []) for s in wanted)
+            if shots > MAX_IMAGES:
+                raise HoldRefused(f"That send would carry {shots} images; a message "
+                                  f"takes at most {MAX_IMAGES}. Send fewer at once.")
             taken = [dict(i) for i in self._items if i["sha"] in wanted]
             self._items = [i for i in self._items if i["sha"] not in wanted]
             self._save()

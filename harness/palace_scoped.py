@@ -23,8 +23,8 @@ working: whatever the caller patched is what the real query uses.
 
 The COMPASS-facing half of the corridor work also lives here (``rank_candidates``
 and ``candidate_line``): the supersede/retire dry-runs must filter non-active
-candidates, rank the open corridor's own drawers first and print the corridor on
-every line, and ``palace.py`` has no line budget left for that logic.
+candidates, keep the closest first and print the corridor on every line, and
+``palace.py`` has no line budget left for that logic.
 """
 from __future__ import annotations
 
@@ -141,27 +141,20 @@ def collect_drawers(res: dict, include_stale: bool) -> list[dict]:
 
 
 def rank_candidates(candidates: list[dict], n: int) -> list[dict]:
-    """Lifecycle-filter and compass-rank supersede/retire dry-run candidates.
+    """Lifecycle-filter supersede/retire dry-run candidates, closest first.
 
     LIVING-MEMORY: non-active drawers are only offered when nothing live
     matched. A retired drawer is never a *replacement* target while a live one
     exists — but when the palace has nothing else, hiding it would leave the
     mind unable to see what its own query actually matched.
 
-    COMPASS: with a corridor open, candidates stamped with that corridor's slug
-    rank ahead of other-corridor and unstamped candidates. The sort is stable,
-    so the vector (distance) order survives inside each group.
+    COMPASS: the corridor is shown on every line (``candidate_line``) and never
+    used to reorder. Ranking the open corridor first let three weak matches in
+    it push a much closer drawer filed elsewhere off the short list — and this
+    list picks what gets superseded or retired. The vector order is kept.
     """
     active = [c for c in candidates if not c.get("status") or c["status"] == "active"]
     ranked = active or list(candidates)
-    try:
-        from . import compass as _compass  # module attribute: patchable by tests
-
-        heading = (_compass.current() or {}).get("slug") or ""
-    except Exception:
-        heading = ""
-    if heading:
-        ranked = sorted(ranked, key=lambda c: 0 if c.get("corridor") == heading else 1)
     return ranked[:max(1, int(n))]
 
 

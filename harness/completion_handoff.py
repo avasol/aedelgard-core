@@ -12,6 +12,26 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
+# Failures where the brain was never reached, or answered only "not now": the
+# call produced nothing, so a drone review attempt is refunded, not burned.
+# Matched by class name so neither provider SDK has to be importable here.
+_UNREACHABLE_NAMES = frozenset({
+    "ConnectError", "ConnectTimeout", "ReadTimeout", "WriteTimeout", "PoolTimeout",
+    "TimeoutException", "RemoteProtocolError", "APIConnectionError",
+    "APITimeoutError", "InternalServerError", "OverloadedError", "RateLimitError",
+})
+
+
+def brain_unreachable(exc) -> bool:
+    """True when ``exc`` means the brain could not be reached or would not
+    answer: a transport failure, HTTP 429, or any 5xx (529 overload included).
+    A 4xx the brain DID answer with, or any other exception, is False, so a
+    genuinely broken review still burns its attempts (the crash-loop guard)."""
+    if any(t.__name__ in _UNREACHABLE_NAMES for t in type(exc).__mro__):
+        return True
+    code = getattr(exc, "status_code", None)
+    return isinstance(code, int) and (code == 429 or 500 <= code <= 599)
+
 CONTRACT = '''
 Resume the originating user assignment, not merely the worker notification.
 Recover its scope from the journal if needed. Review the artifact and continue

@@ -438,5 +438,50 @@
    "Go",
    "Wait"
   ]
+ },
+ {
+  "name": "trailing_ellipsis",
+  "text": "Pick one [[options: A | B]] ...",
+  "clean": "Pick one",
+  "options": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "trailing_double_bang",
+  "text": "Pick one [[options: A | B]]!!",
+  "clean": "Pick one",
+  "options": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "emphasis_then_mixed_punctuation",
+  "text": "Pick one *[[options: A | B]]*?!",
+  "clean": "Pick one",
+  "options": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "standalone_ellipsis",
+  "text": "Done.\n[[options: A | B]]...",
+  "clean": "Done.",
+  "options": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "standalone_emphasis_punctuation_runs",
+  "text": "Done.\n**[[options: A | B]].**!!",
+  "clean": "Done.",
+  "options": [
+   "A",
+   "B"
+  ]
  }
 ]

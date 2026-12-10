@@ -84,6 +84,8 @@ def _flow(shot_dir=None):
         # the page's own stream ends too; the next send carries the rider
         sent = []
         page.on("request", lambda r: sent.append(r.post_data) if r.url.endswith("/api/chat/send") else None)
+        composes = []
+        page.on("request", lambda r: composes.append(r.post_data) if r.url.endswith("/api/chat/buffer/compose") else None)
         page.evaluate("""__es[__es.length-1].onmessage({data: JSON.stringify({type: 'done', text: 'Done.',
             display_text: 'Done.', display_body: 'Done.', status: '', status_known: false, actions: []})})""")
         page.wait_for_function("!document.querySelector('#send').classList.contains('halt')")
@@ -94,6 +96,7 @@ def _flow(shot_dir=None):
         out["last_user"] = page.evaluate("[...document.querySelectorAll('#thread .msg')].map(m => m.innerText).join('\\n')")
         page.wait_for_timeout(100)
         out["sent"] = sent
+        out["composes"] = composes
         return out
 
     return open_page(fn, init_script=ES_STUB, viewport=(1280, 900),
@@ -123,6 +126,8 @@ def test_mid_turn_prompts_are_held_and_open_only_when_the_harness_ends_the_turn(
     # insert alongside: the harness composed the wire text; the bubble shows the operator's words and a harness note
     assert out["sent"] and '"message": "[Harness' in out["sent"][-1].replace('":"', '": "')
     assert "held prompt" in out["badge"] and "222222222222" in out["badge"]
+    # the composer's own screenshots are counted against the cap before the tray lets go
+    assert out["composes"] and '"attached":0' in out["composes"][-1].replace(" ", "")
     assert "now ship it" in out["last_user"] and "[Harness" not in out["last_user"]
 
 

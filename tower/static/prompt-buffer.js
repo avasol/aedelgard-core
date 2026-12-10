@@ -17,7 +17,7 @@
  *   AeHold.sync()                 called by finish() at the end of a turn
  *   window.AeSendWire(display, wire, keepDraft, images)  chat.html's send, given
  *                                 the composed wire text and held screenshots
- *   window.AeAttach.take() / .put(list)  the composer's pending screenshots
+ *   window.AeAttach.take() / .put(list) / .count()  the composer's pending screenshots
  *   window.AeSendWire.busy()      true while the page's own turn is in flight
  * Every string lands through textContent, never as markup.
  * ────────────────────────────────────────────────────────────────────────── */
@@ -255,7 +255,10 @@
     var shas = riders.slice();
     var by = {};
     (state.held || []).forEach(function(h){ by[h.sha] = h; });
-    api('/api/chat/buffer/compose', {shas: shas, message: text}).then(function(d){
+    // The composer's own screenshots ride this send too: the harness counts
+    // them against the per-message cap before the tray lets go.
+    var attached = window.AeAttach && window.AeAttach.count ? window.AeAttach.count() : 0;
+    api('/api/chat/buffer/compose', {shas: shas, message: text, attached: attached}).then(function(d){
       riders = [];
       lastRide = shas.map(function(s){ return by[s]; }).filter(Boolean);
       window.AeSendWire(text, d.message, false, d.images);

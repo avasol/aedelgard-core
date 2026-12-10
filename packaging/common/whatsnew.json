@@ -1,12 +1,14 @@
 {
-  "version": "1.28.173-mind",
-  "name": "COMPASS HYBRID RANKING & CORRIDOR PROVENANCE",
-  "codename": "COMPASS HYBRID RANKING & CORRIDOR PROVENANCE",
+  "version": "1.28.174-mind",
+  "name": "FIVE RELEASE-REGRESSION FIXES",
+  "codename": "FIVE RELEASE-REGRESSION FIXES",
   "date": "2026-12-10",
-  "summary": "Scoped corridor and hall palace searches now widen their candidate pool and apply BM25 + chronological _hybrid_rank, search results display corridor provenance, supersede/retire dry-runs prefer active-corridor drawers, the Compass banner guides cross-project widening with recent closed slugs, and diary entries stamp active corridor metadata.",
+  "summary": "Fixes five regressions discovered across 1.28.168 through 1.28.173: over-cap held-thought sends now fail with 409 before draining the tray, Python and Edge match Tower on runs of trailing pill punctuation, drone completion handoff refunds attempts on unreachable brains, supersede/retire dry-run keeps closest-first ordering, and journal replay drops rolled-back turns cleanly.",
   "lines": [
-    "Scoped Corridor & Hall Hybrid Ranking (e96b7f8): extracted harness/palace_scoped.py, widened the HNSW candidate pool to min(fetch_n * 3, 200), propagated authored_at/filed_at, and re-ranked active drawers via mempalace.searcher._hybrid_rank with graceful degradation when unavailable.",
-    "Corridor Provenance & Active-Corridor Dry-Run Ranking (a6d1718): palace.search now includes corridor= in headers and 🧭<corridor> on scoped and unscoped drawer lines; supersede_drawer and retire_drawer dry-runs filter to active drawers, prefer the active corridor, and tag candidates with [corridor=...].",
-    "Compass Banner Widening & Diary Corridor Stamping (a6d1718): compass.prompt_block now surfaces recent closed corridor slugs and explicit cross-project widening guidance, and palace_diary.diary_write stamps corridor and corridor_name on both single-chunk and chunked diary entries."
+    "Held-Thought Over-Cap Guard (04a6379): POST /api/prompt-buffer/send checks the combined character cap before take(), returning HTTP 409 while leaving held prompts intact in the tray.",
+    "Cross-Surface Pill Punctuation Parity (ffff349): Python harness/pills.py and Edge tower/edge_widget/index.html now accept runs of trailing sentence punctuation just as Tower does, backed by shared fixture cases.",
+    "Drone Handoff Brain-Unreachable Refund (1963dec): completion_handoff refunds the delivery attempt on 429, 5xx, and transport failures rather than burning retries while the brain is unreachable.",
+    "Compass Dry-Run Distance Ordering (e6a8a49): palace supersede/retire dry-runs preserve closest-first semantic distance ordering while retaining corridor tags on every candidate.",
+    "Journal Replay Turn-Rollback Parity (e166848): journal replay drops turns marked rolled back so restarted sessions match the live conversation window."
   ]
 }

@@ -1109,18 +1109,25 @@ def _rollback_uncommitted_turn(fn):
     Snapshot the channel's in-memory history before the user message is
     appended; if the turn exits through ANY unhandled exception (including
     ``asyncio.CancelledError``) before a reply is committed, restore that
-    snapshot. The disk journal is append-only and deliberately left intact —
-    it already holds the inbound user message.
+    snapshot. The disk journal is append-only and keeps the inbound user
+    message; a ``[turn rolled back]`` event (meta.turn) tells the journal
+    replay to drop it too, so the next boot remembers what this one does.
     """
     async def wrapper(self, user_message, channel_id="default", progress=None,
                       turn_id=None, origin="user"):
         messages = self._get_messages(channel_id)
         _pre_turn_messages = list(messages)
+        turn_id = turn_id or uuid.uuid4().hex
         try:
             return await fn(self, user_message, channel_id, progress, turn_id,
                             origin=origin)
         except BaseException:
             messages[:] = _pre_turn_messages
+            try:
+                self.journal.append("event", "[turn rolled back]",
+                                    channel=channel_id, meta={"turn": turn_id})
+            except Exception:
+                log.debug("journal append (rollback) failed", exc_info=True)
             raise
     wrapper.__wrapped__ = fn
     return wrapper
@@ -1484,13 +1491,19 @@ class MindAgent:
             _now_utc = _dt_mod.datetime.now(_dt_mod.timezone.utc).date()
             _yesterday_utc = (_now_utc - _dt_mod.timedelta(days=1)).isoformat()
             _today_utc = _now_utc.isoformat()
+            _by_turn = {}  # (channel, turn) -> the rows replayed for that turn
             for _day in (_yesterday_utc, _today_utc):
                 for _item in self.journal.read_day(_day):
                     _role = _item.get("role")
                     _ch   = _item.get("channel", "default")
                     if _role == "event":
                         _content = _item.get("content", "")
-                        if _content == "[conversation cleared]":
+                        if _content == "[turn rolled back]":
+                            # The live turn dropped its rows; so does replay.
+                            _rows = _by_turn.pop((_ch, (_item.get("meta") or {}).get("turn")), [])
+                            _msgs = self._get_messages(_ch)
+                            _msgs[:] = [m for m in _msgs if not any(m is r for r in _rows)]
+                        elif _content == "[conversation cleared]":
                             self.conversations[_ch] = []
                         elif isinstance(_content, str) and _content.startswith("[rollover]"):
                             _carry = (_item.get("meta") or {}).get("carry")
@@ -1515,8 +1528,11 @@ class MindAgent:
                             self.memory.memory_dir, _content, "replay")
                     except Exception:
                         pass
-                    self._get_messages(_ch).append(
-                        {"role": _role, "content": _content})
+                    _msg = {"role": _role, "content": _content}
+                    self._get_messages(_ch).append(_msg)
+                    _turn = (_item.get("meta") or {}).get("turn")
+                    if _turn:
+                        _by_turn.setdefault((_ch, _turn), []).append(_msg)
             _counts = {k: len(v) for k, v in self.conversations.items()}
             if _counts:
                 log.info("Journal replay: restored %s",

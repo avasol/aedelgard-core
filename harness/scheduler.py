@@ -1436,7 +1436,7 @@ class Scheduler:
                     cm = None
 
             if channel_id == "drone":
-                from .completion_handoff import review
+                from .completion_handoff import brain_unreachable, review
                 from .drone_service import done_dir
 
                 async def respond_review(review_prompt):
@@ -1446,7 +1446,7 @@ class Scheduler:
 
                 work = review(prompt, respond_review, done_dir(),
                               on_outcome=getattr(self, "_drone_on_outcome", None),
-                              refund=_is_quota_exhausted)
+                              refund=lambda e: _is_quota_exhausted(e) or brain_unreachable(e))
             else:
                 work = self.agent.respond(prompt, channel_id=channel_id, progress=_beat,
                                           origin="system")
