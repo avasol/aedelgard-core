@@ -54,10 +54,19 @@ def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def registry_path() -> Path:
-    """corridors.json lives beside the palace dir (sibling of the KG sqlite)."""
+def _registry_path() -> Path:
+    """Where corridors.json actually lives — the single point of resolution."""
     from .palace import _palace_path
     return Path(_palace_path()).parent / _REGISTRY_NAME
+
+
+def registry_path() -> Path:
+    """corridors.json lives beside the palace dir (sibling of the KG sqlite).
+
+    Resolved through `_registry_path()` at CALL time, so both names stay
+    patchable (tests point the registry at a temp dir through either one).
+    """
+    return _registry_path()
 
 
 def _load(strict: bool = False) -> list[dict]:
@@ -308,6 +317,26 @@ def migrate_legacy_vision(config_dir: Path) -> dict | None:
     return result
 
 
+def _recent_closed_slugs(current_slug: str, limit: int = 5) -> list[str]:
+    """Slugs of recently closed corridors, newest first, deduplicated.
+
+    Excludes the open corridor (listing it as "closed" would be a lie about
+    live state) and any repeat of a slug already gathered, so walking the same
+    heading twice teaches you nothing twice.
+    """
+    out: list[str] = []
+    for entry in history(last_n=50):
+        if not entry.get("closed_at"):
+            continue
+        s = entry.get("slug") or slug(entry.get("name", ""))
+        if not s or s == current_slug or s in out:
+            continue
+        out.append(s)
+        if len(out) >= limit:
+            break
+    return out
+
+
 def banner_text() -> str | None:
     """The per-turn dynamic-prompt banner. None when drifting (no heading)."""
     c = current()
@@ -327,8 +356,19 @@ def banner_text() -> str | None:
         f"Heading set by {c.get('set_by', 'mind')} on {opened}{days}. "
         f"Drawers filed while this corridor is open are stamped with it — "
         f"scope recall via `palace_search(query=..., corridor=\"{c['slug']}\")` "
-        f"first; cast wider only if the corridor comes back empty.",
+        f"first.",
+        "",
+        "A corridor only holds what was filed while it was open, so a thin or "
+        "missing hit is NOT evidence the palace is empty. When the question "
+        "spans other projects, or older work outside this heading, omit "
+        "`corridor=` entirely and search the whole palace, then re-scope once "
+        "you know where the material lives.",
     ]
+    closed = _recent_closed_slugs(c.get("slug", ""))
+    if closed:
+        listed = ", ".join(f"`{s}`" for s in closed)
+        lines += ["", f"Recent closed corridors: {listed} "
+                      "(pass `corridor=\"<slug>\"` to search them directly)."]
     if c.get("bearing"):
         lines += ["", f"**Bearing:** {c['bearing']}"]
     if c.get("set_by") == "user":

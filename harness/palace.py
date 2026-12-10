@@ -54,6 +54,12 @@ palace_io.install_chroma_lock()
 # chunking helpers included) are re-exported here: callers and tests reach for
 # them through harness.palace, and the body ships that surface.
 from . import palace_diary
+# The scoped (hall/corridor) direct-chroma search lives in harness/palace_scoped.py
+# — extracted so this file and search() stay under the code-health ceilings. The
+# names are bound HERE as well as the module, so both `palace.scoped_vector_search`
+# and `palace.palace_scoped.scoped_vector_search` are patchable by callers/tests.
+from . import palace_scoped
+from .palace_scoped import ScopedUnavailable, scoped_vector_search  # noqa: F401
 from .palace_diary import (  # noqa: F401  (re-exported surface, not used here)
     DIARY_CHUNK_SIZE_DEFAULT, DIARY_HALL, DIARY_ROOM, DIARY_TYPE,
     _DIARY_SENTENCE_END, _DIARY_WHITESPACE,
@@ -500,6 +506,10 @@ def _drop_inactive(drawers: list) -> list:
     from the palace, or a failed read, degrades to ACTIVE: hiding live memory
     on a transient error would be a worse failure than showing a retired one,
     and pre-extension drawers carry no stamp and must keep surfacing.
+
+    The same read also carries COMPASS provenance: a surviving drawer gets
+    `corridor` from its metadata, so recall can say which hallway it was
+    written in without a second Chroma call.
     """
     ids = [d.get("drawer_id") for d in drawers]
     ids = [i for i in ids if i]
@@ -520,6 +530,10 @@ def _drop_inactive(drawers: list) -> list:
         meta = metas.get(d.get("drawer_id")) or {}
         status = meta.get("lifecycle_status", "active")
         if not status or status == "active":
+            # Corridor provenance rides the SAME batched read: the stamp is
+            # copied onto the kept drawer, never fetched with a second call.
+            if meta.get("corridor") and isinstance(d, dict):
+                d["corridor"] = meta["corridor"]
             kept.append(d)
     return kept
 
@@ -631,44 +645,21 @@ def search(
         except Exception as e:
             return f"[palace error] lexical fallback failed: {type(e).__name__}: {e}"
     elif hall or corridor:
-        # Direct chromadb path: native where filter on hall and/or corridor
+        # Direct chromadb path: native where filter on hall and/or corridor. It
+        # lives in harness/palace_scoped.py (code-health ceiling); the three
+        # collaborators are passed IN by name so monkeypatching this module —
+        # palace._shared_chroma_backend, palace.heal_unindexed_hnsw_orphans —
+        # still steers the real query.
         try:
-            from mempalace.backends.chroma import ChromaBackend
-        except ImportError as e:
-            return f"[palace unavailable] mempalace not installed: {e}"
-        try:
-            clauses = []
-            if hall: clauses.append({"hall": hall})
-            if corridor:
-                from .compass import slug as _cslug
-                clauses.append({"corridor": _cslug(corridor)})
-            if wing: clauses.append({"wing": wing})
-            if room: clauses.append({"room": room})
-            where: dict = clauses[0] if len(clauses) == 1 else {"$and": clauses}
-            res = query_collection_with_orphan_heal(
-                _shared_chroma_backend, heal_unindexed_hnsw_orphans, path, query, fetch_n, where,
+            drawers = scoped_vector_search(
+                query, path, fetch_n, hall=hall, room=room, wing=wing,
+                corridor=corridor, include_stale=include_stale,
+                shared_chroma_backend=_shared_chroma_backend,
+                heal_orphans=heal_unindexed_hnsw_orphans,
+                query_with_heal=query_collection_with_orphan_heal,
             )
-            drawers = []
-            ids = (res.get("ids") or [[]])[0]
-            for i, doc in enumerate((res.get("documents") or [[]])[0]):
-                md = (res.get("metadatas") or [[]])[0][i] if res.get("metadatas") else {}
-                # LIVING-MEMORY: drop non-active drawers (parity with /chat); unstamped read active.
-                _ls = (md or {}).get("lifecycle_status", "active")
-                if not include_stale and _ls and _ls != "active":
-                    continue
-                dist = (res.get("distances") or [[]])[0][i] if res.get("distances") else None
-                drawers.append({
-                    # The id rides along for the recall ledger; the text below
-                    # never leaves this function.
-                    "id": ids[i] if i < len(ids) else None,
-                    "text": doc,
-                    "wing": (md or {}).get("wing", "?"),
-                    "room": (md or {}).get("room", "?"),
-                    "hall": (md or {}).get("hall", "?"),
-                    "corridor": (md or {}).get("corridor", ""),
-                    "source_file": (md or {}).get("source_file", ""),
-                    "distance": dist,
-                })
+        except ScopedUnavailable as e:
+            return f"[palace unavailable] {e}"
         except Exception as e:
             return f"[palace error] {type(e).__name__}: {e}"
     else:
@@ -733,6 +724,7 @@ def search(
     if wing: header_bits.append(f"wing=`{wing}`")
     if room: header_bits.append(f"room=`{room}`")
     if hall: header_bits.append(f"hall=`{hall}`")
+    if corridor: header_bits.append(f"corridor=`{corridor}`")
     lines = [f"**Palace search:** " + " ".join(header_bits), ""]
     if degraded:
         lines.extend(["**Lexical fallback:** semantic search is unavailable while the vector index is degraded.", ""])
@@ -743,6 +735,9 @@ def search(
         distance = d.get("distance")
         content = (d.get("content") or d.get("text") or "").strip()
         header = f"### {i}. {wing_name} / {room_name} / hall={hall_name}"
+        corridor_name = d.get("corridor") or ""
+        if corridor_name:  # provenance: which hallway this drawer was written in
+            header += f"  🧭{corridor_name}"
         if distance is not None:
             header += f"  _(d={distance:.3f})_"
         lines.append(header)
@@ -1659,13 +1654,16 @@ def random_drawer(max_chars: int = 600) -> dict | None:
 
 
 def _find_drawer_ids_by_query(query: str, n: int = 3) -> list[dict]:
-    """Find candidate drawers by semantic match. Returns [{id, preview, status}]."""
+    """Find candidate drawers by semantic match. Returns [{id, preview, status, corridor}]."""
     col = _drawers_collection()
     if not col:
         return []
     try:
+        # OVER-FETCH: lifecycle filtering and compass ranking both run AFTER the
+        # query, so the raw vector page must be wider than n or a retired or
+        # other-corridor drawer would shrink the list the mind chooses from.
         res = col.query(
-            query_texts=[query], n_results=n,
+            query_texts=[query], n_results=max(int(n) * 4, 12),
             include=["documents", "metadatas", "distances"],
         )
         ids = (res.get("ids") or [[]])[0]
@@ -1679,9 +1677,10 @@ def _find_drawer_ids_by_query(query: str, n: int = 3) -> list[dict]:
                 "id": i,
                 "preview": (d or "")[:160],
                 "status": m.get("lifecycle_status", "active"),
+                "corridor": (m.get("corridor") or ""),
                 "distance": dists[idx] if idx < len(dists) else None,
             })
-        return out
+        return palace_scoped.rank_candidates(out, n)
     except Exception as e:
         log.warning(f"drawer lookup failed: {e}")
         return []
@@ -1730,14 +1729,10 @@ async def supersede_drawer(
         candidates = _find_drawer_ids_by_query(old_query, n=3)
         if not candidates:
             return f"[supersede DRY-RUN] no drawer matched: {old_query[:80]} — nothing filed, nothing marked."
-        lines = [
-            f"  {c['id']}  d={c['distance']:.3f}  [{c['status']}]  {c['preview'][:90]!r}"
-            if c.get("distance") is not None else
-            f"  {c['id']}  d=?  [{c['status']}]  {c['preview'][:90]!r}"
-            for c in candidates
-        ]
+        lines = [palace_scoped.candidate_line(c) for c in candidates]
         return (
-            "[supersede DRY-RUN — nothing mutated] Candidates for your query. "
+            "[supersede DRY-RUN — nothing mutated] Candidates for your query "
+            "([corridor=...] = the hallway the drawer was filed in). "
             "Verify the right one and re-call with drawer_id=<exact id>:\n"
             + "\n".join(lines)
         )
@@ -1778,14 +1773,10 @@ async def retire_drawer(old_query: str, reason: str, drawer_id: str | None = Non
         candidates = _find_drawer_ids_by_query(old_query, n=3)
         if not candidates:
             return f"[retire DRY-RUN] no drawer matched: {old_query[:80]}"
-        lines = [
-            f"  {c['id']}  d={c['distance']:.3f}  [{c['status']}]  {c['preview'][:90]!r}"
-            if c.get("distance") is not None else
-            f"  {c['id']}  d=?  [{c['status']}]  {c['preview'][:90]!r}"
-            for c in candidates
-        ]
+        lines = [palace_scoped.candidate_line(c) for c in candidates]
         return (
-            "[retire DRY-RUN — nothing mutated] Candidates for your query. "
+            "[retire DRY-RUN — nothing mutated] Candidates for your query "
+            "([corridor=...] = the hallway the drawer was filed in). "
             "Verify the right one and re-call with drawer_id=<exact id>:\n"
             + "\n".join(lines)
         )
