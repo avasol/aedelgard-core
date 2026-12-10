@@ -397,3 +397,26 @@ def test_nested_license_files_are_never_rewritten(tmp_path: Path):
     assert "Millenion AB" not in nested_lic
 
 
+
+
+def test_export_keeps_the_executable_bit(tmp_path: Path):
+    """A shipped hook or build script must stay runnable in the export.
+
+    The copy rewrites text in place, which used to drop the mode bits: core's
+    packaging/hooks/pre-commit landed as 100644 and its hook tests failed.
+    """
+    import os
+    import stat
+
+    src = _make_sample_repo(tmp_path)
+    hook = src / "packaging" / "hooks" / "pre-commit"
+    hook.parent.mkdir(parents=True)
+    hook.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    os.chmod(hook, 0o755)
+    dest = tmp_path / "out_public"
+
+    res = _run_export("--src", str(src), "--dest", str(dest), "--old-org", "oldorg")
+    assert res.returncode == 0, f"stdout={res.stdout}\nstderr={res.stderr}"
+
+    assert (dest / "packaging" / "hooks" / "pre-commit").stat().st_mode & stat.S_IXUSR
+    assert not (dest / "README.md").stat().st_mode & stat.S_IXUSR
