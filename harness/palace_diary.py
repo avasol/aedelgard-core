@@ -189,6 +189,55 @@ def _mine_already_running_diag(exc: BaseException):
     return mine_guard.classify_failure(1, "", str(exc))
 
 
+def _open_corridor() -> dict | None:
+    """The open compass corridor, or None if the mind is drifting / compass fails.
+
+    Best-effort by design: the diary is a write path, so a missing registry, a
+    corrupt one, or an import that is not installed must never cost the entry.
+    A corridor without a slug is not a heading — treated as drift.
+    """
+    try:
+        from .compass import current
+        c = current()
+    except Exception:
+        return None
+    if isinstance(c, dict) and c.get("slug"):
+        return c
+    return None
+
+
+def _stamp_single_entry_corridor(_mcp, result) -> None:
+    """Stamp the open corridor onto a single-chunk entry stock already filed.
+
+    Stock's `tool_diary_write` owns the write and returns only an entry id, so
+    the corridor is added IN PLACE afterwards: read the drawer's metadata, merge
+    the stamp, write it back. Every step is best-effort (a stock/mock backend
+    without a readable collection, an unknown id, any error) — the entry is
+    already saved and `diary_write` must still succeed. Caller holds
+    ``palace_io.LOCK`` around this read-modify-write.
+    """
+    try:
+        if not isinstance(result, dict):
+            return
+        eid = result.get("entry_id")
+        if not eid or not hasattr(_mcp, "_get_collection"):
+            return
+        c = _open_corridor()
+        if not c:
+            return
+        col = _mcp._get_collection(create=True)
+        if col is None:
+            return
+        got = col.get(ids=[eid], include=["metadatas"]) or {}
+        metas = got.get("metadatas") or []
+        meta = dict(metas[0] or {}) if metas else {}
+        meta["corridor"] = c["slug"]
+        meta["corridor_name"] = c.get("name") or c["slug"]
+        col.update(ids=[eid], metadatas=[meta])
+    except Exception as e:
+        log.warning(f"diary corridor stamp failed (swallowed): {e}")
+
+
 def _write_diary_chunks(_mcp, entry: str, topic: str, agent_name: str,
                         chunk_size: int, default_agent: str = "agent") -> dict:
     """Batch-write an oversized diary entry as boundary-aligned chunks.
@@ -197,7 +246,9 @@ def _write_diary_chunks(_mcp, entry: str, topic: str, agent_name: str,
     metadata contract (wing / room / hall / topic / type / agent / filed_at /
     date / chunk_index / parent_entry_id / parent_drawer_id and
     ``<entry_id>_chunk_<NNNNNN>`` ids) — the same batching stock does, so the
-    entry is embedded once, not once per chunk.
+    entry is embedded once, not once per chunk. When a compass corridor is
+    open, every chunk also carries ``corridor`` / ``corridor_name``; when the
+    mind is drifting, both keys are omitted.
 
     The entry id is content-addressed (wing, topic, date, text), so a retried
     write of the same filing targets the SAME ids: the write-ahead record and
@@ -231,6 +282,13 @@ def _write_diary_chunks(_mcp, entry: str, topic: str, agent_name: str,
         "filed_at": filed_at,
         "date": date,
     }
+    # COMPASS: a diary filed under an open corridor belongs to that walk. The
+    # same stamp `_stamp_corridor_for_batch` puts on mined drawers, so scoped
+    # recall finds the reflection beside the work it reflects on.
+    corridor = _open_corridor()
+    if corridor:
+        base_meta["corridor"] = corridor["slug"]
+        base_meta["corridor_name"] = corridor.get("name") or corridor["slug"]
     if len(chunks) == 1:
         ids = [entry_id]
         metadatas = [{**base_meta, "chunk_index": 0}]
@@ -273,9 +331,10 @@ def diary_write(entry: str, topic: str = "general", agent_name: str = "agent", *
     learned, what matters. Persistent across restarts.
 
     Entries that fit in one chunk go straight to MemPalace's own
-    `tool_diary_write` (unchanged behaviour). Oversized entries are split on
-    natural boundaries by `_split_diary_chunks` and written in ONE batched
-    `col.add` under the same metadata contract — the stock writer's raw
+    `tool_diary_write` (unchanged behaviour); an open compass corridor is then
+    stamped onto the filed drawer in place, best-effort. Oversized entries are
+    split on natural boundaries by `_split_diary_chunks` and written in ONE
+    batched `col.add` under the same metadata contract — the stock writer's raw
     character guillotine never cuts a word in half here.
     """
     if not entry or not entry.strip():
@@ -306,6 +365,7 @@ def diary_write(entry: str, topic: str = "general", agent_name: str = "agent", *
             _dw = _mcp.tool_diary_write
             with palace_io.LOCK:
                 result = _dw(agent_name=agent_name, entry=entry, topic=topic)
+                _stamp_single_entry_corridor(_mcp, result)
     except Exception as e:
         return f"[diary write] {type(e).__name__}: {e}"
     if isinstance(result, dict) and result.get("error"):

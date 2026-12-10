@@ -1,12 +1,12 @@
 {
-  "version": "1.28.172-mind",
-  "name": "HELD THOUGHT SCREENSHOTS, RIDERS & MULTILINGUAL PILLS",
-  "codename": "HELD THOUGHT SCREENSHOTS, RIDERS & MULTILINGUAL PILLS",
-  "date": "2026-12-09",
-  "summary": "Held thoughts now keep composer screenshots across hold/compose/Carry on, Carry on delivers all riding prompts while preserving the operator's draft and attachments (PR #31), and option pills accept Unicode spaces, localized option keywords, 1-3 star emphasis, and trailing punctuation across Python, Tower, and Edge.",
+  "version": "1.28.173-mind",
+  "name": "COMPASS HYBRID RANKING & CORRIDOR PROVENANCE",
+  "codename": "COMPASS HYBRID RANKING & CORRIDOR PROVENANCE",
+  "date": "2026-12-10",
+  "summary": "Scoped corridor and hall palace searches now widen their candidate pool and apply BM25 + chronological _hybrid_rank, search results display corridor provenance, supersede/retire dry-runs prefer active-corridor drawers, the Compass banner guides cross-project widening with recent closed slugs, and diary entries stamp active corridor metadata.",
   "lines": [
-    "Held Thought Screenshots & Riders (PR #31, 46e6983): mid-turn hold carries composer images into POST /api/chat/buffer, supports screenshot-only holds, restores images on refusal, and Carry on delivers all riding prompts plus their held images without stealing the operator's draft or attachments.",
-    "Unicode-Space & Byte-Exact Pills (PR #31, 46e6983): Tower parsePills matches Python \\s (U+3000, U+2009, U+202F, U+2003) and preserves NBSP/ZWJ prose before inline tags byte-exact.",
-    "Multilingual, Emphasis & Punctuation Pills (908ed99): Python, Tower, and Edge pill parsers now accept localized option keywords (Swedish, German, Spanish, CJK, etc.), 1-3 star/underscore emphasis (including *[[options: ...]].*), and trailing punctuation (.!?。！？) while preserving prose emphasis and the 120-code-point label cap."
+    "Scoped Corridor & Hall Hybrid Ranking (e96b7f8): extracted harness/palace_scoped.py, widened the HNSW candidate pool to min(fetch_n * 3, 200), propagated authored_at/filed_at, and re-ranked active drawers via mempalace.searcher._hybrid_rank with graceful degradation when unavailable.",
+    "Corridor Provenance & Active-Corridor Dry-Run Ranking (a6d1718): palace.search now includes corridor= in headers and 🧭<corridor> on scoped and unscoped drawer lines; supersede_drawer and retire_drawer dry-runs filter to active drawers, prefer the active corridor, and tag candidates with [corridor=...].",
+    "Compass Banner Widening & Diary Corridor Stamping (a6d1718): compass.prompt_block now surfaces recent closed corridor slugs and explicit cross-project widening guidance, and palace_diary.diary_write stamps corridor and corridor_name on both single-chunk and chunked diary entries."
   ]
 }
