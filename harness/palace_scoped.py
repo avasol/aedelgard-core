@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import logging
 
+from .palace_lifecycle import lifecycle_from_meta
+
 log = logging.getLogger("aedelgard.palace")
 
 # The widened candidate pool: min(fetch_n * 3, 200). Three times the visible
@@ -136,6 +138,8 @@ def collect_drawers(res: dict, include_stale: bool) -> list[dict]:
             # and filed_at is the fallback for drawers filed without an
             # authored date. Empty string sorts oldest, which is honest.
             "authored_at": md.get("authored_at") or md.get("filed_at") or "",
+            # Readable history: a stale drawer says what it was, when and why.
+            "lifecycle": lifecycle_from_meta(md),
         })
     return drawers
 

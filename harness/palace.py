@@ -46,6 +46,7 @@ from .crier import current_mind_version as _current_mind_version
 from .palace_hnsw_guard import install_hnsw_quarantine_guard, restore_falsely_quarantined_hnsw, find_unindexed_hnsw_orphans, heal_unindexed_hnsw_orphans, query_collection_with_orphan_heal, flush_palace_hnsw_if_needed
 install_hnsw_quarantine_guard()
 from . import palace_io
+from .palace_lifecycle import annotate as _annotate_lifecycle, lifecycle_from_meta, lifecycle_note
 from . import palace_wakeup
 palace_io.install_chroma_lock()
 
@@ -495,7 +496,7 @@ def _scoped_sqlite_search(path, query, want, wing, room, hall, corridor, include
         results = []
         for rowid, text in rows:
             md = dict(db.execute("SELECT key, string_value FROM embedding_metadata WHERE id=?", (rowid,)).fetchall())
-            results.append({"text": text, "wing": md.get("wing", "?"), "room": md.get("room", "?"), "hall": md.get("hall", "?")})
+            results.append({"text": text, "wing": md.get("wing", "?"), "room": md.get("room", "?"), "hall": md.get("hall", "?"), "lifecycle": lifecycle_from_meta(md)})
     return results
 
 
@@ -693,6 +694,8 @@ def search(
         # from the searcher, so read it here, in ONE batched lookup.
         if drawers and not include_stale:
             drawers = _drop_inactive(drawers)
+        elif drawers:  # stale asked for: label it, so history is readable
+            drawers = _annotate_lifecycle(drawers, _drawers_collection)
     # F1: slice only AFTER the lifecycle filter, so over-fetch pays off.
     drawers = drawers[:want]
 
@@ -742,6 +745,8 @@ def search(
             header += f"  _(d={distance:.3f})_"
         lines.append(header)
         lines.append(content)
+        if note := lifecycle_note(d):
+            lines.append(note)
         lines.append("")
     # Federation: when the best vector hit is loose, append verbatim
     # journal matches so un-mined recent content is never invisible.
@@ -1716,6 +1721,7 @@ async def supersede_drawer(
     room: str | None = None,
     invalidate_kg: tuple | None = None,
     drawer_id: str | None = None,
+    reason: str | None = None, effective_date: str | None = None,
 ) -> str:
     """File a corrected drawer and mark the old one superseded.
 
@@ -1750,7 +1756,9 @@ async def supersede_drawer(
         return (f"{filed}\n  ↳ old drawer {drawer_id[:40]} NOT superseded — left active "
                 "until the replacement is actually filed and searchable.")
     old_marked = f"drawer {drawer_id[:40]} could not be updated"
-    if _set_drawer_status(drawer_id, "superseded", {"superseded_at": datetime.now().isoformat()}):
+    if _set_drawer_status(drawer_id, "superseded", {"superseded_at": datetime.now().isoformat(),
+                                                    "superseded_reason": reason or None,
+                                                    "effective_date": effective_date or None}):
         old_marked = f"superseded old drawer {drawer_id[:40]}"
     kg_note = ""
     if invalidate_kg and len(invalidate_kg) == 3:
@@ -1762,7 +1770,8 @@ async def supersede_drawer(
     return f"{filed}\n  ↳ {old_marked}{kg_note}"
 
 
-async def retire_drawer(old_query: str, reason: str, drawer_id: str | None = None) -> str:
+async def retire_drawer(old_query: str, reason: str, drawer_id: str | None = None,
+                        effective_date: str | None = None) -> str:
     """Retire a drawer to `historical` — forgetting that leaves a trace.
 
     Removed from active recall but kept for audit. `old_query` semantically
@@ -1786,7 +1795,8 @@ async def retire_drawer(old_query: str, reason: str, drawer_id: str | None = Non
         return f"[retire] drawer_id not found: {drawer_id} — nothing marked."
     ok = _set_drawer_status(
         drawer_id, "historical",
-        {"retired_reason": reason, "retired_at": datetime.now().isoformat()},
+        {"retired_reason": reason, "retired_at": datetime.now().isoformat(),
+         "effective_date": effective_date or None},
     )
     if not ok:
         return f"[retire] failed to update drawer {drawer_id[:40]}"
