@@ -312,7 +312,7 @@ TOOL_DEFINITIONS = [
                 },
                 "include_stale": {
                     "type": "boolean",
-                    "description": "Include stale/superseded/historical drawers (default false — non-active memories are hidden from normal recall).",
+                    "description": "Include stale/superseded/historical drawers (default false — non-active memories are hidden from normal recall). Each non-current drawer is labelled with its status, the date it changed and the reason, when recorded.",
                 },
             },
             "required": ["query"],
@@ -397,6 +397,8 @@ TOOL_DEFINITIONS = [
                 "topic": {"type": "string", "description": "Optional topic slug for the new drawer."},
                 "room": {"type": "string", "description": "Optional room for the new drawer."},
                 "drawer_id": {"type": "string", "description": "Exact drawer id to supersede (from the dry-run). Without it, nothing is mutated."},
+                "reason": {"type": "string", "description": "Optional: why the old fact changed. Kept on the old drawer and shown when history is recalled."},
+                "effective_date": {"type": "string", "description": "Optional: the date the change took effect (YYYY-MM-DD), if different from today."},
             },
             "required": ["old_query", "new_content"],
         },
@@ -417,6 +419,7 @@ TOOL_DEFINITIONS = [
                 "old_query": {"type": "string", "description": "Semantic description of the drawer to retire."},
                 "reason": {"type": "string", "description": "Why this memory is being retired (kept in the audit trail)."},
                 "drawer_id": {"type": "string", "description": "Exact drawer id to retire (from the dry-run). Without it, nothing is mutated."},
+                "effective_date": {"type": "string", "description": "Optional: the date the retirement took effect (YYYY-MM-DD), if different from today."},
             },
             "required": ["old_query", "reason"],
         },
@@ -1242,6 +1245,8 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
             topic=inputs.get("topic"),
             room=inputs.get("room"),
             drawer_id=inputs.get("drawer_id"),
+            reason=inputs.get("reason"),
+            effective_date=inputs.get("effective_date"),
         )
     elif name == "palace_retire_drawer":
         from . import palace
@@ -1249,6 +1254,7 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
             old_query=inputs["old_query"],
             reason=inputs.get("reason", ""),
             drawer_id=inputs.get("drawer_id"),
+            effective_date=inputs.get("effective_date"),
         )
     elif name == "palace_wake_up":
         from . import palace
