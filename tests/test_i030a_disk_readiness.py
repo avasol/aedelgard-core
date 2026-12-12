@@ -56,8 +56,8 @@ class _Usage:
 GB = 1024 ** 3
 
 
-def _usage(used_pct):
-    total = 100 * GB
+def _usage(used_pct, size=100):
+    total = size * GB
     used = int(total * used_pct / 100)
     return _Usage(used, total - used, total)
 
@@ -118,8 +118,8 @@ def test_the_red_line_sits_exactly_where_the_reaper_warns():
     from harness import readiness, reaper
     assert readiness.DISK_WARN_PCT == reaper.WARN_PCT
 
-    at = _check(disk_usage=lambda _p: _usage(readiness.DISK_WARN_PCT))
-    under = _check(disk_usage=lambda _p: _usage(readiness.DISK_WARN_PCT - 1))
+    at = _check(disk_usage=lambda _p: _usage(readiness.DISK_WARN_PCT, 50))
+    under = _check(disk_usage=lambda _p: _usage(readiness.DISK_WARN_PCT - 1, 50))
     assert _disk(at)["ok"] is False, "at the threshold is already a warning"
     assert _disk(under)["ok"] is True
 
@@ -190,7 +190,7 @@ def test_the_real_filesystem_is_actually_measured(tmp_path):
 
     r = _check(data_root=str(tmp_path), disk_usage=shutil.disk_usage)
     d = _disk(r)
-    assert d["detail"].endswith("GB free"), d
+    assert d["detail"].endswith("GB free" if d["ok"] else "GB free — LOW"), d
     real_pct = round(shutil.disk_usage(str(tmp_path)).used * 100
                      / shutil.disk_usage(str(tmp_path)).total)
     assert f"{real_pct}% used" in d["detail"], (d, real_pct)
@@ -202,3 +202,10 @@ def test_summary_names_every_check_when_all_are_well(tmp_path):
     r = _check(palace_path=str(tmp_path))
     assert r["summary"] == "memory, dreams, tools and disk ready"
     assert r["ready"] is True
+
+
+def test_disk_readiness_absolute_headroom():
+    for free, expected in [(9, False), (10, True), (13, True)]:
+        result = _disk(_check(disk_usage=lambda _p: _usage(100 - free)))
+        assert result["ok"] is expected
+        assert ("LOW" in result["detail"]) is (not expected)

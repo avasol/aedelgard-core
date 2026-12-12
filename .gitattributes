@@ -47,3 +47,7 @@ tests/test_runtime_mirror_browsers.py export-ignore
 tests/test_runtime_mirror_kit.py export-ignore
 tests/test_runtime_mirror_tools.py export-ignore
 tests/test_signer_never_publishes_mind.py export-ignore
+
+# Reads the withdrawn profiles from trunk commits the clean-root export does not
+# carry, so in core it can only fail.
+tests/test_scrub_withdrawn_traces.py export-ignore

@@ -242,3 +242,94 @@ def test_carry_on_takes_the_riding_prompts_with_it_and_leaves_the_draft_alone():
     assert "3 held prompts sent" in out["badge"] and not out["riders"]
     assert out["draft"] == "my draft" and out["thumbs"] == 1               # a carry never takes the draft
     assert "Check this for later." in out["user"] and "Third issue" in out["user"]
+
+
+def test_a_screenshot_added_after_the_thought_can_be_attached_to_it():
+    """The composer's screenshot, added after a thought was held, moves onto
+    that held prompt from its slip, even while the turn still runs."""
+    h = _held(1, "I forgot to add the screenshot.", False)
+    st = {"turn": {"running": True, "turn_id": "9f2c41ab77e0"}, "held": [h], "drones_running": 0}
+
+    def attach(args, method="POST"):
+        st["held"] = [dict(h, image_count=1, late_images=1)]
+        return st
+
+    def fn(page):
+        posts = _posts(page, "/api/chat/buffer/attach")
+        page.wait_for_selector("#heldTray .ht-slip")
+        out = {"before": page.evaluate("!!document.querySelector('#heldTray .ht-attach')")}
+        page.set_input_files("#fileInput", files=[{"name": "shot.png", "mimeType": "image/png", "buffer": _png()}])
+        page.wait_for_selector("#heldTray .ht-attach")
+        out["label"] = page.inner_text("#heldTray .ht-attach")
+        out["enabled"] = page.evaluate("!document.querySelector('#heldTray .ht-attach').disabled")
+        page.click("#heldTray .ht-attach")
+        page.wait_for_function("document.querySelectorAll('#attachbar .thumb').length === 0")
+        page.wait_for_function("/1 image/.test(document.querySelector('#heldTray .ht-meta').innerText)")
+        out["after"] = page.evaluate("!!document.querySelector('#heldTray .ht-attach')")
+        out["posts"] = posts
+        return out
+
+    out, errors, calls = open_page(fn, init_script=ES_STUB, api={
+        "/api/chat/buffer": st, "/api/chat/buffer/attach": attach, "/api/history": {"history": []}})
+    assert not errors, errors
+    assert out["before"] is False and out["after"] is False
+    assert out["label"] == "Attach 1 image" and out["enabled"]
+    assert out["posts"][0]["sha"] == h["sha"] and out["posts"][0]["images"][0].startswith("data:image/png")
+
+
+def _plus_flow(draft):
+    held = [_held(1, "Your next up!", True), _held(2, "PR39 is the next objective!", True)]
+    held[0]["image_count"] = 1
+    st = {"turn": {"running": False, "turn_id": None}, "held": held, "drones_running": 0}
+
+    def compose(args, method="POST"):
+        st["held"] = []
+        return dict(st, message="[Harness · prompt buffer] two", images=["data:image/png;base64,QUJD"],
+                    sent=[h["sha"] for h in held])
+
+    def fn(page):
+        composes, sends = _posts(page, "/api/chat/buffer/compose"), _posts(page, "/api/chat/send")
+        page.wait_for_selector("#heldTray[data-turn='ended'] .ht-plus")
+        label = page.inner_text("#heldTray .ht-plus")
+        if draft:
+            page.fill("#input", draft)
+        page.click("#heldTray .ht-plus")
+        page.wait_for_function("document.querySelector('#thread .ht-badge')")
+        page.wait_for_timeout(100)
+        return {"label": label, "composes": composes, "sends": sends, "draft": page.input_value("#input"),
+                "badge": page.inner_text("#thread .ht-badge")}
+
+    out, errors, _ = open_page(fn, init_script=ES_STUB, api={
+        "/api/chat/buffer": lambda a, m="GET": st, "/api/chat/buffer/compose": compose,
+        "/api/chat/send": {"turn_id": "t-page"}, "/api/history": {"history": []}})
+    assert not errors, errors
+    return out, held
+
+
+def test_send_all_as_one_plusses_every_held_prompt_into_one_turn():
+    out, held = _plus_flow("")
+    assert "Send all 2 as one" in out["label"]
+    assert out["composes"] == [{"shas": [h["sha"] for h in held], "message": ""}]   # both, in written order
+    assert len(out["sends"]) == 1 and out["sends"][0]["message"].startswith("[Harness")
+    assert out["sends"][0]["images"] == [{"data": "data:image/png;base64,QUJD"}]    # their images go with them
+    assert "2 held prompts sent" in out["badge"]
+
+
+def test_send_all_as_one_takes_the_composer_draft_along():
+    out, held = _plus_flow("and then ship it")
+    c = out["composes"][0]
+    assert c["shas"] == [h["sha"] for h in held] and c["message"] == "and then ship it"
+    assert len(out["sends"]) == 1 and out["draft"] == ""
+
+
+def test_send_all_waits_while_any_held_prompt_is_sealed():
+    st = {"turn": {"running": False, "turn_id": None},
+          "held": [_held(1, "a", True), _held(2, "b", False)], "drones_running": 0}
+
+    def fn(page):
+        page.wait_for_selector("#heldTray .ht-plus")
+        return page.evaluate("document.querySelector('#heldTray .ht-plus').disabled")
+
+    out, errors, _ = open_page(fn, init_script=ES_STUB, api={"/api/chat/buffer": st, "/api/history": {"history": []}})
+    assert not errors, errors
+    assert out is True

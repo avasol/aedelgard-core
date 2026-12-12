@@ -512,8 +512,8 @@ def create_tower(agent, scheduler=None) -> Flask:
         turn_id = ((request.json or {}).get("turn_id") or "").strip()
         if not turn_id:
             return jsonify({"error": "turn_id is required"}), 400
-        halted = agent.request_halt(turn_id)
-        return jsonify({"status": "ok", "halted": halted})
+        from harness.agent import halt_grace_s
+        return jsonify({"status": "ok", "halted": agent.request_halt(turn_id), "grace_s": halt_grace_s()})
 
     @app.route("/api/approvals")
     def api_approvals():

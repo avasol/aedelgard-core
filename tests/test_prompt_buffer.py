@@ -216,3 +216,32 @@ def test_a_send_over_the_image_cap_is_refused_before_the_tray_lets_go(client):
     assert len(c.get("/api/chat/buffer").get_json()["held"]) == 2       # nothing was taken
     d = c.post("/api/chat/buffer/compose", json={"shas": [a["sha"]], "message": "x", "attached": 2}).get_json()
     assert len(d["images"]) == 3                                        # 3 held + 2 composer = 5 fits
+
+
+def test_a_screenshot_added_after_holding_joins_the_held_prompt(client):
+    """Thomas held "I forgot to add the screenshot" and the image stayed in the
+    composer. Attach moves it onto the held prompt; the sha keeps the stamp of
+    the thought as written, and the mind is told the image came later."""
+    c, agent, root = client
+    agent.start("t1")
+    held = c.post("/api/chat/buffer", json={"text": "I forgot to add the screenshot"}).get_json()["held"][0]
+    d = c.post("/api/chat/buffer/attach", json={"sha": held["sha"], "images": [SHOT]}).get_json()
+    after = d["held"][0]
+    assert after["sha"] == held["sha"] and after["image_count"] == 1 and after["late_images"] == 1
+    assert "images" not in after and not after["ready"]                 # still sealed, still no bytes polled
+    assert SHOT in (root / "memory" / "prompt_buffer.json").read_text()
+    r = c.post("/api/chat/buffer/attach", json={"sha": held["sha"], "images": [SHOT] * 5})
+    assert r.status_code == 409 and "at most 5" in r.get_json()["error"]
+    assert c.post("/api/chat/buffer/attach", json={"sha": "nope", "images": [SHOT]}).status_code == 409
+    assert c.post("/api/chat/buffer/attach", json={"sha": held["sha"], "images": []}).status_code == 409
+    assert c.get("/api/chat/buffer").get_json()["held"][0]["image_count"] == 1   # refusals changed nothing
+    agent.end("t1")
+    d = c.post("/api/chat/buffer/compose", json={"shas": [held["sha"]], "message": ""}).get_json()
+    assert d["images"] == [SHOT]
+    assert "1 image attached (1 added at" in d["message"] and "after it was held" in d["message"]
+
+
+def test_compose_says_nothing_about_late_images_when_none_came_late(tmp_path):
+    buf = pb.PromptBuffer(tmp_path / "b.json")
+    item = buf.hold("x", "t", now=1.0, images=[SHOT])
+    assert "after it was held" not in pb.compose([buf.take([item["sha"]])[0]])

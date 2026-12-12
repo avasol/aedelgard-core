@@ -79,8 +79,11 @@ jobs:
           PYTHONUTF8: "1"
         # The verdict is the gate's exit code. Its output is also kept, outside
         # the checkout (the gate refuses a tree with untracked files), for the
-        # step below.
-        run: python packaging/test_gate.py | tee "$RUNNER_TEMP/gate.txt"
+        # step below. pipefail is required: without it the step's exit code is
+        # tee's (always 0), so a REFUSED gate still showed a green check.
+        run: |
+          set -o pipefail
+          python packaging/test_gate.py | tee "$RUNNER_TEMP/gate.txt"
 
       - name: Show the new failures on their own
         # The gate lists a new failure by name only. When it refuses, run just

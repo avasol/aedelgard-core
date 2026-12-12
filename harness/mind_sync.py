@@ -79,6 +79,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+from . import palace_engine as _palace_engine
 from . import palace_io as _palace_io
 
 # Kept as `MAGIC` for back-compat with older imports (tests) — readers still
@@ -793,6 +794,26 @@ def restore_mind_zip(data_root: Path, zip_bytes: bytes) -> int:
                 raise ValueError("restore destination escapes memory root")
             if any(part.is_symlink() for part in [target, *target.parents] if part != data_root and data_root in part.parents):
                 raise ValueError("restore destination contains a symlink")
+        # A palace written by a newer memory library must not land in this
+        # body: refuse before the first write (harness/palace_engine.py).
+        marker = f"palace/{_palace_engine.MARKER}"
+        if marker in z.namelist():
+            try:
+                found = json.loads(z.read(marker))
+            except ValueError:
+                found = None
+            message = _palace_engine.refusal(found if isinstance(found, dict) else None)
+            if message:
+                raise ValueError(message)
+        else:
+            found = None
+        # Nor may an older archive overwrite a palace a newer library wrote.
+        if any(n.startswith("palace/") and not n.endswith("/") for n in z.namelist()):
+            message = _palace_engine.restore_refusal(
+                found if isinstance(found, dict) else None,
+                _palace_engine.read_marker(data_root / "palace"))
+            if message:
+                raise ValueError(message)
         for info in z.infolist():
             if info.is_dir() or info.filename == "MANIFEST.json":
                 continue

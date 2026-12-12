@@ -7,6 +7,7 @@
 `avasol/aedelgard-core` is a clean-root public export of Millenion AB's private development trunk (`aedelgard-body`, 1,800+ commits). We publish a squashed export rather than the raw trunk history for one reason: early trunk commits contained local machine paths, private operational notes, and release-signing choreography that do not belong in a public repository.
 
 - **Initial public export tag:** `v1.28.153-mind` (source trunk commit `7c778c7`, exported `2026-11-29`).
+- `v1.28.177-mind` — Source-Commit: 509d65406088c06ccfd09af6b86fb7705ed31112
 - **Exporter:** [`scripts/export_public.py`](scripts/export_public.py) — deterministic `git archive` export with `export-ignore` rules and a pre-export hygiene scan.
 
 ## How this codebase is built

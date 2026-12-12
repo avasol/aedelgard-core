@@ -2676,6 +2676,21 @@ body.maya-shell #missionModeLink{display:none !important}</style>
      if(tok)h['X-Aedelgard-Approval-Token']=tok;
      return h;
    }
+   // The token is minted per boot. A tab open across a Tower restart keeps the
+   // dead one, so re-read it from a fresh /chat (what a reload does). Resolves
+   // true only when the token actually changed, so a refusal retries at most once.
+   function refreshApprovalToken(){
+     var mt=document.querySelector('meta[name="ae-approval-token"]');
+     if(!mt)return Promise.resolve(false);
+     var old=(mt.getAttribute('content')||'').trim();
+     return fetch('/chat',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.text():'';})
+       .then(function(html){
+         var m=new DOMParser().parseFromString(html,'text/html').querySelector('meta[name="ae-approval-token"]');
+         var tok=m?(m.getAttribute('content')||'').trim():'';
+         if(!tok||tok===old)return false;
+         mt.setAttribute('content',tok);return true;
+       },function(){return false;});
+   }
    function renderApprovalCard(ev,target){
     if(target && target!==$scroll && approvalCards[ev.approval_id] && approvalCards[ev.approval_id].parentNode===$thread){
        target.appendChild(approvalCards[ev.approval_id]);
@@ -2740,10 +2755,17 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         if(ci&&cw)cw.disabled=(ci.value.trim()!=='I UNDERSTAND');
       }
     }
+    function post(allow){
+      return fetch('/api/approval/'+ev.approval_id,{method:'POST',
+        headers:approvalHeaders(),body:JSON.stringify({allow:allow})});
+    }
     function send(allow){
       var btns=d.querySelectorAll('button');for(var i=0;i<btns.length;i++)btns[i].disabled=true;
-      fetch('/api/approval/'+ev.approval_id,{method:'POST',
-        headers:approvalHeaders(),body:JSON.stringify({allow:allow})})
+      post(allow)
+        .then(function(r){
+          if(r.status!==403)return r;
+          return refreshApprovalToken().then(function(changed){return changed?post(allow):r;});
+        })
         .then(function(r){
           if(r.ok){
             var oe=d.querySelector('.ac-err');if(oe&&oe.parentNode)oe.parentNode.removeChild(oe);

@@ -348,7 +348,7 @@ def _disk(data_root, disk_usage) -> dict:
         else:
             used_pct = round(usage.used * 100 / usage.total)
         free_gb = usage.free // (1024 ** 3)
-        ok = (used_pct < DISK_WARN_PCT) or (free_gb >= 25)
+        ok = (used_pct < DISK_WARN_PCT) or (free_gb >= 10)
         detail = f"{used_pct}% used \u00b7 {free_gb} GB free"
         if not ok:
             detail += " \u2014 LOW"

@@ -64,7 +64,7 @@ class _HashEF:
 def _offline_embeddings(monkeypatch):
     from mempalace.backends.chroma import ChromaBackend
     monkeypatch.setattr(ChromaBackend, "_resolve_embedding_function",
-                        staticmethod(lambda: _HashEF()))
+                        staticmethod(lambda **_: _HashEF()))
 
 
 def _coll(root: Path, name: str):

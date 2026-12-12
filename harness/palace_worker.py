@@ -104,18 +104,20 @@ def _wakeup_module():
        root — so ``palace_wakeup`` is a bare top-level module and neither the
        relative import nor ``harness.*`` can be used.
     """
-    if globals().get("__package__"):
-        from . import palace_wakeup
+    return _sibling("palace_wakeup")
 
-        return palace_wakeup
+
+def _sibling(name: str):
+    """Import harness module *name* in all three entry points described above."""
+    if globals().get("__package__"):
+        return importlib.import_module(f".{name}", __package__)
     try:  # (3) script mode: harness/ is on sys.path
-        import palace_wakeup
+        return importlib.import_module(name)
     except ImportError:  # (2) frozen --run-mcp: only mind_root is on sys.path
         mind_root = str(Path(__file__).resolve().parents[1])
         if mind_root not in sys.path:
             sys.path.insert(0, mind_root)
-        from harness import palace_wakeup
-    return palace_wakeup
+        return importlib.import_module(f"harness.{name}")
 
 
 def _wing_of(args: list) -> str | None:
@@ -159,6 +161,8 @@ def run(request: dict) -> None:
     """
     args = list(request.get("args") or [])
     palace = request.get("palace")
+    if palace:  # never touch a palace written by a newer memory library
+        _sibling("palace_engine").check(palace)
     if palace and args and args[0] == "wake-up":
         if Path(palace, "chroma.sqlite3").is_file():
             text = _wakeup_module().build_curated_l1(palace, wing=_wing_of(args))

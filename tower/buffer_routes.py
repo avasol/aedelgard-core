@@ -5,6 +5,10 @@
     POST /api/chat/buffer              {"text", "images"?} hold a prompt (and the
                                        composer's screenshots) against the turn
                                        running now (none running: held as ready)
+    POST /api/chat/buffer/attach       {"sha", "images"} add the composer's
+                                       screenshots to a prompt already held
+                                       (5 per prompt at most; the sha keeps
+                                       the stamp of the thought as written)
     POST /api/chat/buffer/discard      {"sha"} or {"all": true}
     POST /api/chat/buffer/compose      {"shas": [...], "message": "...",
                                        "attached"?: n} take the
@@ -59,6 +63,15 @@ def register_buffer(app, agent, data_root: Path | str) -> None:
         except pb.HoldRefused as e:
             return jsonify({"error": str(e)}), 400
         return jsonify({"held": item["sha"], **_state()})
+
+    @app.post("/api/chat/buffer/attach")
+    def buffer_attach():
+        data = request.get_json(silent=True) or {}
+        try:
+            buf.attach(str(data.get("sha") or ""), data.get("images"))
+        except pb.HoldRefused as e:
+            return jsonify({"error": str(e)}), 409
+        return jsonify(_state())
 
     @app.post("/api/chat/buffer/discard")
     def buffer_discard():

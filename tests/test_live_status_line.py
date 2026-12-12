@@ -26,7 +26,12 @@ class _Sched:
 
 def _check(**kw):
     from harness import readiness
-    args = dict(palace_path=None, palace_off=False, scheduler=None, tool_defs=[])
+    # A healthy disk unless a test says otherwise: the real runner's disk
+    # (85% used on a CI runner) must not decide memory/dreams/tools tests.
+    from collections import namedtuple
+    usage = namedtuple("usage", "total used free")(100 * 1024 ** 3, 10 * 1024 ** 3, 90 * 1024 ** 3)
+    args = dict(palace_path=None, palace_off=False, scheduler=None, tool_defs=[],
+                disk_usage=lambda _root: usage)
     args.update(kw)
     return readiness.check(**args)
 

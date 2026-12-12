@@ -73,7 +73,9 @@ def test_empty_directory_is_a_legitimate_fresh_body(tmp_path, monkeypatch):
         raise AssertionError("probe ran on a palace with no database")
 
     monkeypatch.setattr(readiness, "_probe_palace_readable", _must_not_run)
-    r = _check(palace_path=str(empty))
+    from types import SimpleNamespace
+    healthy = SimpleNamespace(total=100 << 30, used=40 << 30, free=60 << 30)
+    r = _check(palace_path=str(empty), disk_usage=lambda _: healthy)
     assert r["checks"][0]["ok"] is True
     assert r["ready"] is True
 

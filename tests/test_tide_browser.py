@@ -171,7 +171,7 @@ def test_head_clock_and_hold_time():
     finally:
         close()
     assert 'convoy-6' in f['head'] and '28:02' in f['head']
-    assert ('hold ends ' + hold_local) in f['head'], f['head']
+    assert ('results held until ' + hold_local) in f['head'], f['head']
     assert f['clocks'] == 1 and all(0 <= w <= 100 for w in f['clockW']), f
 
 

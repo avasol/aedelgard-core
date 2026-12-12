@@ -1,8 +1,8 @@
 """Visual craft, styling & disk-readiness acceptance gate for chat.html and /workspace.
 
 Pins the real rendered aesthetics and readiness rules reported by the operator:
-1. Disk readiness: a large disk with >= 25 GB free (e.g. 94% used, 108 GB free) is
-   ready (ok=True, no '— LOW'), while < 25 GB free at >= 85% used remains red.
+1. Disk readiness: a large disk with >= 10 GB free (e.g. 94% used, 108 GB free) is
+   ready (ok=True, no '— LOW'), while < 10 GB free at >= 85% used remains red.
 2. chat.html (/):
    - #missionModeLink is styled as a toolbar button (.tb-btn), never raw browser-blue
      rgb(0, 0, 238) or underlined.
