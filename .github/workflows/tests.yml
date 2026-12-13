@@ -86,12 +86,9 @@ jobs:
           python packaging/test_gate.py | tee "$RUNNER_TEMP/gate.txt"
 
       - name: Show the new failures on their own
-        # The gate lists a new failure by name only. When it refuses, run just
-        # those tests again, one process, with tracebacks. This never changes
-        # the verdict: the job has already failed. It answers two questions a
-        # reader has next: why did it fail, and does it fail on its own (a
-        # test that passes here failed only in the full run, which points at
-        # timing or ordering, not at the change).
+        # The gate reports original tracebacks on stderr. Rerun failures to
+        # distinguish reproducible failures from order or timing effects.
+        # This diagnostic step cannot override the failed gate.
         if: failure()
         env:
           PYTHONUTF8: "1"
@@ -101,4 +98,4 @@ jobs:
             echo "No new failures were listed by the gate."
             exit 0
           fi
-          python -m pytest -p no:cacheprovider -q --tb=short "${ids[@]}" || true
+          python -m pytest -p no:cacheprovider -q --tb=short --show-capture=no --no-showlocals "${ids[@]}" || true

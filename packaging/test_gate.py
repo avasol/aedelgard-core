@@ -91,6 +91,13 @@ def split_test_files(tests_dir: Path) -> tuple[list[Path], list[Path]]:
     return unit_files, browser_files
 
 
+# The onboarding browser test walks a user's first-run flow, which is
+# only meaningful against the state it sets up itself. It is split out of the
+# shared browser list and run in its OWN fresh, serial pytest process, exactly
+# once; the other browser tests keep their own group (skipped when empty).
+_OWN_PROCESS_BROWSER = ("test_local_onboarding_browser.py",)
+
+
 def _has_xdist(exe: str) -> bool:
     try:
         r = subprocess.run([exe, "-c", "import xdist"], capture_output=True, timeout=10)
@@ -110,12 +117,22 @@ def _extract_summary(out: str) -> str:
 def _run_pytest_pass(targets: list[str], *, parallel: bool) -> tuple[set[str], str]:
     cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
            "-rfE", "--continue-on-collection-errors"]
+    actions = os.environ.get("GITHUB_ACTIONS") == "true"
+    if actions:
+        cmd.extend(["--tb=short", "--show-capture=no", "--no-showlocals", "--disable-warnings"])
     if parallel:
         workers = os.environ.get("AEDELGARD_TEST_WORKERS", "auto").strip() or "auto"
         cmd.extend(["-n", workers, "--dist", "worksteal"])
     cmd.extend(targets)
     r = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
+    if actions and r.returncode:
+        # A rerun can pass. Keep the first failure out of the machine-readable gate stream.
+        print("Original pytest failure (exit %d):" % r.returncode, file=sys.stderr)
+        for line in r.stdout[:64000].splitlines():
+            print("pytest |", line, file=sys.stderr)
+        if len(r.stdout) > 64000:
+            print("pytest | [diagnostics truncated]", file=sys.stderr)
     out = r.stdout + r.stderr
     return parse_failures(out), _extract_summary(out)
 
@@ -171,9 +188,15 @@ def run_suite() -> tuple[set[str], str]:
             return failures, "(no summary)"
         summaries.append(us)
 
-    if browser_files:
-        rel_browser = [str(f.relative_to(REPO_ROOT)) for f in browser_files]
-        bf, bs = _run_pytest_pass(rel_browser, parallel=False)
+    fresh = [f for f in browser_files if f.name in _OWN_PROCESS_BROWSER]
+    shared = [f for f in browser_files if f.name not in _OWN_PROCESS_BROWSER]
+    browser_groups: list[list[str]] = []
+    if shared:
+        browser_groups.append([str(f.relative_to(REPO_ROOT)) for f in shared])
+    browser_groups += [[str(f.relative_to(REPO_ROOT))] for f in fresh]
+
+    for group in browser_groups:
+        bf, bs = _run_pytest_pass(group, parallel=False)
         failures |= bf
         if bs == "(no summary)":
             return failures, "(no summary)"
