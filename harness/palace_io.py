@@ -65,6 +65,10 @@ def install_chroma_lock() -> None:
     proxy. Idempotent; never raises: a Chroma whose shape changed logs loudly
     and runs unprotected rather than taking the palace down at import.
     """
+    # Every palace open in this process also passes the engine guard: a body
+    # must not open a palace written by a newer memory library.
+    from .palace_engine import install_guard
+    install_guard()
     global _installed
     if _installed:
         return

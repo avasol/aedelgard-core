@@ -5,6 +5,10 @@
  * ended (GET /api/chat/buffer: turn.running false), this tray opens and lays
  * the held prompts out in the order written. Each: Discard, Insert alongside
  * (rides with the operator's next send), or Carry on (sent on its own now).
+ * With two or more held, the head offers "Send all N as one": every held
+ * prompt, in order, with its images, becomes the next turn in one send.
+ * While the composer holds screenshots, each slip also offers Attach, which
+ * moves them onto that held prompt (POST /api/chat/buffer/attach).
  *
  * The tray is harness furniture, not conversation: it docks above the composer,
  * apart from the thread, and never paints a pill in it. Its lamp always says
@@ -26,6 +30,9 @@
   var riders = [];          // shas the operator chose to insert alongside
   var lastRide = null;      // the riders of the send in flight, for the badge
   var wasRunning = false, completeUntil = 0, timer = null, tray = null, placeholder = null;
+  // The interrupt's visible state: interrupting → forcing (past the server's
+  // grace) → cancelled, or failed with the reason. Never silent.
+  var halt = null;
   var painted = '', openFolds = {};   // repaint only on change; keep fold-outs open across repaints
 
   function el(tag, cls, text){
@@ -69,6 +76,14 @@
     if(!d || !d.turn) return;
     var running = !!d.turn.running;
     if(wasRunning && !running) completeUntil = Date.now() + 4000;
+    if(halt && /^(interrupting|forcing|failed-pending)$/.test(halt.phase) &&
+       !(running && d.turn.turn_id === halt.turn)){
+      halt.phase = 'cancelled';
+      completeUntil = Date.now() + 4000;
+    }
+    if(halt && halt.phase === 'interrupting' && halt.forceAt && Date.now() >= halt.forceAt) halt.phase = 'forcing';
+    if(halt && ((halt.phase === 'cancelled' && Date.now() >= completeUntil) ||
+                (halt.phase === 'failed' && running && d.turn.turn_id !== halt.turn))) halt = null;
     var opened = wasRunning && !running && (d.held || []).length > 0;
     wasRunning = running;
     state = d;
@@ -76,7 +91,7 @@
     (d.held || []).forEach(function(h){ known[h.sha] = true; });
     riders = riders.filter(function(s){ return known[s]; });
     hintComposer(running);
-    var sig = JSON.stringify([d, riders, Date.now() < completeUntil]);
+    var sig = JSON.stringify([d, riders, Date.now() < completeUntil, composerShots(), halt]);
     if(sig === painted && !opened) return;
     painted = sig;
     render(opened);
@@ -125,13 +140,28 @@
         ' still at work · reports return as their own turn'));
     }
     head.appendChild(el('span', 'ht-spacer'));
+    var mine = halt && halt.turn === state.turn.turn_id;
     if(running){
-      var stop = el('button', 'ht-btn ht-interrupt', '⏹ Interrupt turn');
+      var busy = mine && (halt.phase === 'interrupting' || halt.phase === 'forcing');
+      var stop = el('button', 'ht-btn ht-interrupt',
+        busy ? (halt.phase === 'forcing' ? 'Forcing…' : 'Interrupting…')
+             : (mine && halt.phase === 'failed' ? '⏹ Try again' : '⏹ Interrupt turn'));
       stop.type = 'button';
       stop.title = 'Pull the reins now. Bypasses the buffer.';
+      stop.disabled = !!busy;
       stop.onclick = interrupt;
       head.appendChild(stop);
     } else if(held.length > 1){
+      // Plus them together: every held prompt, in the order written, with all
+      // their images, goes as ONE next turn (and with the composer's draft,
+      // when there is one). Same compose path as Carry on, so the harness note
+      // and the image cap apply unchanged.
+      var plus = el('button', 'ht-btn ht-carry ht-plus', '\uff0b Send all ' + held.length + ' as one \u21b5');
+      plus.type = 'button';
+      plus.title = 'Combine every held prompt, in the order written, into your next turn.';
+      plus.disabled = held.some(function(h){ return !h.ready; });
+      plus.onclick = sendAll;
+      head.appendChild(plus);
       var all = el('button', 'ht-btn ht-quiet', 'Discard all');
       all.type = 'button';
       all.onclick = function(){ api('/api/chat/buffer/discard', {all: true}).then(apply).catch(function(e){ say(e.message, true); }); };
@@ -154,7 +184,17 @@
       r.appendChild(undo);
       tray.appendChild(r);
     }
-    tray.appendChild(el('div', 'ht-note'));
+    var note = el('div', 'ht-note');
+    if(halt){
+      note.textContent = {
+        interrupting: 'Interrupting: the turn stops at its next safe point.',
+        forcing: 'Forcing: the turn did not stop in time, so it is being cancelled.',
+        cancelled: 'Turn cancelled.',
+        failed: 'Could not interrupt: ' + (halt.reason || 'unknown error')
+      }[halt.phase] || '';
+      note.classList.toggle('bad', halt.phase === 'failed');
+    }
+    tray.appendChild(note);
     if(opened){
       tray.classList.remove('ht-opened');
       void tray.offsetWidth;
@@ -198,6 +238,19 @@
       b.onclick = fn;
       acts.appendChild(b);
     }
+    // A screenshot added to the composer after the thought was held can join
+    // it here, sealed or not: the harness keeps the thought's stamp and marks
+    // the images as added later.
+    var pending = composerShots();
+    if(pending){
+      var room = 5 - (h.image_count || 0);
+      act('Attach ' + pending + ' image' + (pending === 1 ? '' : 's'), 'ht-attach', function(){ attachTo(h); }, false);
+      var ab = acts.lastChild;
+      ab.title = pending > room
+        ? 'This held prompt has room for ' + Math.max(0, room) + ' more image' + (room === 1 ? '' : 's') + ' (5 at most).'
+        : 'Move the composer\u2019s image' + (pending === 1 ? '' : 's') + ' onto held prompt ' + h.position + '.';
+      ab.disabled = pending > room;
+    }
     act('Discard', 'ht-quiet', function(){
       api('/api/chat/buffer/discard', {sha: h.sha}).then(apply).catch(function(e){ say(e.message, true); });
     }, false);
@@ -213,12 +266,43 @@
     return li;
   }
 
+  function composerShots(){ return window.AeAttach && window.AeAttach.count ? window.AeAttach.count() : 0; }
+
+  function attachTo(h){
+    if(!window.AeAttach) return;
+    var shots = window.AeAttach.take();
+    if(!shots.length) return;
+    api('/api/chat/buffer/attach', {sha: h.sha, images: shots.map(function(a){ return a.data; })}).then(function(d){
+      apply(d);
+      say(shots.length + ' image' + (shots.length === 1 ? '' : 's') + ' attached to held prompt ' + h.position + '.');
+    }).catch(function(e){ window.AeAttach.put(shots); say(e.message, true); });
+  }
+
   // Carry on sends this prompt now, and every prompt marked to ride goes with
   // it, in the order written: a rider is never left behind in the tray.
   function carry(h){
-    if(typeof window.AeSendWire !== 'function') return;
+    send((state.held || []).filter(function(x){ return x.sha === h.sha || riders.indexOf(x.sha) >= 0; }));
+  }
+
+  // Send all as one: with a draft (text or screenshots) in the composer, every
+  // held prompt rides with it through the page's own send; without one, they
+  // are carried on together as the next turn.
+  function sendAll(){
+    var held = state.held || [];
+    if(!held.length) return;
+    var i = input();
+    var draft = (i && i.value.trim()) || (window.AeAttach && window.AeAttach.count && window.AeAttach.count());
+    if(draft && !pageBusy()){
+      riders = held.map(function(h){ return h.sha; });
+      var b = document.getElementById('send');
+      if(b){ b.click(); return; }
+    }
+    send(held);
+  }
+
+  function send(go){
+    if(typeof window.AeSendWire !== 'function' || !go.length) return;
     if(pageBusy()){ say('A turn is running. Held prompts open when it ends.', true); return; }
-    var go = (state.held || []).filter(function(x){ return x.sha === h.sha || riders.indexOf(x.sha) >= 0; });
     api('/api/chat/buffer/compose', {shas: go.map(function(x){ return x.sha; }), message: ''}).then(function(d){
       riders = [];
       lastRide = go;
@@ -231,9 +315,24 @@
 
   function interrupt(){
     var t = state.turn.turn_id;
-    if(!t) return;
-    say('Pulling the reins…');
-    api('/api/chat/halt', {turn_id: t}).catch(function(){}).then(sync);
+    if(!t || (halt && halt.turn === t && halt.phase !== 'failed')) return;
+    halt = {turn: t, phase: 'interrupting'};
+    render(false);
+    api('/api/chat/halt', {turn_id: t}).then(function(d){
+      if(d && d.halted){
+        halt.forceAt = Date.now() + (Number(d.grace_s) || 15) * 1000;
+      } else {
+        halt.reason = 'the harness no longer sees this turn running; reload the page.';
+        halt.phase = 'failed-pending';
+      }
+    }).catch(function(e){
+      halt = {turn: t, phase: 'failed', reason: (e && e.message) || 'request failed'};
+    }).then(sync).then(function(){
+      // halted:false and the turn really is still running here → say so;
+      // if it had already ended, apply() has already marked it cancelled.
+      if(halt && halt.phase === 'failed-pending') halt.phase = 'failed';
+      painted = ''; apply(state);
+    });
   }
 
   // sendMsg's seam. While a turn runs, a prompt is held. After it, held
@@ -278,7 +377,14 @@
   }
 
   window.AeHold = {intercept: intercept, badge: badge, sync: function(){ sync().then(schedule); }, _apply: apply};
-  function boot(){ mount(); sync().then(schedule); }
+  // The composer's screenshots change outside this file: repaint the slips'
+  // Attach buttons when the attach bar does.
+  function watchAttach(){
+    var bar = document.getElementById('attachbar');
+    if(!bar || typeof MutationObserver !== 'function') return;
+    new MutationObserver(function(){ apply(state); }).observe(bar, {childList: true});
+  }
+  function boot(){ mount(); watchAttach(); sync().then(schedule); }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

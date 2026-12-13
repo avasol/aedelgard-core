@@ -78,7 +78,16 @@
       var badge=document.createElement('span');
       badge.className='tide-verdict';
       badge.setAttribute('data-verdict', verdict);
-      badge.textContent=String(lane.verdict);
+      // A pass is the drone's own run speaking (its tests, its finish call):
+      // nothing outside the drone's room has checked it, so it reads amber
+      // CLAIMED, never a green PASS. A fail stays red: a claimed failure is
+      // still worth stopping for.
+      if(verdict==='pass'){
+        badge.textContent='claimed \u00b7 '+String(lane.verdict);
+        badge.title='The drone\u2019s own run reported '+String(lane.verdict)+'. Nothing outside the drone has verified it yet.';
+      } else {
+        badge.textContent=String(lane.verdict);
+      }
       meta.appendChild(badge);
     }
     var metaText=_tideMeta(lane, stallS);
@@ -115,7 +124,9 @@
     }
     if(g.hold_ends_at){
       var local=_tideHoldLocal(g.hold_ends_at);
-      if(local){ var hs=document.createElement('span'); hs.className='tide-hold'; hs.textContent='hold ends '+local; head.appendChild(hs); }
+      if(local){ var hs=document.createElement('span'); hs.className='tide-hold'; hs.textContent='results held until '+local;
+        hs.title='Finished drones\u2019 results wait here until the rest of the convoy finishes or '+local+', whichever comes first, then reach the mind together.';
+        head.appendChild(hs); }
     }
     grp.appendChild(head);
     if(g.convoy){

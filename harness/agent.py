@@ -1103,6 +1103,14 @@ def _is_request_too_large_error(exc: Exception) -> bool:
     return "request_too_large" in s or "413" in s or "request exceeds the maximum size" in s
 
 
+def halt_grace_s() -> float:
+    """How long a halted turn may take to reach a seam before it is forced."""
+    try:
+        return max(0.0, float(os.environ.get("AEDELGARD_HALT_GRACE_S", "15")))
+    except ValueError:
+        return 15.0
+
+
 def _rollback_uncommitted_turn(fn):
     """Run one turn transactionally.
 
@@ -2021,8 +2029,8 @@ class MindAgent:
             self._running_turns.add(turn_id)
             self.__dict__.setdefault("_running_channels", {})[turn_id] = channel_id
         try:
-            reply = await self._respond_inner(user_message, channel_id,
-                                              progress, turn_id, origin=origin)
+            reply = await self._run_haltable(turn_id, self._respond_inner(
+                user_message, channel_id, progress, turn_id, origin=origin))
             return reply
         finally:
             self._running_turns.discard(turn_id)
@@ -2158,6 +2166,39 @@ class MindAgent:
 
     def _halted(self, turn_id: str) -> bool:
         return turn_id in self._halted_turns
+
+    async def _run_haltable(self, turn_id: str, coro):
+        """THE REINS, FORCED: a halt is honored at the next seam if one comes
+        within AEDELGARD_HALT_GRACE_S (default 15s). If not (a model call or
+        any other await that never reaches a seam), the turn is cancelled
+        outright; the rollback wrapper restores the history, and respond's
+        finally takes the turn out of the running set."""
+        grace = halt_grace_s()
+        task = asyncio.ensure_future(coro)
+        halted_at = None
+        try:
+            while True:
+                done, _ = await asyncio.wait({task}, timeout=0.25)
+                if task in done:
+                    return task.result()
+                if not self._halted(turn_id):
+                    continue
+                now = time.monotonic()
+                halted_at = halted_at or now
+                if now - halted_at < grace:
+                    continue
+                log.warning(f"Turn {turn_id} ignored the halt for {grace:.0f}s: forcing it")
+                task.cancel()
+                # A cancelled turn that still will not finish is left behind;
+                # the operator is not.
+                await asyncio.wait({task}, timeout=5)
+                return ("⏹ Forced to stop: the turn did not reach a safe "
+                        "point within %.0fs, so it was cancelled. What was "
+                        "already done stands; your last message was set aside, "
+                        "so send it again if you still want it." % grace)
+        except asyncio.CancelledError:
+            task.cancel()
+            raise
 
     def _recall_recorder(self, turn_id, channel_id, tool_input):
         """The tool loop's listener: file what a palace search recalled under

@@ -53,9 +53,10 @@
 /* A lane with no max_steps keeps .tide-cells for ARIA but draws nothing hollow. */
 .tide-cells:empty{display:none}
 .tide-cells:empty + .tide-meta{margin-left:auto}
-/* Semantic verdicts: green for pass, red for fail; the meta text itself carries the tint. */
-.tide-meta[data-verdict="pass"]{color:var(--ok)}
+/* Semantic verdicts: amber for a claimed pass, red for fail; the meta text itself carries the tint. */
+/* A pass is the drone's claim, not a verification: amber, never green. */
+.tide-meta[data-verdict="pass"]{color:var(--warn)}
 .tide-meta[data-verdict="fail"]{color:var(--bad)}
 .tide-verdict{display:inline-block;padding:0 6px;border-radius:999px;font-size:9.5px;letter-spacing:.04em;text-transform:uppercase;border:1px solid transparent;color:inherit}
-.tide-verdict[data-verdict="pass"]{color:var(--ok);background:rgba(var(--ok-rgb),.12);border-color:rgba(var(--ok-rgb),.35)}
+.tide-verdict[data-verdict="pass"]{color:var(--warn);background:rgba(var(--warn-rgb),.12);border-color:rgba(var(--warn-rgb),.35)}
 .tide-verdict[data-verdict="fail"]{color:var(--bad);background:rgba(var(--bad-rgb),.12);border-color:rgba(var(--bad-rgb),.35)}

@@ -173,3 +173,46 @@ def test_run_suite_reports_no_summary_when_pytest_is_missing(tmp_path, monkeypat
     monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
     failures, summary = mod.run_suite()
     assert summary == "(no summary)" and failures == set()
+
+
+def test_onboarding_runs_once_in_fresh_process_and_still_blocks(tmp_path, monkeypatch):
+    gate = _load()
+    monkeypatch.setattr(gate, 'REPO_ROOT', tmp_path)
+    tests = tmp_path / 'tests'
+    tests.mkdir()
+    target = 'tests/test_local_onboarding_browser.py'
+    other = 'tests/test_other_browser.py'
+    for path in (target, other):
+        (tmp_path / path).touch()
+    calls = []
+    failure = target + '::test_local_setup_and_keys_in_browser'
+
+    def run(paths, *, parallel):
+        assert not parallel
+        calls.append(paths)
+        if target in paths:
+            return {failure}, '1 failed in 1.00s'
+        return set(), '1 passed in 1.00s'
+
+    monkeypatch.setattr(gate, '_run_pytest_pass', run)
+    failures, summary = gate.run_suite()
+    assert sorted(calls) == sorted([[target], [other]])
+    assert failures == {failure}
+    assert '1 failed, 1 passed' in summary
+
+
+def test_ci_preserves_first_traceback_without_captured_output(tmp_path, monkeypatch, capsys):
+    gate = _load()
+    monkeypatch.setattr(gate, 'REPO_ROOT', tmp_path)
+    monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+    monkeypatch.setenv('PYTEST_DISABLE_PLUGIN_AUTOLOAD', '1')
+    probe = tmp_path / 'test_probe.py'
+    probe.write_text("def test_first():\n    print('capture-marker')\n    raise ValueError('first-run')\n", encoding='utf-8')
+    failed, summary = gate._run_pytest_pass([probe.name], parallel=False)
+    assert failed == {'test_probe.py::test_first'} and '1 failed' in summary
+    log = capsys.readouterr()
+    assert not log.out and 'test_probe.py:3' in log.err
+    assert 'ValueError: first-run' in log.err and 'capture-marker' not in log.err
+    probe.write_text('def test_first(): pass\n', encoding='utf-8')
+    assert not gate._run_pytest_pass([probe.name], parallel=False)[0]
+    assert not capsys.readouterr().err

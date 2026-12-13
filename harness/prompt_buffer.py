@@ -148,6 +148,31 @@ class PromptBuffer:
             self._save()
         return dict(item)
 
+    def attach(self, sha: str, images: list[str] | None, now: float | None = None) -> dict:
+        """Add screenshots to a prompt already held.
+
+        The sha stays the stamp of the thought as it was first written; the
+        late images are counted and timed apart, so the mind is told they
+        joined after the prompt was held. Refuses past the per-message cap."""
+        images = _images(images)
+        if not images:
+            raise HoldRefused("No image to attach.")
+        ts = time.time() if now is None else now
+        with self._lock:
+            item = next((i for i in self._items if i["sha"] == sha), None)
+            if item is None:
+                raise HoldRefused("That held prompt is gone (already sent or discarded).")
+            have = len(item.get("images") or [])
+            if have + len(images) > MAX_IMAGES:
+                raise HoldRefused(f"A held prompt keeps at most {MAX_IMAGES} images; "
+                                  f"it has {have}, and {len(images)} would make {have + len(images)}.")
+            item["images"] = (item.get("images") or []) + images
+            item["late_images"] = int(item.get("late_images") or 0) + len(images)
+            item["late_ts"] = ts
+            self._save()
+            out = dict(item)
+        return out
+
     def discard(self, sha: str) -> bool:
         with self._lock:
             before = len(self._items)
@@ -242,10 +267,13 @@ def compose(held: list[dict], current: str = "") -> str:
     for pos, item in enumerate(held, 1):
         turn = (item.get("turn_id") or "")[:8] or "none"
         shots = len(item.get("images") or [])
+        late = min(shots, int(item.get("late_images") or 0))
+        stamp = f" · {shots} image{'' if shots == 1 else 's'} attached" if shots else ""
+        if late:
+            stamp += f" ({late} added at {_clock(item.get('late_ts') or item['ts'])}, after it was held)"
         lines.append("")
         lines.append(f"── Held prompt {pos} of {n} · sha {item['sha'][:12]} "
-                     f"· written {_clock(item['ts'])} during turn {turn}"
-                     + (f" · {shots} image{'' if shots == 1 else 's'} attached" if shots else "") + " ──")
+                     f"· written {_clock(item['ts'])} during turn {turn}" + stamp + " ──")
         lines.append(item["text"] or "(an image, no text)")
     if current:
         lines.append("")

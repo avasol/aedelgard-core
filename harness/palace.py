@@ -42,10 +42,12 @@ DEFAULT_ARCHIVE_ROOT = str(Path.home() / ".mempalace" / "archive")
 DEFAULT_WAKE_UP_FILE = str(Path.home() / ".mempalace" / "wake_up.md")
 DEFAULT_WING = "agent"
 from . import palace_mine_guard as mine_guard
+from . import kg_single, palace_provenance
 from .crier import current_mind_version as _current_mind_version
 from .palace_hnsw_guard import install_hnsw_quarantine_guard, restore_falsely_quarantined_hnsw, find_unindexed_hnsw_orphans, heal_unindexed_hnsw_orphans, query_collection_with_orphan_heal, flush_palace_hnsw_if_needed
 install_hnsw_quarantine_guard()
 from . import palace_io
+from .palace_lifecycle import annotate as _annotate_lifecycle, lifecycle_from_meta, lifecycle_note
 from . import palace_wakeup
 palace_io.install_chroma_lock()
 
@@ -495,7 +497,7 @@ def _scoped_sqlite_search(path, query, want, wing, room, hall, corridor, include
         results = []
         for rowid, text in rows:
             md = dict(db.execute("SELECT key, string_value FROM embedding_metadata WHERE id=?", (rowid,)).fetchall())
-            results.append({"text": text, "wing": md.get("wing", "?"), "room": md.get("room", "?"), "hall": md.get("hall", "?")})
+            results.append({"text": text, "wing": md.get("wing", "?"), "room": md.get("room", "?"), "hall": md.get("hall", "?"), "lifecycle": lifecycle_from_meta(md)})
     return results
 
 
@@ -693,6 +695,8 @@ def search(
         # from the searcher, so read it here, in ONE batched lookup.
         if drawers and not include_stale:
             drawers = _drop_inactive(drawers)
+        elif drawers:  # stale asked for: label it, so history is readable
+            drawers = _annotate_lifecycle(drawers, _drawers_collection)
     # F1: slice only AFTER the lifecycle filter, so over-fetch pays off.
     drawers = drawers[:want]
 
@@ -742,6 +746,8 @@ def search(
             header += f"  _(d={distance:.3f})_"
         lines.append(header)
         lines.append(content)
+        if note := lifecycle_note(d):
+            lines.append(note)
         lines.append("")
     # Federation: when the best vector hit is loose, append verbatim
     # journal matches so un-mined recent content is never invisible.
@@ -836,6 +842,10 @@ async def mine_batch_dir(
             await asyncio.to_thread(_stamp_corridor_for_batch, batch_dir, stamp_paths)
         except Exception as e:
             log.warning(f"corridor stamp failed for {batch_dir}: {e}")
+        try:  # PROVENANCE from the drawer header (harness/palace_provenance.py)
+            await asyncio.to_thread(palace_provenance.stamp_batch, batch_dir, stamp_paths, _drawers_collection)
+        except Exception as e:
+            log.warning(f"provenance stamp failed for {batch_dir}: {e}")
         await asyncio.to_thread(flush_palace_hnsw_if_needed, _palace_path())
     _once, _ensure_settled = mine_guard.with_settle(_once, _settle)
     LAST_MINE_DIAGNOSIS = diag = await mine_guard.guarded_mine(_once, label=f"mine {Path(batch_dir).name}")
@@ -945,6 +955,7 @@ def _stamp_corridor_for_batch(batch_dir: Path, paths: list[str] | None = None) -
     col.update(ids=keep, metadatas=metas)
     log.info(f"corridor `{c['slug']}`: stamped {len(keep)} drawer(s)")
     return len(keep)
+
 
 
 _B64_RUN = re.compile(r"[A-Za-z0-9+/=]{300,}")
@@ -1716,6 +1727,7 @@ async def supersede_drawer(
     room: str | None = None,
     invalidate_kg: tuple | None = None,
     drawer_id: str | None = None,
+    reason: str | None = None, effective_date: str | None = None,
 ) -> str:
     """File a corrected drawer and mark the old one superseded.
 
@@ -1750,7 +1762,9 @@ async def supersede_drawer(
         return (f"{filed}\n  ↳ old drawer {drawer_id[:40]} NOT superseded — left active "
                 "until the replacement is actually filed and searchable.")
     old_marked = f"drawer {drawer_id[:40]} could not be updated"
-    if _set_drawer_status(drawer_id, "superseded", {"superseded_at": datetime.now().isoformat()}):
+    if _set_drawer_status(drawer_id, "superseded", {"superseded_at": datetime.now().isoformat(),
+                                                    "superseded_reason": reason or None,
+                                                    "effective_date": effective_date or None}):
         old_marked = f"superseded old drawer {drawer_id[:40]}"
     kg_note = ""
     if invalidate_kg and len(invalidate_kg) == 3:
@@ -1762,7 +1776,8 @@ async def supersede_drawer(
     return f"{filed}\n  ↳ {old_marked}{kg_note}"
 
 
-async def retire_drawer(old_query: str, reason: str, drawer_id: str | None = None) -> str:
+async def retire_drawer(old_query: str, reason: str, drawer_id: str | None = None,
+                        effective_date: str | None = None) -> str:
     """Retire a drawer to `historical` — forgetting that leaves a trace.
 
     Removed from active recall but kept for audit. `old_query` semantically
@@ -1786,7 +1801,8 @@ async def retire_drawer(old_query: str, reason: str, drawer_id: str | None = Non
         return f"[retire] drawer_id not found: {drawer_id} — nothing marked."
     ok = _set_drawer_status(
         drawer_id, "historical",
-        {"retired_reason": reason, "retired_at": datetime.now().isoformat()},
+        {"retired_reason": reason, "retired_at": datetime.now().isoformat(),
+         "effective_date": effective_date or None},
     )
     if not ok:
         return f"[retire] failed to update drawer {drawer_id[:40]}"
@@ -1880,12 +1896,7 @@ def kg_add(
     try:
         from mempalace.knowledge_graph import KnowledgeGraph
         kg = KnowledgeGraph(db_path=_kg_path())
-        kg.add_triple(
-            subject=str(subject),
-            predicate=str(predicate),
-            obj=str(object),
-            valid_from=valid_from,
-        )
+        kg_single.add_fact(kg, str(subject), str(predicate), str(object), valid_from=valid_from)
         return f"KG: filed `{subject}` --[{predicate}]-> `{object}`" + (
             f" (valid_from={valid_from})" if valid_from else ""
         )

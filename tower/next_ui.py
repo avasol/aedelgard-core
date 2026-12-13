@@ -523,6 +523,9 @@ def _register_setup_routes(app: Flask, agent: Any, data_root_path: Path) -> None
     # THE HELD THOUGHT: prompts written during a turn wait in the harness's buffer (tower/buffer_routes.py).
     from tower.buffer_routes import register_buffer
     register_buffer(app, agent, data_root_path)
+    # THE OPEN DOOR: the page says when it is served off-host over plain HTTP (tower/exposure_routes.py).
+    from tower.exposure_routes import register_exposure
+    register_exposure(app)
 
 
 def _register_extra_routes(app: Flask, data_root_path: Path) -> None:
