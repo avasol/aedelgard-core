@@ -1,14 +1,12 @@
 {
-  "version": "1.28.178-mind",
-  "name": "MemPalace 3.12 and safer memory upgrades",
-  "codename": "MemPalace 3.12 and safer memory upgrades",
+  "version": "1.28.179-mind",
+  "name": "Corridor tunnel recall and Tower /drone fix",
+  "codename": "Corridor tunnel recall and Tower /drone fix",
   "date": "2026-12-14",
-  "summary": "Upgrades the bundled memory engine to upstream MemPalace 3.12 with verified automatic Palace backup and recovery, smarter context trimming, and tighter backup reliability.",
+  "summary": "Corridor-scoped memory recall can now follow MemPalace tunnels into related places, and the Tower /drone command no longer throws a DOM error when clearing its pending status row.",
   "lines": [
-    "Bundled memory engine moves to stock upstream MemPalace 3.12 across Windows, macOS and Linux, retiring the local vendor overlay.",
-    "Startup Palace upgrades now create a hash-verified backup, preserve rollback across interrupted retries, and surface upgrade health in Tower.",
-    "Context trimming and large-output spilling now adapt to each model's measured window ceiling.",
-    "Continuous vault sync persists pending seals before upload so a lost acknowledgement recovers cleanly without losing track.",
-    "Shell boot updates now honour AEDELGARD_NO_SELF_UPDATE and AEDELGARD_OFFLINE flags."
+    "Corridor recall can follow MemPalace tunnels when direct hits are sparse, surfacing related places across wings while keeping corridor chapters and spatial structure orthogonal.",
+    "Tunnel graph reads are serialized under the Palace I/O lock and honour the include_stale flag consistently.",
+    "Tower chat /drone command removes its pending status row via its own parentNode, fixing the NotFoundError when messages re-parent."
   ]
 }

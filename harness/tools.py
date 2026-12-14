@@ -306,6 +306,7 @@ TOOL_DEFINITIONS = [
                     "type": "string",
                     "description": "Optional compass-corridor filter — recalls exactly the drawers filed while that heading was set (see compass_set). Best scope when the question touches the current or a past project focus.",
                 },
+                "follow_tunnels": {"type": "boolean", "description": "With corridor: also recall from the same rooms in other wings (MemPalace tunnels), in a separate section. Default false."},
                 "k": {
                     "type": "integer",
                     "description": "Number of results (default 5, max 20).",
@@ -1196,7 +1197,7 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
                 corridor=inputs.get("corridor"),
                 k=inputs.get("k", 5),
                 include_stale=inputs.get("include_stale", False),
-                on_hits=on_recall,
+                on_hits=on_recall, follow_tunnels=inputs.get("follow_tunnels", False),
             ),
         )
     elif name == "compass_set":

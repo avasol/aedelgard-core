@@ -2838,14 +2838,14 @@ body.maya-shell #missionModeLink{display:none !important}</style>
   function runCommand(name, args){
     var pendingMsg=null;
     if(name==='drone'&&String(args||'').indexOf('use ')===0){
-      pendingMsg=addMsg('assistant',md('Qualifying worker drone (running 7 sandboxed acceptance tests)…'));
+      pendingMsg=addMsg('assistant',md('Qualifying worker drone (running sandboxed acceptance tests)…'));
       $scroll.scrollTop=$scroll.scrollHeight;
     }
     fetch('/api/commands/run',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({name:name,args:args||''})})
       .then(function(r){return r.json();})
       .then(function(d){
-        if(pendingMsg&&pendingMsg.parentNode){pendingMsg.parentNode.removeChild(pendingMsg.closest('.msg')||pendingMsg);}
+        var _pm=pendingMsg&&(pendingMsg.closest('.msg')||pendingMsg);if(_pm&&_pm.parentNode)_pm.parentNode.removeChild(_pm);pendingMsg=null;
         d=d||{};
         if(d.kind==='choice'){
           var body=addMsg('assistant','');
@@ -2905,7 +2905,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         addMsg('assistant',md(d.text||''));
         $scroll.scrollTop=$scroll.scrollHeight;
       })
-      .catch(function(e){if(pendingMsg&&pendingMsg.parentNode){pendingMsg.parentNode.removeChild(pendingMsg.closest('.msg')||pendingMsg);}addMsg('assistant',md('Command failed: '+(e&&e.message?e.message:e)));});
+      .catch(function(e){var _pm=pendingMsg&&(pendingMsg.closest('.msg')||pendingMsg);if(_pm&&_pm.parentNode)_pm.parentNode.removeChild(_pm);pendingMsg=null;addMsg('assistant',md('Command failed: '+(e&&e.message?e.message:e)));});
   }
   // THE HELD THOUGHT: the tray sends a held prompt through here with the wire text the harness composed.
   // keep: a carried prompt goes alone, so the operator's draft and attachments stay put. imgs: held screenshots.
