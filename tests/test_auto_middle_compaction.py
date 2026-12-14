@@ -1,8 +1,7 @@
-"""Acceptance tests for automatic local pre-150k middle compaction & archive logging (SPEC §2.4)."""
+"""Acceptance tests for automatic local pre-150k middle compaction (SPEC §2.4)."""
 from __future__ import annotations
 
 import asyncio
-import logging
 import sys
 from pathlib import Path
 
@@ -129,24 +128,6 @@ def test_maybe_auto_compact_for_trim_recomputes_sizes_and_total():
     assert sum(new_sizes) == new_total
 
 
-def test_archive_to_palace_logs_warning_when_mine_returns_false(tmp_path, monkeypatch, caplog):
-    from harness import palace
-
-    monkeypatch.setattr(palace, "_archive_root", lambda: tmp_path)
-
-    async def _fail_mine(*args, **kwargs):
-        return False
-
-    monkeypatch.setattr(palace, "mine_batch_dir", _fail_mine)
-    items = [{"message_idx": 1, "tool_use_id": "toolu_1234567890ab", "content": "x" * 100}]
-    with caplog.at_level(logging.WARNING, logger="aedelgard.compaction"):
-        asyncio.run(compaction._archive_to_palace(items))
-    assert any(
-        rec.levelno >= logging.WARNING and "mine" in rec.getMessage().lower()
-        for rec in caplog.records
-    )
-
-
 def test_maybe_auto_compact_marker_is_honest_about_journal(tmp_path):
     """maybe_auto_compact never writes tool results to the journal, so its
     marker must not falsely claim 'verbatim in journal'.
@@ -182,3 +163,45 @@ def test_maybe_auto_compact_marker_is_honest_about_journal(tmp_path):
     assert compacted_text.startswith("[AUTO-COMPACTED ")
     assert "not in journal" in compacted_text.lower()
 
+
+
+def _spilled_stub(label: str) -> str:
+    from harness import spill
+    return (_make_long_tool_output(label, repeats=30)[:2000]
+            + spill._marker("0c94358099d9", 40_000) + "x" * 1500)
+
+
+def test_maybe_auto_compact_leaves_spilled_stubs_alone():
+    """A spilled stub (~3,600 chars) is over min_chars, but rewriting it would
+    lose its handle and break the cached prefix for no real gain."""
+    msgs = _build_thread(num_old_tool_turns=4, num_recent_turns=12)
+    stub = _spilled_stub("spilled")
+    msgs[2]["content"][0]["content"] = stub
+    res = compaction.maybe_auto_compact(msgs, budget=1_000)
+    assert res is not None and res["compacted_blocks"] >= 1
+    assert msgs[2]["content"][0]["content"] == stub
+
+
+def test_compact_conversation_keeps_spilled_stubs_and_files_nothing(monkeypatch):
+    calls = []
+
+    class _Provider:
+        name = "anthropic"
+
+        async def complete(self, **kw):
+            calls.append(kw)
+            from types import SimpleNamespace
+            return SimpleNamespace(content=[SimpleNamespace(text="short")])
+
+    stub = _spilled_stub("spilled")
+    msgs = [{"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "tu_1", "content": stub},
+        {"type": "tool_result", "tool_use_id": "tu_2", "content": "z" * 5000},
+    ]}] + [{"role": "user", "content": "hi"} for _ in range(25)]
+    out = asyncio.run(compaction.compact_conversation(msgs, _Provider()))
+    blocks = out["compacted_messages"][0]["content"]
+    assert blocks[0]["content"] == stub
+    assert blocks[1]["content"].startswith("[SUMMARIZED]")
+    assert len(calls) == 1
+    assert not hasattr(compaction, "_archive_to_palace")
+    assert "archive_queued" not in out

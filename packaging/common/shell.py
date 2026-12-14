@@ -40,8 +40,13 @@ MANIFEST_URL = "https://aedelgard-minds.s3.eu-north-1.amazonaws.com/manifest.jso
 MANIFEST_TIMEOUT_SEC = 8
 DOWNLOAD_TIMEOUT_SEC = 120
 MIND_VERSION_FILE = ".version"
+_TRUTHY_FLAGS = ("1", "true", "yes")
 
 log = logging.getLogger("aedelgard.shell")
+
+
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in _TRUTHY_FLAGS
 
 
 # ── User data dir (inlined — no dep on body_launch) ─────────────────────────
@@ -72,6 +77,13 @@ def _update_mind(data_dir: Path) -> Path | None:
     version_file = mind_dir / MIND_VERSION_FILE
     local_version = version_file.read_text(encoding="utf-8").strip() \
         if version_file.exists() else ""
+
+    if _env_flag("AEDELGARD_NO_SELF_UPDATE") or _env_flag("AEDELGARD_OFFLINE"):
+        log.info(
+            "Shell: mind self-update skipped (AEDELGARD_NO_SELF_UPDATE/AEDELGARD_OFFLINE) — using existing mind %s",
+            local_version or "(none)",
+        )
+        return mind_dir if mind_dir.exists() else None
 
     try:
         with urllib.request.urlopen(MANIFEST_URL, timeout=MANIFEST_TIMEOUT_SEC) as resp:

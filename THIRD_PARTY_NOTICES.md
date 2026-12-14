@@ -26,7 +26,7 @@ Lesser General Public License v3.0 (LGPL-3.0)**:
 | `discord.py` | MIT | Optional Discord channel extension |
 | `Flask` | BSD-3-Clause | Local loopback Tower web interface (`127.0.0.1:8080`) |
 | `python-dotenv` | BSD-3-Clause | Local `.env` configuration loader |
-| `mempalace` (`3.8.0`) | MIT | Local semantic memory palace & temporal knowledge graph |
+| `mempalace` (`3.12.0`) | MIT | Local semantic memory palace & temporal knowledge graph: upstream MemPalace by Milla Jovovich, Ben Sigman and the MemPalace contributors, used unmodified |
 | `tzdata` | Apache-2.0 | IANA timezone database for Windows builds |
 | `cryptography` | Apache-2.0 / BSD-3-Clause | Local keyring & AES-256-GCM / HKDF vault sealing |
 | `pywebview` (Windows/macOS) | BSD-3-Clause | Optional embedded desktop window |
@@ -36,9 +36,6 @@ Lesser General Public License v3.0 (LGPL-3.0)**:
 
 ## Vendored Components & Local Patches
 
-- **`vendor/mempalace_patches/`** — Local Living-Memory lifecycle and
-  restated-fact patches overlaid onto `mempalace==3.8.0` (MIT; see
-  [vendor/mempalace_patches/README.md](vendor/mempalace_patches/README.md)).
 - **`tower/edge_widget/`** — Vendored companion widget built from
   `xeneon-edge-companion` (MIT; see [tower/edge_widget/LICENSE](tower/edge_widget/LICENSE)).
 

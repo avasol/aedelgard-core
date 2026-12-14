@@ -27,7 +27,6 @@ Thank you for your interest in contributing to Aedelgard. This project is built 
 - `tower/` — Local Flask web UI (`app.py`, `templates/`, `static/`, Edge widget integration).
 - `extensions_builtin/` — Built-in extensions (Discord, Voice, Security Adjudicator).
 - `config/` — Blank-slate seed defaults (`default_skills/`, templates). Must never contain personal or operator-specific data.
-- `vendor/mempalace_patches/` — Local Living-Memory patches over pinned `mempalace==3.8.0`.
 - `tests/` — Unit, integration, security-boundary, and Playwright browser tests.
 
 ## Engineering Invariants

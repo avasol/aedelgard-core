@@ -1,13 +1,14 @@
 {
-  "version": "1.28.177-mind",
-  "name": "Held prompts and memory safeguards",
-  "codename": "Held prompts and memory safeguards",
-  "date": "2026-12-12",
-  "summary": "Send held prompts together, see which memories have changed and avoid restoring older memory formats over newer ones.",
+  "version": "1.28.178-mind",
+  "name": "MemPalace 3.12 and safer memory upgrades",
+  "codename": "MemPalace 3.12 and safer memory upgrades",
+  "date": "2026-12-14",
+  "summary": "Upgrades the bundled memory engine to upstream MemPalace 3.12 with verified automatic Palace backup and recovery, smarter context trimming, and tighter backup reliability.",
   "lines": [
-    "After a turn ends, choose “Send all N as one” to send held prompts in order with your draft.",
-    "Historical searches label superseded and retired memories.",
-    "Aedelgard blocks an older or unmarked Palace backup from overwriting a Palace marked with a newer memory format.",
-    "The disk readiness check now passes with at least 10 GiB free, even when disk usage reaches 85%."
+    "Bundled memory engine moves to stock upstream MemPalace 3.12 across Windows, macOS and Linux, retiring the local vendor overlay.",
+    "Startup Palace upgrades now create a hash-verified backup, preserve rollback across interrupted retries, and surface upgrade health in Tower.",
+    "Context trimming and large-output spilling now adapt to each model's measured window ceiling.",
+    "Continuous vault sync persists pending seals before upload so a lost acknowledgement recovers cleanly without losing track.",
+    "Shell boot updates now honour AEDELGARD_NO_SELF_UPDATE and AEDELGARD_OFFLINE flags."
   ]
 }

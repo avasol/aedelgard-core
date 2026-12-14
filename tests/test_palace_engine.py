@@ -135,10 +135,30 @@ def test_restore_without_palace_files_leaves_a_newer_palace_alone(tmp_path):
 
 
 def test_restore_same_engine_archive_over_marked_palace(tmp_path):
+    ours = palace_engine.installed_version()
     root = tmp_path / "mind"
-    _mark(root / "palace", "3.12.0")
-    blob = _zip({f"palace/{palace_engine.MARKER}": json.dumps({"library_version": "3.12.4"})})
-    with pytest.raises(ValueError):  # this 3.8 body still refuses a 3.12 archive
-        mind_sync.restore_mind_zip(root, blob)
+    _mark(root / "palace", ours)
+    blob = _zip({f"palace/{palace_engine.MARKER}": json.dumps({"library_version": ours})})
+    assert mind_sync.restore_mind_zip(root, blob) == 1
     assert palace_engine.restore_refusal({"library_version": "3.12.4"},
                                          {"library_version": "3.12.0"}) is None
+
+
+def test_opening_a_palace_marks_it_with_this_library(tmp_path):
+    """A body records itself as the palace's last writer on every open, so a
+    body on an older library (the bridge) refuses it from then on."""
+    from harness import palace_io
+    palace_io.install_chroma_lock()
+    from mempalace.backends.chroma import ChromaBackend
+    p = tmp_path / "palace"
+    p.mkdir()
+    ChromaBackend._prepare_palace_for_open(str(p))
+    m = palace_engine.read_marker(p)
+    assert m["library_version"] == palace_engine.installed_version()
+    assert m["embedding_model"] == "minilm"
+    assert palace_engine.refusal(m, ours="3.8.0") or palace_engine.installed_version().startswith("3.8")
+
+
+def test_mark_never_raises_and_skips_a_missing_dir(tmp_path):
+    palace_engine.mark(tmp_path / "nope")
+    assert not (tmp_path / "nope").exists()

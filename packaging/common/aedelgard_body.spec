@@ -15,40 +15,9 @@ from PyInstaller.utils.hooks import collect_submodules, collect_data_files
 
 ROOT = os.path.abspath(os.getcwd())
 
-# ── Vendor overlay: restated-fact date deliberator (LIVING-MEMORY) ──────────
-# Mirrors galadriel-public's Dockerfile overlay (garden 801496c). PyInstaller
-# freezes the INSTALLED mempalace, so we patch site-packages BEFORE Analysis
-# collects it. Verified by substance: the marker string must exist in the
-# destination after the copy, or the build dies here.
-_kg_patch = os.path.join(ROOT, "vendor", "mempalace_patches", "knowledge_graph.py")
-if os.path.isfile(_kg_patch):
-    import mempalace as _mp, shutil as _sh
-    _kg_dst = os.path.join(os.path.dirname(_mp.__file__), "knowledge_graph.py")
-    _sh.copyfile(_kg_patch, _kg_dst)
-    with open(_kg_dst, encoding="utf-8") as _f:
-        assert "LIVING-MEMORY" in _f.read(), "kg deliberator overlay copy failed"
-    print("mempalace patched (restated-fact deliberator) at", _kg_dst)
-else:
-    raise SystemExit("vendor/mempalace_patches/knowledge_graph.py missing - refuse to freeze an unpatched mempalace")
-
-# ── Vendor overlay: speaker-aware boundary chunking (convo_miner, LIVING-MEMORY)
-# Same overlay the Dockerfile applies. Stock mempalace 3.8.0 sliced a turn with
-# a hard chunk_size guillotine, cutting words/contractions mid-token and
-# dropping the speaker prefix from continuation drawers. Verified by substance:
-# the marker string must exist in the destination after the copy, or the build
-# dies here (S005 — a green check that never inspected what it froze).
-_convo_patch = os.path.join(ROOT, "vendor", "mempalace_patches", "convo_miner.py")
-if os.path.isfile(_convo_patch):
-    import mempalace as _mp2, shutil as _sh2
-    _convo_dst = os.path.join(os.path.dirname(_mp2.__file__), "convo_miner.py")
-    _sh2.copyfile(_convo_patch, _convo_dst)
-    with open(_convo_dst, encoding="utf-8") as _f:
-        assert "LIVING-MEMORY" in _f.read(), "convo_miner overlay copy failed"
-    print("mempalace patched (speaker-aware chunking) at", _convo_dst)
-else:
-    raise SystemExit(
-        "vendor/mempalace_patches/convo_miner.py missing - refuse to freeze a guillotine chunker"
-    )
+# Upstream MemPalace is frozen as published: no overlay is applied (the vendor
+# patches are gone). See the mempalace data collection below for the one
+# thing a frozen build must add by hand.
 
 # Data: ship the UI, the default soul/config, and (if present) the ONNX model.
 datas = [
@@ -154,11 +123,19 @@ for pkg in ("mempalace", "chromadb", "anthropic", "flask", "dotenv",
 for mod in ("clr", "clr_loader.ffi"):
     if mod not in hiddenimports:
         hiddenimports.append(mod)
-for pkg in ("chromadb", "mempalace"):
-    try:
-        datas += collect_data_files(pkg)
-    except Exception:
-        pass
+try:
+    datas += collect_data_files("chromadb")
+except Exception:
+    pass
+# mempalace >= 3.12 builds some packages (mempalace.palace, mempalace.mcp_server)
+# by reading their fragment .py files from disk and exec'ing them, so the frozen
+# bundle must carry the .py sources, not only the compiled modules. Without
+# them `import mempalace.palace` dies with FileNotFoundError (palace/collection.py)
+# in the frozen body. No fallback: a body that cannot open its palace must not
+# be built.
+datas += collect_data_files("mempalace", include_py_files=True)
+if not any(os.path.basename(src) == "tools_kg.py" for src, _ in datas):
+    raise SystemExit("mempalace.mcp_server fragment sources missing from the freeze")
 # tzdata ships the IANA zoneinfo database as package data — required on Windows,
 # which has no system tz db, so ZoneInfo("Europe/Stockholm") can resolve.
 try:

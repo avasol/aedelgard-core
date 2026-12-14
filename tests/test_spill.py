@@ -64,7 +64,8 @@ def test_same_text_one_row(tmp_path):
     text = _big()
     spill.maybe_spill(tmp_path, text)
     spill.maybe_spill(tmp_path, text)
-    assert spill.stats(tmp_path) == {"count": 1, "chars": len(text)}
+    assert spill.stats(tmp_path) == {"count": 1, "chars": len(text),
+                                     "reads": 0, "read_spills": 0}
 
 
 def test_never_raises(tmp_path):
@@ -73,7 +74,8 @@ def test_never_raises(tmp_path):
     text = _big()
     assert spill.maybe_spill(tmp_path, text) == text
     assert spill.read(tmp_path, "abc").startswith("[spill] no spill abc")
-    assert spill.stats(tmp_path) == {"count": 0, "chars": 0}
+    assert spill.stats(tmp_path) == {"count": 0, "chars": 0,
+                                     "reads": 0, "read_spills": 0}
 
 
 def test_read_slice_and_clamps(tmp_path):
@@ -170,3 +172,67 @@ def test_tool_defined_and_executes(tmp_path):
     out = asyncio.run(tools.execute_tool("spill_read", {"id": sid, "offset": 0, "length": 100},
                                          memory_manager=mm))
     assert out.split("\n", 1)[1] == text[:100]
+
+
+# ── per-model threshold, read-back log ────────────────────────────────────
+
+def test_threshold_for_cached_brains(monkeypatch):
+    assert spill.threshold_for("automatic") == 15000
+    assert spill.threshold_for("none") is None
+    assert spill.threshold_for("explicit_unwired") is None
+    assert spill.threshold_for(None) is None
+    monkeypatch.setenv("AEDELGARD_SPILL_THRESHOLD", "9000")
+    assert spill.threshold_for("automatic") is None  # env always wins
+
+
+def test_cached_threshold_never_exceeds_the_hard_cut():
+    src = (ROOT / "harness" / "agent.py").read_text(encoding="utf-8")
+    assert "len(result) > 15000" in src
+    assert spill._CACHED_THRESHOLD <= 15000
+
+
+def test_is_spilled():
+    assert not spill.is_spilled("short")
+    assert spill.is_spilled("head\n\n[SPILL 0c94358099d9] 5,000 chars")
+    assert not spill.is_spilled("[SPILL] no spill abc")
+    assert not spill.is_spilled(None)
+
+
+def test_reads_are_logged_and_counted(tmp_path):
+    a, b = _big(), _big(9000)
+    sa = hashlib.sha256(a.encode("utf-8")).hexdigest()[:12]
+    spill.maybe_spill(tmp_path, a)
+    spill.maybe_spill(tmp_path, b)
+    spill.read(tmp_path, sa, offset=2000)
+    spill.read(tmp_path, sa, find="alpha")
+    spill.read(tmp_path, "000000000000")  # unknown id: not a read-back
+    st = spill.stats(tmp_path)
+    assert st["count"] == 2 and st["reads"] == 2 and st["read_spills"] == 1
+    conn = sqlite3.connect(str(tmp_path / "local" / "spill.sqlite3"))
+    kinds = [r[0] for r in conn.execute("SELECT kind FROM reads ORDER BY rowid")]
+    conn.close()
+    assert kinds == ["page", "find"]
+
+
+def test_prune_drops_old_reads(tmp_path):
+    text = _big()
+    sid = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+    spill.maybe_spill(tmp_path, text)
+    spill.read(tmp_path, sid)
+    spill.prune(tmp_path, max_age_days=14, now=time.time() + 15 * 86400)
+    conn = sqlite3.connect(str(tmp_path / "local" / "spill.sqlite3"))
+    assert conn.execute("SELECT COUNT(*) FROM reads").fetchone()[0] == 0
+    conn.close()
+
+
+def test_shape_uses_cached_threshold_from_aedelsten(tmp_path, monkeypatch):
+    from harness import agent as ag
+    a = _agent(tmp_path)
+    a.model = "claude-opus-5-5"
+    text = _big(12000)
+    monkeypatch.setitem(ag._DISCOVERED_CACHING, "claude-opus-5-5", "automatic")
+    assert a._shape_tool_result("run_shell", text, "t1", "tower") == text
+    monkeypatch.setitem(ag._DISCOVERED_CACHING, "claude-opus-5-5", "none")
+    assert "SPILL" in a._shape_tool_result("run_shell", text, "t1", "tower")
+    a.model = "llama3.2:3b"  # not in the catalogue: the default
+    assert "SPILL" in a._shape_tool_result("run_shell", text, "t1", "tower")

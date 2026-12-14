@@ -44,54 +44,13 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements.txt \
     && rm -rf /wheels
 
-# ── LOCAL MEMPALACE PATCH (overlay onto the pinned pip package) ─────────────
-# Restated-fact date deliberator (single-valued predicates: named_self, etc).
-# Kept in vendor/mempalace_patches until upstreamed. Build-time self-verify.
-COPY vendor/mempalace_patches/knowledge_graph.py /tmp/kg_patch.py
-RUN python -c "import mempalace, os, shutil; \
-    dst=os.path.join(os.path.dirname(mempalace.__file__),'knowledge_graph.py'); \
-    shutil.copyfile('/tmp/kg_patch.py', dst); print('mempalace patched at', dst)" \
-    && python -c "from mempalace.knowledge_graph import SINGLE_VALUED_PREDICATES as s; \
-    assert 'named_self' in s; print('deliberator overlay verified:', sorted(s))"
-# Living Memory extension (lifecycle_status/origin/confidence + include_stale
-# stale-exclusion) — 3.8.0's rewritten miner/searcher dropped include_stale
-# entirely; without this overlay every palace search hard-fails post-upgrade.
-COPY vendor/mempalace_patches/miner.py /tmp/miner_patch.py
-COPY vendor/mempalace_patches/searcher.py /tmp/searcher_patch.py
-RUN python -c "import mempalace, os, shutil; \
-    d=os.path.dirname(mempalace.__file__); \
-    shutil.copyfile('/tmp/miner_patch.py', os.path.join(d,'miner.py')); \
-    shutil.copyfile('/tmp/searcher_patch.py', os.path.join(d,'searcher.py')); \
-    print('mempalace Living Memory patched')" \
-    && python -c "import inspect; from mempalace.searcher import search_memories; \
-    assert 'include_stale' in inspect.signature(search_memories).parameters; \
-    print('include_stale overlay verified')"
-# Speaker-aware boundary chunking (convo_miner): stock 3.8.0 sliced a turn with
-# a hard 800-char guillotine — words/contractions cut mid-token ("... I'm" ->
-# "'m thinking ...") and continuation drawers lost the speaker prefix they
-# continued (unattributed speech in multi-speaker transcripts). The overlay
-# splits on natural boundaries and re-prepends the active speaker label.
-# Verified by substance: the LIVING-MEMORY marker must land in the destination.
-COPY vendor/mempalace_patches/convo_miner.py /tmp/convo_miner_patch.py
-RUN python -c "import mempalace, os, shutil; \
-    dst=os.path.join(os.path.dirname(mempalace.__file__),'convo_miner.py'); \
-    shutil.copyfile('/tmp/convo_miner_patch.py', dst); print('convo_miner patched at', dst)" \
-    && python -c "import inspect; from mempalace import convo_miner as c; \
-    src=inspect.getsource(c); \
-    assert 'LIVING-MEMORY' in src, 'convo_miner overlay did not land'; \
-    t='Alice: '+' '.join('Sentence number %d describes the northern ridge.' % i for i in range(30)); \
-    cs=c.chunk_exchanges(t, chunk_size=800, min_chunk_size=10); \
-    assert len(cs) > 1 and all(x['content'].startswith('Alice: ') and 1 <= len(x['content']) <= 800 for x in cs), cs; \
-    print('speaker-aware chunking overlay verified:', len(cs), 'chunks')"
-# hallways.py overlay RETIRED 2026-11-05 (I-028): the vendored file was a stale
-# 3.3.x cut whose signature (wing, col, min_count) lacked `config` — while the
-# vendored miner.py CALLS it with config=. That mismatch crashed a Windows body
-# with "compute_hallways_for_wing() got an unexpected keyword argument 'config'".
-# It was also a DOWNGRADE: the pinned mempalace 3.8.0 hallways already accepts
-# config and already paginates its fetch. The old verification only asserted
-# "_BATCH" in getsource(...) — a marker the stale file carried — so it passed
-# while shipping the downgrade. Nothing is overlaid for hallways now.
-# ───────────────────────────────────────────────────────────────────────────
+# Upstream MemPalace as published: no overlay. The pinned library must open
+# its MCP server (a package whose fragments load from .py files) and carry the
+# KG supersede() the harness's single-valued rule (harness/kg_single.py) uses.
+RUN python -c "import mempalace, mempalace.mcp_server; \
+    from mempalace.knowledge_graph import KnowledgeGraph; \
+    assert hasattr(KnowledgeGraph, 'supersede'); \
+    print('stock mempalace', mempalace.__version__, 'verified')"
 
 # Application code. .dockerignore keeps keys/, .env, memory logs and bloat out.
 COPY . .

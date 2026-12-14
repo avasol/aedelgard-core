@@ -1638,7 +1638,7 @@ def create_tower(agent, scheduler=None) -> Flask:
                     # showed the 200k default regardless of its true size.
                     # Carry it through so the switch handlers below can use
                     # the live catalogue's number instead of guessing.
-                    "context_window": ctx or None,
+                    "context_window": (ctx or None) if m.get("context_window_source") != "placeholder" else None,
                     "key_env": _PROVIDER_KEY_ENV.get(provider),
                     "cost": cost,
                     # THE HONEST DIAL (2026-08-29): Aedelsten now carries two
@@ -1882,7 +1882,7 @@ def create_tower(agent, scheduler=None) -> Flask:
         if selected_provider == "fallback":
             selected_provider = os.environ.get("AGENT_PROVIDER")
         capacity = _resolve_context_window_for_ui(mid, selected_provider)
-        budget = _resolve_history_token_budget(capacity)
+        budget = _resolve_history_token_budget(capacity, mid)
         agent.context_window = capacity
         agent.history_token_budget = budget
 
@@ -2037,7 +2037,7 @@ def create_tower(agent, scheduler=None) -> Flask:
                 os.environ.update(env)
                 candidate = make_provider(vendor)
                 capacity = _resolve_context_window_for_ui(mid, target.get("provider"))
-                budget = _resolve_history_token_budget(capacity)
+                budget = _resolve_history_token_budget(capacity, mid)
                 # The atomic ring replacement is the sole commit point, written
                 # back with the SAME rule it was read (_ring_save): local ring
                 # for a local install, cloud ring (sealed under the aedk) for a

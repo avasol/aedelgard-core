@@ -33,6 +33,7 @@ __all__ = [
     "gemini_thinking_config",
     "is_gemini_thinking_400",
     "sanitize_anthropic_thinking",
+    "place_responses_system",
 ]
 
 #: Shipped api.openai.com families whose /v1/chat/completions refuses function
@@ -287,3 +288,24 @@ def sanitize_anthropic_thinking(thinking):
     cleaned = {key: value for key, value in thinking.items()
                if key in _ANTHROPIC_THINKING_KEYS}
     return cleaned or None
+
+
+#: OpenAI families that append top-level ``instructions`` AFTER ``input`` and bill
+#: them uncached on every request (GPT-6.2 and later, Astra and Sol included).
+_INSTRUCTIONS_UNCACHED_RE = re.compile(
+    r"gpt-(?:6\.(?:[2-9]|\d{2,})|(?:[7-9]|[1-9]\d+)(?:\.\d+)?)-[a-z]+(?:-[\w.]+)*", re.IGNORECASE)
+
+
+def place_responses_system(body: dict, model, sys_text: str) -> None:
+    """Put the system text where the provider caches it (/v1/responses body).
+
+    GPT-6.2+ bills ``instructions`` at the uncached rate on every call, so the
+    system goes in as a leading ``developer`` message instead: it then opens
+    the cached prefix (the implicit breakpoint sits on the last message of
+    the initial developer group). Older models keep ``instructions``.
+    """
+    if _INSTRUCTIONS_UNCACHED_RE.fullmatch(_text(model)):
+        dev = {"role": "developer", "content": [{"type": "input_text", "text": sys_text}]}
+        body["input"] = [dev] + list(body.get("input") or [])
+    else:
+        body["instructions"] = sys_text

@@ -45,6 +45,7 @@ from .thinking_preservation import (
 from .memory import MemoryManager
 from . import volatile_tail  # THE VOLATILE TAIL (docs/SPEC_volatile_tail.md)
 from . import cache_ttl  # THE LONG TIDE (docs/SPEC_cache_ttl.md)
+from . import context_ceiling as _context_ceiling  # THE MEASURED CEILING
 from .journal import ConversationJournal
 from .cascade import CascadeLedger
 from .recall_trace import RecallLedger
@@ -112,6 +113,8 @@ CONTEXT_WINDOW_OVERRIDES = {
 # THE MISSING GLOBAL (found 2026-08-29, writing test_embedded_first.py):
 # _DISCOVERED_CONTEXT_WINDOWS: populated by _run_model_discovery() to avoid NameError in outage fallback.
 _DISCOVERED_CONTEXT_WINDOWS: dict = {}
+# Aedelsten's `caching` per model id ("automatic" / "explicit_unwired" / "none").
+_DISCOVERED_CACHING: dict = {}
 
 WARN_TIER_ATTENTION = "attention"  # 90%
 WARN_TIER_URGENT = "urgent"        # 95%
@@ -204,9 +207,12 @@ def _run_model_discovery(api_key: str = "") -> None:
             models = data.get("models", data) if isinstance(data, dict) else data
             for m in models or []:
                 mid = (m.get("id") or "").lower()
-                ctx = m.get("context_window")
-                if mid and isinstance(ctx, int) and ctx > 0:
+                ctx = _context_ceiling.real_window(m)
+                _context_ceiling.remember(mid, m)
+                if mid and ctx:
                     _DISCOVERED_CONTEXT_WINDOWS.setdefault(mid, ctx)
+                if mid and isinstance(m.get("caching"), str):
+                    _DISCOVERED_CACHING[mid] = m["caching"]
     except Exception as exc:
         log.warning(f"Model discovery (aedelsten) failed: {exc}")
     log.info(f"Model discovery: {len(_DISCOVERED_CONTEXT_WINDOWS)} models loaded.")
@@ -679,7 +685,7 @@ def _resolve_max_tokens_ceiling(model: str) -> int:
     return 32_000
 
 
-def _resolve_history_token_budget(context_window: int) -> int:
+def _resolve_history_token_budget(context_window: int, model: str | None = None) -> int:
     """How many estimated tokens of conversation history to KEEP.
 
     THE MEASURED KEEP (v0.20.0): retention used to be count-based
@@ -691,11 +697,11 @@ def _resolve_history_token_budget(context_window: int) -> int:
     Default 150k, override via AGENT_HISTORY_TOKEN_BUDGET. Clamped to 70% of
     the model's context window (headroom for system prompt + tools + output)
     and to a floor of 8192 so pathological configs cannot starve the mind.
+    THE MEASURED CEILING (harness/context_ceiling.py): with `model` and an
+    Aedelsten row, the ceiling sits under the model's price step, or at a
+    share of its real window.
     """
-    env = os.environ.get("AGENT_HISTORY_TOKEN_BUDGET")
-    budget = int(env) if env and env.isdigit() else 150_000
-    ceiling = int(context_window * 0.70) if context_window > 0 else budget
-    return max(8_192, min(budget, ceiling))
+    return _context_ceiling.budget(context_window, model)[0]
 
 
 def _format_context_warning(pct: int, tier: str, tokens_used: int, window: int) -> str:
@@ -1098,9 +1104,14 @@ async def ask_human(agent, command, tier, progress, *, reason: str | None = None
 
 
 def _is_request_too_large_error(exc: Exception) -> bool:
-    """Detect HTTP 413 / request_too_large errors from Anthropic or relays."""
+    """Detect HTTP 413 / request_too_large errors from Anthropic or relays, and
+    the context-window refusals of OpenAI (context_length_exceeded, a 400) and
+    Gemini ("input token count ... exceeds the maximum number of tokens")."""
     s = str(exc).lower()
-    return "request_too_large" in s or "413" in s or "request exceeds the maximum size" in s
+    return ("request_too_large" in s or "413" in s or "request exceeds the maximum size" in s
+            or "context_length_exceeded" in s or "maximum context length" in s
+            or "prompt is too long" in s
+            or ("input token count" in s and "exceeds the maximum" in s))
 
 
 def halt_grace_s() -> float:
@@ -1312,7 +1323,7 @@ class MindAgent:
 
         self.context_window = _resolve_context_window(self.model, self.provider.name)
         # THE MEASURED KEEP: token-budget retention (see _trim_history).
-        self.history_token_budget = _resolve_history_token_budget(self.context_window)
+        self.history_token_budget = _resolve_history_token_budget(self.context_window, self.model)
         try:
             self.history_max_messages = int(
                 os.environ.get("AGENT_HISTORY_MAX_MESSAGES", "1000"))
@@ -1432,7 +1443,16 @@ class MindAgent:
             idle_s = (time.time() - stamps[channel_id]) if (
                 isinstance(stamps, dict) and channel_id in stamps) else None
             tokens_before = sum(_estimate_msg_tokens(m) for m in msgs)
-            if not rollover.should_roll(tokens_before, idle_s):
+            # THE MEASURED CEILING: "cold" follows the provider's cache TTL, and
+            # the per-model ceiling trim (deep cut) bounds a warm thread unless
+            # AEDELGARD_ROLLOVER_MAX_TOKENS asks for the old hard cap.
+            _p = getattr(getattr(self, "provider", None), "active_provider_name", None)
+            _p = _p if isinstance(_p, str) else getattr(getattr(self, "provider", None), "name", None)
+            if not rollover.should_roll(
+                    tokens_before, idle_s,
+                    idle_threshold=_context_ceiling.cache_idle_s(_p, rollover.IDLE_S),
+                    max_tokens=rollover.MAX_TOKENS if os.environ.get(
+                        "AEDELGARD_ROLLOVER_MAX_TOKENS") else 0):
                 return None
             carry = rollover.build_carry(msgs)
             if not carry:
@@ -1599,8 +1619,11 @@ class MindAgent:
             sizes, total = _compaction.maybe_auto_compact_for_trim(messages, sizes, sum(sizes), budget, _estimate_msg_tokens)
             if total <= budget and len(messages) <= hard_cap:
                 return
+            # THE MEASURED CEILING: cut DEEP, to the low-water mark, so the next
+            # turns append to a stable cached prefix instead of trimming again.
+            target = _context_ceiling.low_water(budget)
             cut, remaining = 0, total
-            while cut < len(messages) - 1 and remaining > budget:
+            while cut < len(messages) - 1 and remaining > target:
                 remaining -= sizes[cut]
                 cut += 1
             # Enforce the hard message ceiling too.
@@ -1609,8 +1632,9 @@ class MindAgent:
             if cut <= 0:
                 return
             log.info(
-                f"Token-budget trim: history ~{total} est. tokens > budget "
-                f"{budget}; cutting {cut} of {len(messages)} messages from the front"
+                f"Token-budget trim: history ~{total} est. tokens > ceiling "
+                f"{budget}; cutting {cut} of {len(messages)} messages from the front "
+                f"toward low-water {target}"
             )
 
         # Walk forward from the cut point to find a safe boundary.
@@ -1650,7 +1674,8 @@ class MindAgent:
                     bridge = _build_trim_bridge(dropped_slice)
                     if bridge:
                         messages[:] = _inject_trim_bridge(messages, bridge)
-                log.info(f"Trimmed conversation to {len(messages)} messages (cut {safe_cut} from front)")
+                log.info(f"Trimmed conversation to {len(messages)} messages (cut {safe_cut} from front), "
+                         f"~{sum(_estimate_msg_tokens(m) for m in messages)} est. tokens after")
             return
 
         # --- FALLBACK: No safe cut found via scanning ---
@@ -1692,16 +1717,33 @@ class MindAgent:
                     _resolve_context_window(model, provider.name))
         fixed = _estimate_msg_tokens(system) + _estimate_msg_tokens(tools) + max_tokens
         hard_available = capacity - fixed - 1024
-        available = min(_resolve_history_token_budget(capacity), hard_available)
+        available = min(_resolve_history_token_budget(capacity, model), hard_available)
         if available <= 0:
             raise ValueError("Destination context cannot accommodate fixed prompt and output allowance")
         from harness import inflight as _inflight
         sizes = [_estimate_msg_tokens(m) for m in history]
+        # FIT ONCE PER RUNG (THE MEASURED CEILING): while the history up to the
+        # last cut is unchanged, reuse it, so every call of the turn reads the same
+        # cached prefix instead of a front that moves on each call.
+        memo = self.__dict__.setdefault("_ladder_cuts", {})
+        key = (channel_id, getattr(provider, "name", None), model)
+        held = memo.get(key)
+        if (held and held[0] < len(history) and sum(sizes[held[0]:]) <= hard_available
+                and _context_ceiling.fingerprint(history[:held[0] + 1]) == held[1]):
+            return history[held[0]:]
+        total = sum(sizes)
+        soft = available if total <= available else _context_ceiling.low_water(available)
         cut, prepared = _inflight.fit_fallback_history(
-            history, sizes, available, hard_available, _contains_tool_result
+            history, sizes, soft, hard_available, _contains_tool_result
         )
+        memo.pop(key, None)
         if cut:
             self._stage_fallback_archive(history[:cut], channel_id)
+            if len(prepared) == len(history) - cut:
+                memo[key] = (cut, _context_ceiling.fingerprint(history[:cut + 1]))
+            log.info("Ladder fit (%s %s): ~%d -> ~%d est. tokens (ceiling %d, low-water %d), "
+                     "cut %d message(s)", getattr(provider, "name", "?"), model, total,
+                     sum(_estimate_msg_tokens(m) for m in prepared), available, soft, cut)
         return prepared
 
     def _record_fallback_capacity(self, provider, model):
@@ -1709,7 +1751,7 @@ class MindAgent:
         resolver = getattr(self, "capacity_resolver", None)
         capacity = resolver(model, provider.name) if resolver else _resolve_context_window(model, provider.name)
         self.context_window = capacity
-        self.history_token_budget = _resolve_history_token_budget(capacity)
+        self.history_token_budget = _resolve_history_token_budget(capacity, model)
 
     def _stage_fallback_archive(self, dropped: list, channel_id: str | None) -> None:
         """PURE: remember a slice to archive IF the forthcoming call lands.
@@ -2327,7 +2369,7 @@ class MindAgent:
                 provider_name = getattr(self.provider, "name", None)
                 self.context_window = (resolver(_prof_model, provider_name) if resolver
                                        else _resolve_context_window(_prof_model, provider_name))
-                self.history_token_budget = _resolve_history_token_budget(self.context_window)
+                self.history_token_budget = _resolve_history_token_budget(self.context_window, _prof_model)
         except Exception as _pm_err:
             log.debug("compass_profile model resolution: %s", _pm_err)
 
@@ -3195,8 +3237,12 @@ class MindAgent:
             if tool_name != "spill_read" and isinstance(result, str):
                 from . import spill
                 data_root = Path(self.memory.memory_dir).parent
-                result = spill.maybe_spill(data_root, result, tool=tool_name,
-                                           turn=turn_id, channel=channel_id)
+                caching = _DISCOVERED_CACHING.get(
+                    (getattr(self, "model", "") or "").lower())
+                result = spill.maybe_spill(
+                    data_root, result, tool=tool_name, turn=turn_id,
+                    channel=channel_id,
+                    threshold=spill.threshold_for(caching))
         except Exception:
             log.debug("spill failed", exc_info=True)
         if isinstance(result, str) and len(result) > 15000:

@@ -7,9 +7,11 @@ such a palace: one mind can live in several bodies, and a body that has not
 been updated yet would otherwise read, and write to, a palace stored in a
 format it does not know.
 
-This module is that guard. It ships BEFORE any body writes the marker, so
-bodies already in users' hands know to stop. A palace without a marker was
-written by an older body and opens as before.
+This module is that guard. It shipped (the bridge, 1.28.177) before any body
+wrote the marker, so bodies already in users' hands know to stop. A body on
+3.12 writes the marker when it creates a palace, and after it has upgraded an
+older one (harness/palace_upgrade.py). A palace without a marker was written by
+an older body.
 
 The marker rides inside ``palace/``, so mind archives carry it and
 ``mind_sync.restore_mind_zip`` can refuse an archive the same way.
@@ -18,11 +20,17 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import time
 from pathlib import Path
 
 log = logging.getLogger("aedelgard.palace.engine")
 
 MARKER = ".aedelgard_engine.json"
+# The embedder every Aedelgard palace was built with (ChromaDB's all-MiniLM-L6-v2,
+# bundled under packaging/common/onnx_models). Named explicitly so an upstream
+# change of default can never re-embed a palace behind the user's back.
+EMBEDDING_MODEL = "minilm"
 
 REFUSAL = ("This memory was updated by a newer Aedelgard (memory library {theirs}, "
            "this body has {ours}). Update this body to open it. Nothing was changed.")
@@ -89,11 +97,42 @@ def restore_refusal(archive: dict | None, destination: dict | None) -> str | Non
                                   theirs=theirs or "no engine marker")
 
 
+UPGRADE_FAILED_FLAG = ".aedelgard_upgrade_failed.json"
+
+
+class PalaceClosed(RuntimeError):
+    """The last upgrade of this palace failed; it stays closed until one succeeds."""
+
+
 def check(palace_dir) -> None:
-    """Raise PalaceTooNew if this body must not open *palace_dir*."""
+    """Raise PalaceTooNew if this body must not open *palace_dir*, and
+    PalaceClosed while a failed upgrade (harness/palace_upgrade.py) has it shut."""
     message = refusal(read_marker(palace_dir))
     if message:
         raise PalaceTooNew(message)
+    if (Path(palace_dir) / UPGRADE_FAILED_FLAG).is_file():
+        raise PalaceClosed("The memory update stopped and your memories were put back as they were. "
+                           "They stay closed until the update succeeds; recall uses the journal.")
+
+
+def mark(palace_dir, extra: dict | None = None) -> None:
+    """Record this library as the palace's last writer. Never raises: the
+    marker is a guard for other bodies, not a reason to fail an open."""
+    try:
+        ours = installed_version()
+        found = read_marker(palace_dir)
+        if found and found.get("library_version") == ours and not extra:
+            return
+        if not Path(palace_dir).is_dir():
+            return
+        data = {"engine": "mempalace", "library_version": ours,
+                "embedding_model": os.environ.get("MEMPALACE_EMBEDDING_MODEL", EMBEDDING_MODEL),
+                "marked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **(extra or {})}
+        tmp = Path(palace_dir) / (MARKER + ".tmp")
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        os.replace(tmp, Path(palace_dir) / MARKER)
+    except Exception as e:
+        log.warning("palace engine marker not written in %s: %s", palace_dir, e)
 
 
 _installed = False
@@ -104,12 +143,14 @@ def install_guard() -> None:
 
     Every ChromaDB client mempalace builds (its backend cache and the MCP
     server's) runs ``ChromaBackend._prepare_palace_for_open`` first, in 3.8 and
-    in 3.12. Idempotent. Never raises at install: if mempalace's shape changed,
-    it logs loudly and the palace opens unguarded rather than not at all.
+    in 3.12; after it, the palace is marked as this library's. Idempotent.
+    Never raises at install: if mempalace's shape changed, it logs loudly and
+    the palace opens unguarded rather than not at all.
     """
     global _installed
     if _installed:
         return
+    os.environ.setdefault("MEMPALACE_EMBEDDING_MODEL", EMBEDDING_MODEL)
     try:
         from mempalace.backends.chroma import ChromaBackend
         original = ChromaBackend._prepare_palace_for_open
@@ -119,7 +160,11 @@ def install_guard() -> None:
 
     def _prepare_palace_for_open(palace_path):
         check(palace_path)
-        return original(palace_path)
+        fresh = not (Path(palace_path) / "chroma.sqlite3").exists()
+        out = original(palace_path)
+        if fresh:  # an existing palace is marked only by the upgrade, after it verifies
+            mark(palace_path)
+        return out
 
     ChromaBackend._prepare_palace_for_open = staticmethod(_prepare_palace_for_open)
     _installed = True

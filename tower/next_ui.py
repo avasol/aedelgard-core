@@ -526,6 +526,12 @@ def _register_setup_routes(app: Flask, agent: Any, data_root_path: Path) -> None
     # THE OPEN DOOR: the page says when it is served off-host over plain HTTP (tower/exposure_routes.py).
     from tower.exposure_routes import register_exposure
     register_exposure(app)
+    # THE UPSTREAM WATCH: maintainer-only notice when upstream mempalace moves (tower/upstream_routes.py).
+    from tower.upstream_routes import register_upstream
+    register_upstream(app, data_root_path)
+    # THE UPGRADE, after: KG repair the user approves, backups to remove (tower/palace_upgrade_routes.py).
+    from tower.palace_upgrade_routes import register_palace_upgrade
+    register_palace_upgrade(app, data_root_path)
 
 
 def _register_extra_routes(app: Flask, data_root_path: Path) -> None:
