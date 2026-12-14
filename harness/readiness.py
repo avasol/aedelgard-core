@@ -15,6 +15,9 @@ from pathlib import Path
 
 from . import palace_io as _palace_io
 
+# Seconds to wait for the palace lock before declaring it wedged (Part 2).
+_PALACE_LOCK_PROBE_TIMEOUT = 2.0
+
 
 # ONE threshold in the body, not two that can drift apart (I-030a).
 try:
@@ -170,6 +173,17 @@ def _mine_in_flight(palace_dir) -> bool:
     """
     try:
         from . import palace_mine_guard
+        # MemPalace 3.12's real `mine_palace_<hash>.lock`: the library's own
+        # per-palace OS lock, which the legacy filenames below never match.
+        try:
+            if palace_mine_guard.probe_mine_lock(str(palace_dir)) is not None:
+                return True
+        except TypeError:
+            # probe_mine_lock forwards lock_dir= to mine_lock_candidates, so
+            # a 1-arg stand-in in tests needs candidate probing directly.
+            if any(palace_mine_guard._probe_lock_file(lock) is not None
+                   for lock in palace_mine_guard.mine_lock_candidates(str(palace_dir))):
+                return True
         # Peek the process gate without creating it (``_gate()`` would build an
         # asyncio.Lock just to ask a question; an unbuilt gate is simply open).
         if _lock_is_held(getattr(palace_mine_guard, "_MINE_GATE", None)):
@@ -299,8 +313,15 @@ def _memory(palace_path, palace_off: bool) -> dict:
     # A fresh body has no database yet — nothing to read, not a failure.
     if not (p / "chroma.sqlite3").exists():
         return _entry("memory", True, "palace reachable")
+    # NEVER block forever on a wedged palace lock: `/api/readiness` must degrade
+    # loudly in seconds, not hang every health poll behind a dead write.
     try:
-        n = _probe_palace_readable(p)
+        if not _palace_io.LOCK.acquire(timeout=_PALACE_LOCK_PROBE_TIMEOUT):
+            return _entry("memory", False, "palace lock wedged (busy)")
+        try:
+            n = _probe_palace_readable(p)
+        finally:
+            _palace_io.LOCK.release()
     except Exception:
         # The directory is there but the store cannot be read: the instrument
         # is blind. Say so — a green light over a blind instrument is the

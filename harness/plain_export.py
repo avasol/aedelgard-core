@@ -235,6 +235,12 @@ def _refuse_if_not_empty(data_root: Path) -> None:
             " (one nobody has spoken to yet)")
 
 
+def _shared_backend():
+    """ONE ChromaBackend per operation (a second instance opens a second System)."""
+    from harness.palace import _shared_chroma_backend
+    return _shared_chroma_backend()
+
+
 def _clear_seed_palace(data_root: Path) -> None:
     """Drop the first-run seed drawers so the import replaces, never mixes.
 
@@ -244,12 +250,12 @@ def _clear_seed_palace(data_root: Path) -> None:
     palace = data_root / "palace"
     if not (palace / "chroma.sqlite3").exists():
         return
-    from mempalace.backends.chroma import ChromaBackend
+    backend = _shared_backend()
 
-    client = ChromaBackend()._client(str(palace))
+    client = backend._client(str(palace))
     for name in [c.name for c in client.list_collections()]:
         if name.startswith(COLLECTION_PREFIX):
-            ChromaBackend().delete_collection(str(palace), name)
+            backend.delete_collection(str(palace), name)
 
 
 def _write_files(data_root: Path, files) -> None:
@@ -260,8 +266,6 @@ def _write_files(data_root: Path, files) -> None:
 
 
 def _write_drawers(data_root: Path, drawers, progress=None) -> None:
-    from mempalace.backends.chroma import ChromaBackend
-
     def _report(done, total):
         if progress is None:
             return
@@ -278,7 +282,7 @@ def _write_drawers(data_root: Path, drawers, progress=None) -> None:
     by_coll = {}
     for d in drawers:
         by_coll.setdefault(d["collection"], []).append(d)
-    backend = ChromaBackend()
+    backend = _shared_backend()
     done = 0
     for collection, rows in by_coll.items():
         coll = backend.get_or_create_collection(

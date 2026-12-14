@@ -146,12 +146,35 @@ def register_palace(app, agent, scheduler):
             return jsonify({"error": str(e)}), 500
 
 
+def _count_chroma_rows(db, tables, result) -> None:
+    """Fill drawers/closets from chroma.sqlite3 (embeddings → segments → collections)."""
+    if not {"collections", "segments", "embeddings"} <= set(tables):
+        return
+    # 3.12 bookkeeping rows (registry, sentinels) are not drawers.
+    from harness.palace_map import NOT_BOOKKEEPING
+    colls = {row[0]: row[1] for row in db.execute("SELECT id, name FROM collections")}
+    segs = {row[0]: row[1] for row in db.execute("SELECT id, collection FROM segments")}
+    count_sql = ("SELECT COUNT(*) FROM embeddings x WHERE x.segment_id = ?"
+                 + (" AND " + NOT_BOOKKEEPING if "embedding_metadata" in tables else ""))
+    for seg_id, coll_id in segs.items():
+        n = db.execute(count_sql, (seg_id,)).fetchone()[0]
+        cname = colls.get(coll_id, "")
+        if "journal" in cname or "closet" in cname:
+            result["closets"] += n
+        else:
+            result["drawers"] += n
+
+
+def _stats_warn(exc) -> None:
+    import logging as _log
+    _log.getLogger("tower.app").warning(f"palace-stats error: {exc}")
+
+
 def register_palace_stats(app):
     """Palace statistics."""
     from harness import palace_io
 
     @app.route("/api/palace-stats", methods=["GET"])
-    @palace_io.locked  # plain sqlite3 reads of chroma.sqlite3: see harness/palace_io.py
     def api_palace_stats():
         """MemPalace capacity snapshot — read-only SQLite, no model calls.
 
@@ -187,40 +210,28 @@ def register_palace_stats(app):
         }
         try:
             if _os.path.exists(chroma_db):
-                db = _sqlite3.connect(f"file:{chroma_db}?mode=ro", uri=True,
-                                      timeout=5.0, check_same_thread=False)
-                try:
-                    rows = db.execute(
-                        "SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-                    tables = {r[0] for r in rows}
-                    # Chroma schema: embeddings.segment_id → segments.collection → collections.name
-                    # (no collection_id column on embeddings — must join via segments)
-                    if "collections" in tables and "segments" in tables and "embeddings" in tables:
-                        colls = {row[0]: row[1] for row in
-                                 db.execute("SELECT id, name FROM collections").fetchall()}
-                        segs  = {row[0]: row[1] for row in
-                                 db.execute("SELECT id, collection FROM segments").fetchall()}
-                        coll_counts: dict = {}
-                        # 3.12 bookkeeping rows (registry, sentinels) are not drawers.
-                        from harness.palace_map import NOT_BOOKKEEPING
-                        count_sql = ("SELECT COUNT(*) FROM embeddings x WHERE x.segment_id = ?"
-                                     + (" AND " + NOT_BOOKKEEPING if "embedding_metadata" in tables else ""))
-                        for seg_id, coll_id in segs.items():
-                            n = db.execute(count_sql, (seg_id,)).fetchone()[0]
-                            coll_counts[coll_id] = coll_counts.get(coll_id, 0) + n
-                        for coll_id, n in coll_counts.items():
-                            cname = colls.get(coll_id, "")
-                            if "journal" in cname or "closet" in cname:
-                                result["closets"] += n
-                            else:
-                                result["drawers"] += n
-                    from harness.palace_hnsw_guard import (
-                        read_palace_queue_pending, read_palace_sync_threshold)
-                    result["queue_pending"] = read_palace_queue_pending(db, tables, chroma_db)
-                    result["queue_sync_threshold"] = read_palace_sync_threshold(db, tables)
-                finally:
-                    db.close()
+                # LOCK ONLY the chroma.sqlite3 reads (Part 3): the os.walk
+                # passes below must never run while the palace lock is held.
+                with palace_io.LOCK:
+                    db = _sqlite3.connect(f"file:{chroma_db}?mode=ro", uri=True,
+                                          timeout=5.0, check_same_thread=False)
+                    try:
+                        rows = db.execute(
+                            "SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                        tables = {r[0] for r in rows}
+                        # Chroma schema: embeddings.segment_id → segments.collection → collections.name
+                        # (no collection_id column on embeddings — must join via segments)
+                        _count_chroma_rows(db, tables, result)
+                        from harness.palace_hnsw_guard import (
+                            read_palace_queue_pending, read_palace_sync_threshold)
+                        result["queue_pending"] = read_palace_queue_pending(db, tables, chroma_db)
+                        result["queue_sync_threshold"] = read_palace_sync_threshold(db, tables)
+                    finally:
+                        db.close()
                 result["chroma_mb"] = round(_os.path.getsize(chroma_db) / 1e6, 1)
+        except Exception as exc:
+            _stats_warn(exc)  # an unreadable DB must not silence the size report
+        try:
 
             # HNSW index lives in subdirectories alongside chroma.sqlite3
             hnsw_bytes = 0
@@ -266,7 +277,6 @@ def register_palace_stats(app):
             result["queue_warn"] = result["queue_pending"] > result["queue_sync_threshold"]
 
         except Exception as exc:
-            import logging as _log
-            _log.getLogger("tower.app").warning(f"palace-stats error: {exc}")
+            _stats_warn(exc)
 
         return jsonify(result)

@@ -27,6 +27,8 @@ Never hold it across an ``await`` or a subprocess.
 """
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
 import functools
 import logging
 import threading
@@ -35,6 +37,35 @@ log = logging.getLogger("aedelgard.palace.io")
 
 LOCK = threading.RLock()
 _installed = False
+
+# PART 5 — THE STARVED DEFAULT POOL (2026-12-14). asyncio's default executor is
+# `min(32, cpu+4)` threads (6 on a 2-vCPU body) and httpx resolves DNS through
+# it. Six palace calls that time out abandon six worker threads blocked on
+# LOCK, the default pool is gone, and outbound brain calls die of
+# ConnectTimeout. Palace work gets its OWN bounded pool so it can never starve
+# the socket/DNS path that has nothing to do with the palace.
+PALACE_EXECUTOR_MAX_WORKERS = 4
+_executor: concurrent.futures.ThreadPoolExecutor | None = None
+_executor_lock = threading.Lock()
+
+
+def get_executor() -> concurrent.futures.ThreadPoolExecutor:
+    """The palace-only thread pool (created once, recreated if it was shut down)."""
+    global _executor
+    with _executor_lock:
+        if _executor is None or getattr(_executor, "_shutdown", False):
+            _executor = concurrent.futures.ThreadPoolExecutor(
+                max_workers=PALACE_EXECUTOR_MAX_WORKERS,
+                thread_name_prefix="palace-io",
+            )
+        return _executor
+
+
+async def to_thread(fn, /, *args, **kwargs):
+    """Await *fn* on the palace executor (never on asyncio's default pool)."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(
+        get_executor(), functools.partial(fn, *args, **kwargs))
 
 
 def locked(fn):
@@ -57,6 +88,39 @@ class _LockedBindings:
         return locked(attr) if callable(attr) else attr
 
 
+def _unify_palace_db_lock() -> None:
+    """Unify MemPalace >= 3.12's per-DB ``palace_db_lock`` with ``LOCK``.
+
+    THE WOUND (AB/BA, futex_do_wait): MemPalace 3.12 wraps its own per-DB
+    ``threading.RLock`` around Chroma writes (``update``/``upsert``) and THEN
+    reaches the Chroma bindings this module locks (order: DB then PALACE),
+    while every ``@locked`` caller of ours takes PALACE first and enters that
+    DB lock second. Two orders in one process is a permanent deadlock the
+    moment a write and a health read overlap. Pointing ``_lock_for_key`` — and
+    every key already cached in ``_locks`` — at this module's single
+    re-entrant ``LOCK`` collapses both orders into one lock, including
+    references mempalace imported by value. Best effort and idempotent:
+    MemPalace < 3.12 has no such module and simply skips; a changed shape logs
+    loudly and never raises.
+    """
+    try:
+        from mempalace.backends import _inproc_sqlite as _inproc
+    except Exception:
+        return  # MemPalace < 3.12: no per-DB palace lock exists to unify
+    try:
+        _inproc._lock_for_key = lambda _key: LOCK
+        registry = getattr(_inproc, "_registry_lock", None)
+        locks = getattr(_inproc, "_locks", None)
+        if registry is not None and isinstance(locks, dict):
+            with registry:  # rewrite what was cached before we were called
+                for key in list(locks):
+                    locks[key] = LOCK
+    except Exception as e:
+        log.error("palace lock NOT unified with mempalace's palace_db_lock "
+                  "(%s: %s): an AB/BA palace deadlock is possible",
+                  type(e).__name__, e)
+
+
 def install_chroma_lock() -> None:
     """Route every Chroma native call in this process through ``LOCK``.
 
@@ -69,6 +133,9 @@ def install_chroma_lock() -> None:
     # must not open a palace written by a newer memory library.
     from .palace_engine import install_guard
     install_guard()
+    # Part 0: runs on EVERY call (idempotent, cheap) so a MemPalace that cached
+    # a per-DB lock before we were imported is still rewritten onto LOCK.
+    _unify_palace_db_lock()
     global _installed
     if _installed:
         return

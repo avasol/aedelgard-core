@@ -134,13 +134,27 @@ def _wing_of(args: list) -> str | None:
 
 
 def _stdout(message: str) -> None:
-    """Write to stdout, best-effort (a windowed bundle may have no console)."""
+    """Write LF-only UTF-8 bytes to stdout, best-effort (a bundle may have no console).
+
+    A piped Windows stdout is cp1252 + CRLF: a text-mode write mojibakes every
+    non-ASCII character (a-umlaut etc. becomes U+FFFD once the parent decodes
+    strictly as UTF-8) and turns each LF into CRLF. Writing UTF-8 bytes to
+    ``stream.buffer`` skips BOTH text-layer translations. Streams without
+    ``.buffer`` (StringIO, some test doubles) keep the plain text write.
+    """
     try:
         stream = sys.stdout
         if stream is None:
             return
-        stream.write(message.rstrip("\n") + "\n")
-        stream.flush()
+        text = message.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n") + "\n"
+        buf = getattr(stream, "buffer", None)
+        if buf is None:
+            stream.write(text)
+            stream.flush()
+            return
+        stream.flush()  # keep text-wrapper bytes ahead of ours
+        buf.write(text.encode("utf-8"))
+        buf.flush()
     except Exception:
         pass
 
@@ -203,6 +217,29 @@ def _emit(message: str) -> None:
         pass
 
 
+def _reconfigure_stdio() -> None:
+    """Force UTF-8 + LF on the std streams so a cp1252/CRLF Windows pipe is harmless.
+
+    PYTHONIOENCODING=cp1252 (a Windows locale, or an inherited ambient env var)
+    would otherwise mojibake every non-ASCII character this worker, or the CLI it
+    drives, prints. Best-effort: a missing stream (windowed bundle) or one with no
+    reconfigure() is left alone, and a failure never becomes the error it prevents.
+    """
+    streams = (
+        (getattr(sys, "stdin", None), {"encoding": "utf-8"}),
+        (getattr(sys, "stdout", None),
+         {"encoding": "utf-8", "newline": "\n", "errors": "replace"}),
+        (getattr(sys, "stderr", None),
+         {"encoding": "utf-8", "newline": "\n", "errors": "replace"}),
+    )
+    for stream, kwargs in streams:
+        try:
+            if stream is not None and hasattr(stream, "reconfigure"):
+                stream.reconfigure(**kwargs)
+        except Exception:
+            pass
+
+
 def main(request: dict | None = None) -> int:
     """Run one request and return an exit code. NEVER lets an exception escape.
 
@@ -210,6 +247,7 @@ def main(request: dict | None = None) -> int:
     blocking OS dialog. So every failure path is caught, reported on stderr where
     one exists, and turned into a non-zero code the parent can read.
     """
+    _reconfigure_stdio()  # before sys.stdin is read: the request itself is UTF-8
     if request is None:
         try:
             request = json.load(sys.stdin)

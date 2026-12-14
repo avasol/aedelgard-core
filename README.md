@@ -33,9 +33,10 @@ Every architectural claim above is tested in the open, pre-registered **[G1 Memo
 ## Why Aedelgard is different
 
 ### Memory that scales — without bloating your prompt
-- **Verbatim Memory Palace (MemPalace).** Every conversation, decision, and log is stored
-  locally in ChromaDB alongside a temporal SQLite knowledge graph and an append-only verbatim
-  journal. Semantic recall runs on your own machine for **$0 in API tokens**.
+- **Verbatim Memory Palace (stock MemPalace 3.12).** Every conversation, decision, and log is
+  stored locally in unmodified upstream MemPalace (ChromaDB) alongside a temporal SQLite
+  knowledge graph and an append-only verbatim journal. Semantic recall runs on your own machine
+  for **$0 in API tokens**.
 - **Visible, editable recall.** Inline *Remembered* chips in chat show what the mind pulled
   into the conversation and let you update or forget a memory in one click.
 - **Temporary tool spills vs. permanent memory.** Giant tool outputs (test suites, build logs,

@@ -1186,9 +1186,8 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
             return "Logged to daily memory."
         return "Memory manager not available."
     elif name == "palace_search":
-        from . import palace
-        return await asyncio.get_running_loop().run_in_executor(
-            None,
+        from . import palace, palace_io
+        return await palace_io.to_thread(
             lambda: palace.search(
                 query=inputs["query"],
                 wing=inputs.get("wing"),
@@ -1231,13 +1230,13 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
     elif name == "thread_close":
         return _thread_close(inputs, conversation)
     elif name == "palace_add_drawer":
-        from . import palace
+        from . import palace, palace_io
         _kw = dict(content=inputs["content"], topic=inputs.get("topic"),
                    wing=inputs.get("wing", "agent"), room=inputs.get("room"),
                    origin=inputs.get("origin", "observation"),
                    confidence=inputs.get("confidence", 1.0))
         return await (palace.add_drawer(**_kw) if asyncio.iscoroutinefunction(palace.add_drawer)
-                      else asyncio.to_thread(palace.add_drawer, **_kw))
+                      else palace_io.to_thread(palace.add_drawer, **_kw))
     elif name == "palace_supersede_drawer":
         from . import palace
         return await palace.supersede_drawer(
@@ -1261,12 +1260,11 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
         from . import palace
         return await palace.wake_up(wing=inputs.get("wing"))
     elif name == "palace_taxonomy":
-        from . import palace
-        return await asyncio.get_running_loop().run_in_executor(None, palace.taxonomy)
+        from . import palace, palace_io
+        return await palace_io.to_thread(palace.taxonomy)
     elif name == "palace_kg_add":
-        from . import palace
-        return await asyncio.get_running_loop().run_in_executor(
-            None,
+        from . import palace, palace_io
+        return await palace_io.to_thread(
             lambda: palace.kg_add(
                 subject=inputs["subject"],
                 predicate=inputs["predicate"],
@@ -1275,9 +1273,8 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
             ),
         )
     elif name == "palace_kg_query":
-        from . import palace
-        return await asyncio.get_running_loop().run_in_executor(
-            None,
+        from . import palace, palace_io
+        return await palace_io.to_thread(
             lambda: palace.kg_query(
                 subject=inputs.get("subject"),
                 predicate=inputs.get("predicate"),
@@ -1285,9 +1282,8 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
             ),
         )
     elif name == "palace_kg_invalidate":
-        from . import palace
-        return await asyncio.get_running_loop().run_in_executor(
-            None,
+        from . import palace, palace_io
+        return await palace_io.to_thread(
             lambda: palace.kg_invalidate(
                 subject=inputs["subject"],
                 predicate=inputs["predicate"],
@@ -1296,26 +1292,20 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
             ),
         )
     elif name == "palace_kg_timeline":
-        from . import palace
-        return await asyncio.get_running_loop().run_in_executor(
-            None,
-            lambda: palace.kg_timeline(entity=inputs["entity"]),
-        )
+        from . import palace, palace_io
+        return await palace_io.to_thread(palace.kg_timeline, entity=inputs["entity"])
     elif name == "palace_diary_write":
-        from . import palace
-        return await asyncio.get_running_loop().run_in_executor(
-            None,
+        from . import palace, palace_io
+        return await palace_io.to_thread(
             lambda: palace.diary_write(
                 entry=inputs["entry"],
                 topic=inputs.get("topic", "general"),
             ),
         )
     elif name == "palace_diary_read":
-        from . import palace
-        return await asyncio.get_running_loop().run_in_executor(
-            None,
-            lambda: palace.diary_read(last_n=inputs.get("last_n", 10)),
-        )
+        from . import palace, palace_io
+        return await palace_io.to_thread(
+            palace.diary_read, last_n=inputs.get("last_n", 10))
     else:
         try:
             from . import ext_runtime
