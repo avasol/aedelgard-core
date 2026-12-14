@@ -8,14 +8,18 @@
 
 *Your verbatim semantic memory. Everything mined into the palace — your `config/*.md`, your daily logs, archived conversations — is searchable by meaning, not just keywords. Runs locally on this box in ChromaDB + SQLite. **Zero API tokens spent, ever.** Results are your exact words, never paraphrased.*
 
-### The structure — wings, rooms, halls, drawers
+### The structure — two orthogonal axes (WHERE and WHEN)
+
+MemPalace organizes **WHERE** a memory lives; Aedelgard's Compass stamps **WHEN** (which chapter of attention) it was filed:
 
 - **Drawer** — a single chunk of content (~200–1000 tokens). The atomic unit of palace memory.
-- **Room** — a folder-based grouping. Mined automatically from the directory layout (e.g. `memory/`, `harness/`, `tower/`).
-- **Wing** — the top-level namespace. Usually one wing per agent (e.g. `agent`).
-- **Hall** — a keyword-based auto-classification that cross-cuts rooms. Examples: `decisions`, `problems`, `milestones`. A drawer in `room=harness` might also sit in `hall=problems` if it discusses a bug.
+- **Wing** *(WHERE)* — top-level spatial namespace (e.g. a domain, repo, or person; default `agent`).
+- **Room** *(WHERE)* — a folder- or topic-based grouping inside a wing (e.g. `memory/`, `harness/`, `tower/`).
+- **Hall** *(WHERE)* — a keyword-based auto-classification that cross-cuts rooms (`decisions`, `problems`, `milestones`). A drawer in `room=harness` might also sit in `hall=problems`.
+- **Tunnel** *(WHERE)* — a MemPalace bridge connecting the same room across different wings (passive) or linking rooms explicitly.
+- **Corridor** *(WHEN)* — an Aedelgard Compass heading stamped on every drawer filed while that focus is open, preserved as a queryable chapter after it closes.
 
-So a single drawer has: a wing, a room, optionally a hall, and verbatim content.
+So a single drawer carries a spatial place (`wing` / `room` / `hall`), an optional chapter (`corridor`), and verbatim content.
 
 ### When to reach for it
 
@@ -33,14 +37,24 @@ Rule of thumb: stable block → already in context, read from memory. Dynamic bl
 ### How to call `palace_search`
 
 ```python
-palace_search(query="<natural phrase>", wing=None, room=None, hall=None, k=5)
+palace_search(
+    query="<natural phrase>",
+    corridor=None,
+    follow_tunnels=False,
+    wing=None,
+    room=None,
+    hall=None,
+    k=5,
+    include_stale=False,
+)
 ```
 
 - `query` — full phrases beat keywords. `"cost of Polly standard voice per million chars"` outperforms `"Polly cost"`.
-- `wing` — leave `None` for global search.
-- `room` — filter by folder (e.g. `room="harness"` for code-related drawers).
-- `hall` — filter by topic (e.g. `hall="decisions"` for cross-cutting recorded decisions).
+- `corridor` — scope to an active or closed Compass chapter (*when*). A thin hit here is not proof of absence — drop `corridor` to widen.
+- `follow_tunnels` — with `corridor`, also recall from the same rooms in other wings via MemPalace tunnels, in a separate section (default `False`).
+- `wing` / `room` / `hall` — scope by spatial structure (*where*). Leave `None` for global search.
 - `k` — 5 is usually enough; bump to 10–20 for broader sweeps.
+- `include_stale` — include superseded/historical drawers (default `False`).
 
 ### Reading the distance score
 
@@ -71,7 +85,7 @@ You have four ways to persist information. Choose by **intent and durability**.
 
 | Tool | Use for |
 |---|---|
-| `palace_search(query, wing=None, room=None, hall=None, k=5)` | Recall specific content by natural-language query |
+| `palace_search(query, corridor=None, follow_tunnels=False, wing=None, room=None, hall=None, k=5, include_stale=False)` | Recall specific content by natural-language query |
 | `palace_kg_query(subject=None, predicate=None, object=None)` | Look up structured facts — who/what/when, filtered |
 | `palace_kg_timeline(entity)` | See the full history of a specific entity (current + invalidated) |
 | `palace_diary_read(last_n=10)` | Read your own past reflections — your voice to yourself |

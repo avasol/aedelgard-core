@@ -1,12 +1,13 @@
 {
-  "version": "1.28.179-mind",
-  "name": "Corridor tunnel recall and Tower /drone fix",
-  "codename": "Corridor tunnel recall and Tower /drone fix",
+  "version": "1.28.180-mind",
+  "name": "Palace lock safety, Constitution & UTF-8 worker fix",
+  "codename": "Palace lock safety, Constitution & UTF-8 worker fix",
   "date": "2026-12-14",
-  "summary": "Corridor-scoped memory recall can now follow MemPalace tunnels into related places, and the Tower /drone command no longer throws a DOM error when clearing its pending status row.",
+  "summary": "Eliminates the MemPalace 3.12 AB/BA lock deadlock with a single Chroma client and dedicated palace executor, forces UTF-8/LF pipes in the Palace worker on Windows, and updates the Constitution and default skills for MemPalace 3.12.",
   "lines": [
-    "Corridor recall can follow MemPalace tunnels when direct hits are sparse, surfacing related places across wings while keeping corridor chapters and spatial structure orthogonal.",
-    "Tunnel graph reads are serialized under the Palace I/O lock and honour the include_stale flag consistently.",
-    "Tower chat /drone command removes its pending status row via its own parentNode, fixing the NotFoundError when messages re-parent."
+    "Unifies MemPalace's in-process SQLite write lock with the Palace I/O lock, enforces a single-client invariant, moves Palace stats directory walks outside the lock, and isolates Palace calls onto a dedicated executor.",
+    "Forces UTF-8 and LF-only stdio in palace_worker and UTF-8 LF writes for wake_up.md, fixing Windows mojibake and doubled line endings.",
+    "Updates the Palace Protocol, default skills, TOOLS.md, and README for stock MemPalace 3.12 and orthogonal corridor-vs-wing recall.",
+    "Refreshes Linux and macOS shell lock snapshots from the v0.28.6 Shell release."
   ]
 }

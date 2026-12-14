@@ -56,6 +56,7 @@ palace_io.install_chroma_lock()
 # chunking helpers included) are re-exported here: callers and tests reach for
 # them through harness.palace, and the body ships that surface.
 from . import palace_diary
+from .palace_stdio import _lf, _run_mempalace  # noqa: F401  (re-exported pipe helpers)
 # The scoped (hall/corridor) direct-chroma search lives in harness/palace_scoped.py
 # — extracted so this file and search() stay under the code-health ceilings. The
 # names are bound HERE as well as the module, so both `palace.scoped_vector_search`
@@ -167,67 +168,10 @@ def _reap_process_sync(proc) -> None:
     except Exception:
         pass
 
-
-async def _run_mempalace(args: list[str], timeout: int) -> tuple[int, str, str]:
-    """Run a mempalace operation, returning (returncode, stdout, stderr).
-
-    The operation ALWAYS runs in a separate OS process (``palace_worker.py`` via
-    ``_mempalace_worker_command()``) — there is deliberately NO in-process route,
-    so a memory operation can never keep running inside the viewport / GUI
-    process after its timeout. The request is written to the worker's stdin as
-    JSON, stdin is closed, and the output is awaited with *timeout*.
-
-    The child is spawned with ``subprocess.Popen`` and driven from a worker
-    thread (``asyncio.to_thread``) rather than ``create_subprocess_exec``: a task
-    whose FIRST await is ``create_subprocess_exec`` and that is cancelled during
-    loop shutdown wedges the event loop in ``select`` forever (reproduced
-    minimally, independent of palace logic).
-
-    On timeout OR cancellation the child is killed and waited on (synchronously)
-    before the timeout/cancel is re-raised, so no orphan holds the palace lock.
-    `args` excludes the program name (e.g. ["mine", "/path", "--wing", "agent"]).
-    """
-    import subprocess as _subprocess
-    request = json.dumps({"args": list(args), "palace": _palace_path()}).encode("utf-8")
-    kw = {}
-    if os.name == "nt":
-        kw["creationflags"] = getattr(_subprocess, "CREATE_NO_WINDOW", 0)
-    proc = _subprocess.Popen(
-        _mempalace_worker_command(),
-        stdin=_subprocess.PIPE,
-        stdout=_subprocess.PIPE,
-        stderr=_subprocess.PIPE,
-        **kw,
-    )
-    try:
-        # communicate() writes the request, closes stdin, and reads to EOF —
-        # all inside a worker thread, so the event loop is never blocked and a
-        # teardown-cancellation cannot wedge it.
-        out, err = await asyncio.wait_for(
-            asyncio.to_thread(proc.communicate, request), timeout=timeout)
-    except (asyncio.TimeoutError, asyncio.CancelledError):
-        # wait_for cancels only the AWAIT, not the child. Contain the operation
-        # to this one call — no orphan holding the palace lock.
-        _reap_process_sync(proc)
-        raise
-    return (proc.returncode,
-            out.decode(errors="replace"),
-            err.decode(errors="replace"))
-
-
 async def _run_mempalace_direct(
     args: list[str], timeout: int
 ) -> tuple[int, str, str] | None:
-    """Translate a mempalace CLI args list into a direct Python API call.
-
-    Returns (rc, stdout, stderr) on success, or None to signal 'not handled'
-    (caller falls through to subprocess / in-process CLI paths).
-
-    Handles `mine <dir> [--wing W] [--agent A] [--mode M] [--extract E]` and
-    `wake-up [--wing W]` — the latter read-only, from the curated L1 generator
-    when the palace has a chroma.sqlite3 (see harness/palace_wakeup.py).
-    Anything else returns None (not handled).
-    """
+    """Translate a mempalace CLI args list into a direct Python API call."""
     if not args:
         return None
 
@@ -254,7 +198,7 @@ async def _run_mempalace_direct(
             from mempalace.layers import MemoryStack
             return MemoryStack(palace_path=palace).wake_up(wing=wing)
 
-        text = await asyncio.wait_for(asyncio.to_thread(_do_wakeup), timeout=timeout)
+        text = await asyncio.wait_for(palace_io.to_thread(_do_wakeup), timeout=timeout)
         return (0, text, "")
 
     # ── mine ─────────────────────────────────────────────────────
@@ -305,7 +249,7 @@ async def _run_mempalace_direct(
             except Exception as e:
                 return (1, f"{type(e).__name__}: {e}")
 
-        rc, out = await asyncio.wait_for(asyncio.to_thread(_do_mine), timeout=timeout)
+        rc, out = await asyncio.wait_for(palace_io.to_thread(_do_mine), timeout=timeout)
         return (rc, out, "")
 
     return None  # unrecognised command — caller falls through
@@ -743,6 +687,7 @@ def search(
 
 # ─── Archival ──────────────────────────────────────────────────────
 
+@palace_io.locked
 def _refresh_chroma_view() -> None:
     """Make miner writes visible to THIS long-lived process immediately.
 
@@ -812,19 +757,19 @@ async def mine_batch_dir(
         # Miner wrote embeddings: drop chromadb's System cache (see _refresh_chroma_view).
         _refresh_chroma_view()
         try:
-            await asyncio.to_thread(_prune_stale_chroma_locks, _palace_path())
+            await palace_io.to_thread(_prune_stale_chroma_locks, _palace_path())
         except Exception as e:
             log.warning(f"stale chroma lock prune failed for {batch_dir}: {e}")
         # COMPASS: stamp drawers mined under an open corridor (in-place metadata).
         try:
-            await asyncio.to_thread(_stamp_corridor_for_batch, batch_dir, stamp_paths)
+            await palace_io.to_thread(_stamp_corridor_for_batch, batch_dir, stamp_paths)
         except Exception as e:
             log.warning(f"corridor stamp failed for {batch_dir}: {e}")
         try:  # PROVENANCE from the drawer header (harness/palace_provenance.py)
-            await asyncio.to_thread(palace_provenance.stamp_batch, batch_dir, stamp_paths, _drawers_collection)
+            await palace_io.to_thread(palace_provenance.stamp_batch, batch_dir, stamp_paths, _drawers_collection)
         except Exception as e:
             log.warning(f"provenance stamp failed for {batch_dir}: {e}")
-        await asyncio.to_thread(flush_palace_hnsw_if_needed, _palace_path())
+        await palace_io.to_thread(flush_palace_hnsw_if_needed, _palace_path())
     _once, _ensure_settled = mine_guard.with_settle(_once, _settle)
     LAST_MINE_DIAGNOSIS = diag = await mine_guard.guarded_mine(_once, label=f"mine {Path(batch_dir).name}")
     if diag.kind == "ok":
@@ -1500,13 +1445,13 @@ async def add_drawer(
             return True
 
         fast_ok = await asyncio.wait_for(
-            asyncio.to_thread(_fast_embed),
+            palace_io.to_thread(_fast_embed),
             timeout=30,  # generous but finite — never hang the cascade
         )
         if fast_ok:
             # Shared in-process client already carries the drawer; keep _clients warm.
             try:
-                await asyncio.to_thread(_stamp_corridor_for_batch, batch_dir)
+                await palace_io.to_thread(_stamp_corridor_for_batch, batch_dir)
             except Exception:
                 pass
             asyncio.ensure_future(refresh_wake_up_cache())
@@ -1517,6 +1462,11 @@ async def add_drawer(
         if type(_fe).__name__ == "MineAlreadyRunning" or "is held by PID" in str(_fe):
             LAST_MINE_DIAGNOSIS = diag = mine_guard.classify_failure(1, "", str(_fe))
             return mine_guard.defer_drawer_batch(batch_dir, diag, archive_root=_archive_root(), wing=wing)
+        if isinstance(_fe, TimeoutError):
+            LAST_MINE_DIAGNOSIS = diag = mine_guard.classify_failure(
+                1, "", "fast draw timed out waiting on the palace lock")
+            log.warning("Fast-draw timed out (%s) — deferring batch %s", LAST_FAST_DRAW_ERROR, batch_dir.name)
+            return mine_guard.defer_drawer_batch(batch_dir, diag, archive_root=_archive_root(), wing=wing)
         log.warning("Fast-draw path failed (%s) — falling back to mine_batch_dir (failures so far: %d)",
                     LAST_FAST_DRAW_ERROR, FAST_DRAW_FAILURES)
         fast_ok = False
@@ -1526,7 +1476,7 @@ async def add_drawer(
         return mine_guard.deferred_drawer_message(LAST_MINE_DIAGNOSIS, batch_dir, depth)
     # Verify by substance: exit codes lie — confirm the drawer is actually
     # visible to THIS process before claiming immediate recall.
-    visible = await asyncio.to_thread(_drawer_visible, str(target_dir / fname))
+    visible = await palace_io.to_thread(_drawer_visible, str(target_dir / fname))
     return (
         f"Filed to palace: wing=`{wing}`"
         + (f", room=`{room}`" if room else "")
@@ -1556,8 +1506,12 @@ def _drawer_visible(source_file: str) -> bool:
 # LIVING-MEMORY EXTENSION
 
 
+_FALLBACK_CHROMA_BACKEND = None
+
+
 def _shared_chroma_backend():
     """Return a shared ChromaBackend instance, reusing the palace default if available."""
+    global _FALLBACK_CHROMA_BACKEND
     from mempalace.backends.chroma import ChromaBackend
     try:
         from mempalace import palace as _mp_palace
@@ -1566,7 +1520,11 @@ def _shared_chroma_backend():
             return b
     except Exception:
         pass
-    return ChromaBackend()
+    with palace_io.LOCK:
+        if _FALLBACK_CHROMA_BACKEND is None or getattr(
+                _FALLBACK_CHROMA_BACKEND, "_closed", False):
+            _FALLBACK_CHROMA_BACKEND = ChromaBackend()
+        return _FALLBACK_CHROMA_BACKEND
 
 
 def _drawers_collection():
@@ -1844,7 +1802,10 @@ async def refresh_wake_up_cache(*, prefer_worker: bool = False) -> bool:
         if rc != 0:
             log.warning(f"Wake-up refresh rc={rc}: {err[:400]}")
             return False
-        out_path.write_text(out, encoding="utf-8")
+        # newline="\n" keeps the LF-only bytes: the default translation would
+        # turn every LF into os.linesep (CRLF on Windows) and double the CR.
+        out_path.write_text(_lf(out), encoding="utf-8", newline="\n")
+
         log.info(f"Wake-up cache refreshed ({len(out)} bytes at {out_path})")
         return True
     except asyncio.TimeoutError:
@@ -2170,8 +2131,7 @@ def boot_noise_purge():
         except Exception:
             pass
         try:
-            from mempalace.backends.chroma import ChromaBackend
-            coll = ChromaBackend().get_collection(str(palace), "mempalace_drawers")
+            coll = _shared_chroma_backend().get_collection(str(palace), "mempalace_drawers")
             size = sum(p.stat().st_size for p in palace.rglob("*") if p.is_file())
             if shutil.disk_usage(palace.parent).free > 2 * size:
                 snap = palace.parent / f"{palace.name}.pre-noise-purge-{stamp}"
