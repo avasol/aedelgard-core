@@ -1156,11 +1156,9 @@ class AedelgardProvider:
         import httpx
         self.broker_url = (broker_url or os.environ.get("AEDELGARD_BROKER_URL", "")).rstrip("/")
         self.aedk = aedk or os.environ.get("AEDELGARD_AEDK", "")
-        self.device_fingerprint = (
-            device_fingerprint
-            or os.environ.get("AEDELGARD_DEVICE_FINGERPRINT", "")
-            or self._stable_fingerprint()
-        )
+        self.device_fingerprint = (device_fingerprint
+                                   or os.environ.get("AEDELGARD_DEVICE_FINGERPRINT", "")
+                                   or self._stable_fingerprint())
         # A pre-minted token (legacy/advanced) short-circuits self-minting.
         self.device_token = device_token or os.environ.get("AEDELGARD_DEVICE_TOKEN", "")
         if not self.broker_url:
@@ -1176,11 +1174,9 @@ class AedelgardProvider:
             )
         self._httpx = httpx
         # NOTE: do NOT cache an httpx.AsyncClient on self here. The Tower serves
-        # each chat request on its own short-lived asyncio event loop, which is
-        # closed when the request ends. An AsyncClient binds to the loop alive at
-        # construction time, so a cached client raises "Event loop is closed" on
-        # the next request. We open a fresh client per complete() call instead,
-        # which always binds to the current running loop.
+        # each chat request on its own short-lived loop; a client bound to the
+        # loop alive at construction raises "Event loop is closed" on the next
+        # request. We open a fresh client per complete() — always the live loop.
 
     @staticmethod
     def _stable_fingerprint() -> str:
@@ -2000,6 +1996,15 @@ class FallbackProvider:
         rung = self._rungs[self._active]    # the brain itself, not the ladder
         return getattr(rung.get(), "name", None) or rung.label.split(":", 1)[0]
 
+    # The REAL serving vendor; the wrapper's own 'fallback' name is dispatch only.
+    @property
+    def serving_provider_name(self) -> str:
+        return getattr(self._last_used, "name", None) or self.active_provider_name
+
+    @property
+    def using_fallback(self) -> bool:
+        return self._active != 0
+
     async def complete(self, *, model, max_tokens, system, tools, messages,
                        thinking=None, prepare_request=None, on_success=None):
         start = self._active
@@ -2014,9 +2019,8 @@ class FallbackProvider:
             provider = rung.get()
             if provider is None:
                 continue
-            attempt_messages = messages
-            if prepare_request is not None:
-                attempt_messages = prepare_request(provider, rung.model or model, messages)
+            attempt_messages = messages if prepare_request is None else prepare_request(
+                provider, rung.model or model, messages)
             try:
                 raw = await provider.complete(
                     model=rung.model or model, max_tokens=max_tokens,
@@ -2036,18 +2040,15 @@ class FallbackProvider:
             self._last_used = provider
             if i != self._active:
                 if i == 0:
-                    log.warning("Fallback: primary %s RECOVERED — promoting back",
-                                rung.label)
+                    log.warning("Fallback: primary %s RECOVERED — back", rung.label)
                     self._demoted_at = None
                 else:
-                    log.warning("Fallback: DOWNGRADED to %s (was %s). One cold "
-                                "cache-write, then warm again.",
+                    log.warning("Fallback: DOWNGRADED to %s (was %s). One cold cache-write.",
                                 rung.label, self._rungs[self._active].label)
                     self._demoted_at = time.monotonic()
                 self._active = i
             return raw
-        raise last_exc if last_exc is not None else RuntimeError(
-            "FallbackProvider: no usable rungs")
+        raise last_exc if last_exc is not None else RuntimeError("no usable rungs")
 
     def usage(self, raw) -> Usage:
         provider = self._last_used or self._rungs[0].get()
@@ -2170,9 +2171,8 @@ def _make_single(name: str, *, anthropic_client=None,
 def make_provider(provider_name: str | None = None, *,
                   anthropic_client=None, api_key: str | None = None) -> LLMProvider:
     """Select a provider. Defaults to 'anthropic' so the live hot path is
-    unchanged unless AGENT_PROVIDER is explicitly set to something else.
-    If AGENT_MODEL_FALLBACKS is set, wraps the primary in a FallbackProvider
-    ladder so closed/throttled models step down gracefully."""
+    unchanged unless AGENT_PROVIDER says otherwise. AGENT_MODEL_FALLBACKS wraps
+    the primary in a FallbackProvider ladder so throttled models step down."""
     name = (provider_name or os.environ.get("AGENT_PROVIDER") or "anthropic").lower()
     base = _make_single(name, anthropic_client=anthropic_client, api_key=api_key)
 

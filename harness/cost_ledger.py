@@ -70,7 +70,7 @@ def is_cold(cache_write, cache_read) -> bool:
 
 
 def record(memory_dir, model, provider, usage, channel=None, corridor=None,
-           prefix_fp=None, cold=None):
+           prefix_fp=None, cold=None, fallback: bool = False):
     """Append ONE JSON line for this call. Never raises.
 
     When ``channel`` / ``corridor`` are given (non-empty), the row gains those
@@ -99,6 +99,8 @@ def record(memory_dir, model, provider, usage, channel=None, corridor=None,
             row["prefix_fp"] = str(prefix_fp)
         if cold is not None:
             row["cold"] = bool(cold)
+        if fallback:
+            row["fallback"] = True   # only when the call ran on a demoted rung
         path = _ledger_path(memory_dir)
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as fh:

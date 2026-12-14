@@ -15,8 +15,12 @@ from pathlib import Path
 
 from . import palace_io as _palace_io
 
-# Seconds to wait for the palace lock before declaring it wedged (Part 2).
+# Seconds to wait for the palace lock before asking WHO holds it (Part 2).
 _PALACE_LOCK_PROBE_TIMEOUT = 2.0
+
+# Past this, even a NAMED operation is no longer "busy work" — it is stalled.
+# Below it, archiving/mining/indexing must never flash the Tower red.
+_PALACE_LOCK_WEDGE_SECONDS = 120.0
 
 
 # ONE threshold in the body, not two that can drift apart (I-030a).
@@ -300,6 +304,30 @@ def _probe_hnsw_status(palace_dir) -> dict | None:
     return verdict
 
 
+def _palace_busy_entry() -> dict:
+    """The memory verdict when `LOCK` could not be taken: busy work or a wedge?
+
+    A tracked holder (`palace_io.hold` / `@locked`) younger than
+    `_PALACE_LOCK_WEDGE_SECONDS` is legitimate work, so memory stays OK and the
+    status line says calmly what is happening. An older tracked holder, or an
+    untracked raw `with palace_io.LOCK:` caller we cannot name, is a wedge.
+    """
+    try:
+        holder = _palace_io.active_lock_holder()
+    except Exception:
+        holder = None
+    if not isinstance(holder, dict):
+        return _entry("memory", False, "palace lock wedged (busy)")
+    try:
+        elapsed = float(holder.get("elapsed", 0.0))
+    except Exception:
+        return _entry("memory", False, "palace lock wedged (busy)")
+    op = holder.get("op") or "palace work"
+    if elapsed < _PALACE_LOCK_WEDGE_SECONDS:
+        return _entry("memory", True, f"palace busy ({op})")
+    return _entry("memory", False, f"palace lock wedged ({op}, {int(elapsed)}s)")
+
+
 def _memory(palace_path, palace_off: bool) -> dict:
     if palace_off:
         return _entry("memory", False, "off by choice")
@@ -317,7 +345,9 @@ def _memory(palace_path, palace_off: bool) -> dict:
     # loudly in seconds, not hang every health poll behind a dead write.
     try:
         if not _palace_io.LOCK.acquire(timeout=_PALACE_LOCK_PROBE_TIMEOUT):
-            return _entry("memory", False, "palace lock wedged (busy)")
+            # Name the holder before judging it, and never probe HNSW here: that
+            # probe needs `LOCK` and would block behind the very work we just saw.
+            return _palace_busy_entry()
         try:
             n = _probe_palace_readable(p)
         finally:

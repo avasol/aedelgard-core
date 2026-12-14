@@ -1,13 +1,11 @@
 {
-  "version": "1.28.180-mind",
-  "name": "Palace lock safety, Constitution & UTF-8 worker fix",
-  "codename": "Palace lock safety, Constitution & UTF-8 worker fix",
+  "version": "1.28.181-mind",
+  "name": "Fallback provider display & calm readiness busy status",
+  "codename": "Fallback provider display & calm readiness busy status",
   "date": "2026-12-14",
-  "summary": "Eliminates the MemPalace 3.12 AB/BA lock deadlock with a single Chroma client and dedicated palace executor, forces UTF-8/LF pipes in the Palace worker on Windows, and updates the Constitution and default skills for MemPalace 3.12.",
+  "summary": "Shows the active serving vendor instead of internal 'fallback' labels in the Tower Brain status, cost ledger, and mission telemetry, and distinguishes normal Palace indexing holds from genuine lock wedges in readiness.",
   "lines": [
-    "Unifies MemPalace's in-process SQLite write lock with the Palace I/O lock, enforces a single-client invariant, moves Palace stats directory walks outside the lock, and isolates Palace calls onto a dedicated executor.",
-    "Forces UTF-8 and LF-only stdio in palace_worker and UTF-8 LF writes for wake_up.md, fixing Windows mojibake and doubled line endings.",
-    "Updates the Palace Protocol, default skills, TOOLS.md, and README for stock MemPalace 3.12 and orthogonal corridor-vs-wing recall.",
-    "Refreshes Linux and macOS shell lock snapshots from the v0.28.6 Shell release."
+    "Reports the real serving vendor on primary and fallback rungs across /api/model, chat Brain status, cost ledger entries, and mission telemetry, keeping standby fallback rungs quiet until active.",
+    "Tracks active Palace lock holders with operation name and acquire timestamp so /api/readiness shows a calm busy status during normal indexing and reserves wedged alerts for stalls exceeding 120 seconds."
   ]
 }

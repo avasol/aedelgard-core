@@ -42,6 +42,30 @@ def _journal_decisions(journal_dir: Path) -> list[dict[str, Any]]:
     return found
 
 
+_MODEL_VENDOR_PREFIXES = (
+    ("claude", "anthropic"), ("gemini", "gemini"), ("gpt", "openai"),
+    ("o1", "openai"), ("o3", "openai"), ("o4", "openai"),
+    ("mistral", "mistral"), ("grok", "xai"), ("deepseek", "deepseek"),
+)
+
+
+def _row_vendor(row: dict) -> str:
+    """The REAL vendor for a ledger row — never the internal 'fallback' name.
+
+    A row written before SPEC_fallback_provider_display can carry
+    provider == "fallback" (the wrapper's dispatch name). The model id is the
+    honest witness we resolve from, so the feed never says "fallback/...".
+    """
+    provider = row.get("provider") or "unknown"
+    if provider != "fallback":
+        return provider
+    model = str(row.get("model", "") or "").lower()
+    for prefix, vendor in _MODEL_VENDOR_PREFIXES:
+        if model.startswith(prefix):
+            return vendor
+    return "unknown"
+
+
 def collect_mission_events(data_root: Path, limit: int = 30) -> list[dict[str, Any]]:
     """Collect all mission events from the data root, balanced across families."""
     data_root = Path(data_root)
@@ -112,12 +136,13 @@ def collect_mission_events(data_root: Path, limit: int = 30) -> list[dict[str, A
             try:
                 row = json.loads(line)
                 model = row.get("model", "unknown")
-                provider = row.get("provider", "unknown")
+                provider = _row_vendor(row)
                 input_tokens = row.get("input", 0)
                 output_tokens = row.get("output", 0)
                 events_by_kind["brain.thinking"].append({
                     "kind": "brain.thinking",
-                    "title": f"Brain thinking: {provider}/{model}",
+                    "title": f"Brain thinking: {provider}/{model}" + (
+                        " (fallback)" if row.get("fallback") else ""),
                     "detail": f"in={input_tokens} out={output_tokens} tokens",
                     "ts": row.get("ts", ""),
                 })
