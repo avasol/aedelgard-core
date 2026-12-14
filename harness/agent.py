@@ -2002,7 +2002,7 @@ class MindAgent:
             cost_ledger.record(
                 self.memory.memory_dir,
                 tier_routing.rhythm_model(self, channel_id) or self.model,
-                getattr(self.provider, "name", ""),
+                self._serving_vendor()[0],
                 self.last_usage,
                 channel=channel_id,
                 corridor=corridor,
@@ -2011,9 +2011,30 @@ class MindAgent:
                     self.last_usage.get("cache_write"),
                     self.last_usage.get("cache_read"),
                 ),
+                fallback=self._serving_vendor()[1],
             )
         except Exception:
             log.debug("Could not append to the lifetime ledger", exc_info=True)
+
+    def _serving_vendor(self):
+        """(vendor, on_fallback) for the brain that ACTUALLY answered this turn.
+
+        The internal FallbackProvider wrapper is named 'fallback'; that name is
+        dispatch only and must never reach the ledger, media or the UI
+        (SPEC_fallback_provider_display)."""
+        prov = getattr(self, "provider", None)
+        name = getattr(prov, "serving_provider_name", None) or ""
+        if not name or name == "fallback":
+            name = getattr(prov, "active_provider_name", None) or ""
+        if not name or name == "fallback":
+            label = getattr(prov, "active_label", None) or ""
+            name = label.split(":", 1)[0] if label else ""
+        if not name or name == "fallback":
+            name = getattr(prov, "name", "") or ""
+        demoted = getattr(prov, "using_fallback", None)
+        if not isinstance(demoted, bool):
+            demoted = getattr(prov, "_active", 0) != 0
+        return ("" if name == "fallback" else name), demoted
 
     def _collect_turn_media(self, channel_id, messages, start_idx):
         """Ids of media made this turn (from tool_result blocks), storing the
@@ -2721,7 +2742,7 @@ class MindAgent:
                         try:
                             from harness import media as _media
                             _media.annotate_turn(self.memory.memory_dir, _ids, channel_id,
-                                                 turn_id, f"{getattr(self.provider, 'name', '')}:{self.model}")
+                                                 turn_id, f"{self._serving_vendor()[0]}:{self.model}")
                             _media.settle_turn(self.memory.memory_dir, messages, _turn_start_idx)
                         except Exception:
                             log.debug("media annotate/settle failed", exc_info=True)
@@ -2875,7 +2896,7 @@ class MindAgent:
                     try:
                         from harness import media as _media
                         _media.annotate_turn(self.memory.memory_dir, _ids, channel_id,
-                                             turn_id, f"{getattr(self.provider, 'name', '')}:{self.model}")
+                                             turn_id, f"{self._serving_vendor()[0]}:{self.model}")
                         _media.settle_turn(self.memory.memory_dir, messages, _turn_start_idx)
                     except Exception:
                         log.debug("media annotate/settle failed", exc_info=True)

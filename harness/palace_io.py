@@ -29,14 +29,80 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import contextlib
 import functools
 import logging
 import threading
+import time
 
 log = logging.getLogger("aedelgard.palace.io")
 
 LOCK = threading.RLock()
 _installed = False
+
+# WHOSE WORK IS ON THE PALACE RIGHT NOW (calm readiness). A legitimate long
+# hold — archiving, mining, indexing a Chroma batch under memory pressure — is
+# not a wedge, but a bare `LOCK.acquire(timeout=...)` failure cannot tell the
+# difference. So tracked holds (``hold(op)`` and everything routed through
+# ``@locked``) publish their op name, monotonic start and thread in this tiny
+# side table. It has its OWN lock: readers (`/api/readiness`) must never touch
+# `LOCK` to ask the question, or the question itself would block.
+_HOLDER_META_LOCK = threading.Lock()
+_holder: dict | None = None    # {"op": str, "since": float, "thread": str}
+_holder_depth = 0              # nesting depth of tracked holds on this process
+
+
+def active_lock_holder() -> dict | None:
+    """The tracked operation holding ``LOCK``, or ``None``. Never blocks on LOCK.
+
+    Returns ``{"op", "since", "elapsed", "thread"}`` when a tracked hold is in
+    flight and ``None`` when ``LOCK`` is free or held by an untracked raw
+    ``with palace_io.LOCK:`` caller (whose work we cannot name).
+    """
+    with _HOLDER_META_LOCK:
+        holder = _holder
+    if not isinstance(holder, dict):
+        return None
+    since = holder.get("since", 0.0)
+    try:
+        elapsed = time.monotonic() - float(since)
+    except Exception:
+        return None
+    return {"op": holder.get("op") or "busy", "since": since,
+            "elapsed": max(0.0, elapsed), "thread": holder.get("thread") or ""}
+
+
+@contextlib.contextmanager
+def hold(op: str):
+    """Hold ``LOCK`` for *op*, publishing it as the active palace operation.
+
+    The OUTERMOST tracked hold owns the record: nested ``hold()`` calls (or
+    ``@locked`` functions calling each other) keep the outer op and timestamp,
+    and the record is cleared only when the outermost hold exits.
+    """
+    global _holder, _holder_depth
+    LOCK.acquire()
+    try:
+        with _HOLDER_META_LOCK:
+            if _holder_depth == 0:
+                _holder = {"op": str(op) or "palace work",
+                           "since": time.monotonic(),
+                           "thread": threading.current_thread().name}
+            _holder_depth += 1
+    except BaseException:
+        LOCK.release()
+        raise
+    try:
+        yield
+    finally:
+        try:
+            with _HOLDER_META_LOCK:
+                if _holder_depth > 0:
+                    _holder_depth -= 1
+                    if _holder_depth == 0:
+                        _holder = None
+        finally:
+            LOCK.release()
 
 # PART 5 — THE STARVED DEFAULT POOL (2026-12-14). asyncio's default executor is
 # `min(32, cpu+4)` threads (6 on a 2-vCPU body) and httpx resolves DNS through
@@ -68,13 +134,23 @@ async def to_thread(fn, /, *args, **kwargs):
         get_executor(), functools.partial(fn, *args, **kwargs))
 
 
-def locked(fn):
-    """Run *fn* under the palace lock (for plain functions, never coroutines)."""
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        with LOCK:
-            return fn(*args, **kwargs)
-    return wrapper
+def locked(fn=None, *, op: str | None = None):
+    """Run *fn* under the palace lock (for plain functions, never coroutines).
+
+    Usable bare (``@locked`` — unchanged behaviour) or named
+    (``@locked(op="searching")``). Either way the call registers an active
+    holder, so `/api/readiness` can name the work instead of crying "wedged".
+    """
+    def _decorate(func):
+        name = op or getattr(func, "__name__", "palace call")
+
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            with hold(name):
+                return func(*args, **kwargs)
+        return wrapper
+
+    return _decorate if fn is None else _decorate(fn)
 
 
 class _LockedBindings:
@@ -85,7 +161,7 @@ class _LockedBindings:
 
     def __getattr__(self, name):
         attr = getattr(self._inner, name)
-        return locked(attr) if callable(attr) else attr
+        return locked(attr, op=name) if callable(attr) else attr
 
 
 def _unify_palace_db_lock() -> None:

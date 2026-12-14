@@ -179,7 +179,7 @@ def test_api_model_plain_provider():
 
 def test_api_model_reports_the_ladder():
     d = _client(_LadderStub()).get("/api/model").get_json()
-    assert d["provider"] == "fallback"
+    assert d["provider"] == "gemini"
     assert d["ladder"]["rungs"] == ["anthropic:claude-fable-5",
                                     "gemini:gemini-3.1-pro"]
     assert d["ladder"]["active"] == "gemini:gemini-3.1-pro"

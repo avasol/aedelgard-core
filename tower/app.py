@@ -1903,9 +1903,8 @@ def create_tower(agent, scheduler=None) -> Flask:
 
     @app.route("/api/model", methods=["GET"])
     def api_model_get():
-        """Current model + the selectable set + the brain's provider and, when
-        the fallback ladder is rigged, its rungs and active step. Drives the
-        Helm's Brain tab (v0.19.0) — read-only, all local."""
+        """Current model + the selectable set + the brain's provider (never the
+        internal 'fallback' wrapper) and, when rigged, the ladder. Read-only."""
         prov = getattr(agent, "provider", None)
         pname = getattr(prov, "name", None)
         ladder = None
@@ -1914,6 +1913,7 @@ def create_tower(agent, scheduler=None) -> Flask:
                 ladder = {"rungs": [r.label for r in prov._rungs],
                           "active": prov.active_label,
                           "demoted": prov._active != 0}
+                pname = prov.active_label.split(":", 1)[0] or getattr(prov, "active_provider_name", "")
             except Exception:
                 ladder = None
         enriched = _catalogue_view()

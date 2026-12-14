@@ -532,7 +532,8 @@ def search(
     if hall or corridor:
         try:
             from mempalace.backends.chroma import hnsw_capacity_status
-            with palace_io.LOCK:  # the verdict reads chroma.sqlite3 with plain sqlite3
+            # the verdict reads chroma.sqlite3 with plain sqlite3
+            with palace_io.hold("searching"):
                 verdict = hnsw_capacity_status(path, "mempalace_drawers")
         except Exception as e:
             return f"[palace error] Unable to check vector index health: {e}"
@@ -600,7 +601,7 @@ def search(
         except (TypeError, ValueError):
             pass
         try:
-            with palace_io.LOCK:  # the searcher mixes Chroma and plain sqlite3 reads
+            with palace_io.hold("searching"):  # the searcher mixes Chroma and plain sqlite3 reads
                 result = search_memories(**_kwargs)
         except Exception as e:
             return f"[palace error] {type(e).__name__}: {e}"
@@ -1520,7 +1521,7 @@ def _shared_chroma_backend():
             return b
     except Exception:
         pass
-    with palace_io.LOCK:
+    with palace_io.hold("opening palace"):
         if _FALLBACK_CHROMA_BACKEND is None or getattr(
                 _FALLBACK_CHROMA_BACKEND, "_closed", False):
             _FALLBACK_CHROMA_BACKEND = ChromaBackend()
