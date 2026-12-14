@@ -47,6 +47,57 @@ def test_no_self_update_switch_blocks_update_check_and_staged_swap(tmp_path, mon
     assert (mind_dir / ".version").read_text(encoding="utf-8").strip() == "1.28.100-mind"
 
 
+def test_shell_update_mind_respects_no_self_update_and_offline(tmp_path, monkeypatch):
+    import shell as sh
+
+    called = []
+
+    def _forbid_network(*args, **kwargs):
+        called.append(args)
+        raise OSError("network disabled in test")
+
+    monkeypatch.setattr(sh.urllib.request, "urlopen", _forbid_network)
+
+    mind_dir = tmp_path / "mind"
+    mind_dir.mkdir()
+    (mind_dir / ".version").write_text("1.28.178-local\n", encoding="utf-8")
+
+    for var in ("AEDELGARD_NO_SELF_UPDATE", "AEDELGARD_OFFLINE"):
+        for val in ("1", "true", "YES"):
+            monkeypatch.delenv("AEDELGARD_NO_SELF_UPDATE", raising=False)
+            monkeypatch.delenv("AEDELGARD_OFFLINE", raising=False)
+            monkeypatch.setenv(var, val)
+            got = sh._update_mind(tmp_path)
+            assert got == mind_dir
+            assert (mind_dir / ".version").read_text(encoding="utf-8").strip() == "1.28.178-local"
+            assert called == [], f"shell._update_mind hit network when {var}={val!r}"
+
+    # When no mind dir exists yet, still skip network and return None (frozen fallback)
+    empty_dir = tmp_path / "empty_data"
+    empty_dir.mkdir()
+    monkeypatch.delenv("AEDELGARD_OFFLINE", raising=False)
+    monkeypatch.setenv("AEDELGARD_NO_SELF_UPDATE", "1")
+    assert sh._update_mind(empty_dir) is None
+    assert called == [], "shell._update_mind hit network with no local mind when pinned"
+
+
+def test_shell_update_mind_false_flag_does_not_skip(tmp_path, monkeypatch):
+    import shell as sh
+
+    called = []
+
+    def _record_urlopen(*args, **kwargs):
+        called.append(args)
+        raise OSError("simulated offline error")
+
+    monkeypatch.setattr(sh.urllib.request, "urlopen", _record_urlopen)
+    monkeypatch.delenv("AEDELGARD_OFFLINE", raising=False)
+    monkeypatch.setenv("AEDELGARD_NO_SELF_UPDATE", "false")
+
+    assert sh._update_mind(tmp_path) is None
+    assert len(called) == 1
+
+
 def test_keyless_local_brain_in_environ_passes_first_run_without_dotenv(tmp_path, monkeypatch):
     # Clean directory with no .env on disk yet (typical fresh container mount)
     monkeypatch.setenv("AGENT_PROVIDER", "local")

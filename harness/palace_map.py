@@ -46,9 +46,35 @@ TEXT_CAP = 6000
 KG_CAP = 4000
 _CHUNK = 400               # ids per SQL IN (...) / per vector read
 
-_FROM = """FROM embeddings e
+# mempalace >= 3.12 files bookkeeping rows beside the drawers: the convo miner's
+# registry row (ingest_mode=registry, id _reg_...) and the format miner's empty-
+# file sentinel (is_sentinel, id sentinel_...). They are not memories, so the
+# map never counts or draws them. Nothing writes is_sentinel=false.
+NOT_BOOKKEEPING = """NOT EXISTS (SELECT 1 FROM embedding_metadata b WHERE b.id = x.id AND (
+        (b.key = 'ingest_mode' AND b.string_value = 'registry')
+        OR (b.key = 'is_sentinel' AND COALESCE(b.string_value, '') NOT IN ('false', 'False', '0')
+            AND COALESCE(b.int_value, 1) != 0)))
+    AND x.embedding_id NOT LIKE '\\_reg\\_%' ESCAPE '\\'
+    AND x.embedding_id NOT LIKE 'sentinel\\_%' ESCAPE '\\'"""
+_FROM = """FROM (SELECT * FROM embeddings x WHERE """ + NOT_BOOKKEEPING + """) e
     JOIN segments s ON s.id = e.segment_id
     JOIN collections c ON c.id = s.collection"""
+# mempalace >= 3.12 stores a string it had to escape (a NUL, a lone surrogate)
+# behind this prefix (mempalace/stored_text.py); the map shows it unescaped.
+_ESC_PREFIX = "\x01mpesc:"
+_ESC_SEQ = re.compile(r"\\(\\|0|u[0-9A-F]{4})")
+
+
+def unescape(text):
+    """A stored string as it was written; anything without the prefix as is."""
+    if not isinstance(text, str) or not text.startswith(_ESC_PREFIX):
+        return text
+    def _one(m):
+        seq = m.group(1)
+        return "\\" if seq == "\\" else "\x00" if seq == "0" else chr(int(seq[1:], 16))
+    return _ESC_SEQ.sub(_one, text[len(_ESC_PREFIX):])
+
+
 _META_KEYS = ("wing", "room", "hall", "lifecycle_status", "filed_at", "content_date",
               "source_file", "corridor", "superseded_by", "origin", "confidence",
               "entities", "chunk_index")
@@ -253,12 +279,12 @@ def _meta_for(db: sqlite3.Connection, rowids: list[int], preview: int = 90,
         for rid, key, sv, iv, fv in db.execute(
                 f"SELECT id, key, string_value, int_value, float_value FROM embedding_metadata"
                 f" WHERE id IN ({marks}) AND key IN ({keys})", (*part, *_META_KEYS)):
-            metas[rid][key] = sv if sv is not None else (iv if iv is not None else fv)
+            metas[rid][key] = unescape(sv) if sv is not None else (iv if iv is not None else fv)
         for rid, text in db.execute(
                 f"SELECT id, substr(string_value, 1, {int(preview) + 450})"
                 f" FROM embedding_metadata"
                 f" WHERE id IN ({marks}) AND key = 'chroma:document'", part):
-            body = _strip_frontmatter(text or "")
+            body = _strip_frontmatter(unescape(text) or "")
             metas[rid]["preview"] = body if raw else " ".join(body.split())[:int(preview)]
     return metas
 

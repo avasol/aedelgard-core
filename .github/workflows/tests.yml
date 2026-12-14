@@ -60,20 +60,6 @@ jobs:
           pip install pytest==9.1.1 pytest-xdist playwright==1.58.0
           python -m playwright install --with-deps chromium
 
-      - name: Apply the vendored mempalace patches
-        # The same overlay every release build applies (Dockerfile,
-        # packaging/windows/ec2_build_sign.ps1): the tests must see the
-        # mempalace the bodies ship, not the stock package.
-        run: |
-          python - <<'EOF'
-          import pathlib, shutil
-          import mempalace
-          pkg = pathlib.Path(mempalace.__file__).parent
-          for src in sorted(pathlib.Path("vendor/mempalace_patches").glob("*.py")):
-              shutil.copyfile(src, pkg / src.name)
-              print("patched:", src.name)
-          EOF
-
       - name: Run the test gate
         env:
           PYTHONUTF8: "1"

@@ -270,6 +270,15 @@ def main():
     except Exception as _e:
         log.error(f"tool_hook init failed ({_e})")
 
+    # THE UPGRADE: a palace written by an older memory library is backed up,
+    # opened, verified and marked BEFORE anything else opens it, with a
+    # progress page on the Tower address meanwhile (harness/palace_upgrade.py).
+    try:
+        from harness.palace_upgrade_page import run_if_needed as _upgrade_palace
+        _upgrade_palace()
+    except Exception as _e:
+        log.error(f"palace upgrade did not run ({_e})")
+
     from harness.boot import build_agent
     agent, scheduler, job_watcher = build_agent(
         config_dir, memory_dir, base_dir,

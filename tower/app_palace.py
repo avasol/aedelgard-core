@@ -201,10 +201,12 @@ def register_palace_stats(app):
                         segs  = {row[0]: row[1] for row in
                                  db.execute("SELECT id, collection FROM segments").fetchall()}
                         coll_counts: dict = {}
+                        # 3.12 bookkeeping rows (registry, sentinels) are not drawers.
+                        from harness.palace_map import NOT_BOOKKEEPING
+                        count_sql = ("SELECT COUNT(*) FROM embeddings x WHERE x.segment_id = ?"
+                                     + (" AND " + NOT_BOOKKEEPING if "embedding_metadata" in tables else ""))
                         for seg_id, coll_id in segs.items():
-                            n = db.execute(
-                                "SELECT COUNT(*) FROM embeddings WHERE segment_id = ?", (seg_id,)
-                            ).fetchone()[0]
+                            n = db.execute(count_sql, (seg_id,)).fetchone()[0]
                             coll_counts[coll_id] = coll_counts.get(coll_id, 0) + n
                         for coll_id, n in coll_counts.items():
                             cname = colls.get(coll_id, "")

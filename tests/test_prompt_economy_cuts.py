@@ -106,9 +106,12 @@ def test_agent_wires_strip_completed_turn_thinking_and_warm_rollover():
     src = inspect.getsource(agent_mod)
     assert "strip_completed_turn_thinking" in src
     # _maybe_rollover should still compute idle_s=None when channel_id not in stamps
-    # so warm/unknown-idle oversized threads can hit MAX_TOKENS rollover.
+    # so warm/unknown-idle oversized threads can hit MAX_TOKENS rollover when the
+    # operator sets AEDELGARD_ROLLOVER_MAX_TOKENS (THE MEASURED CEILING: otherwise
+    # the per-model ceiling trim bounds a warm thread with a deep cut).
     roll_src = inspect.getsource(agent_mod.MindAgent._maybe_rollover)
-    assert "should_roll(tokens_before, idle_s)" in roll_src
+    assert "tokens_before, idle_s," in roll_src
+    assert "AEDELGARD_ROLLOVER_MAX_TOKENS" in roll_src
     assert "if not isinstance(stamps, dict) or channel_id not in stamps:\n                return None" not in roll_src
 
 

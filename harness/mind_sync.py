@@ -410,8 +410,8 @@ class VaultOccupied(RuntimeError):
 
 class VaultAhead(VaultOccupied):
     """THE ONE PEN (2026-10-02). The vault holds THIS lineage, but a newer
-    seal than any this body has pushed or pulled: another body of the same
-    mind wrote it. An adopted body carries the vault's lineage id, so the
+    seal than any this body has a receipt for (possibly its own, lost after
+    the wire). An adopted body carries the vault's lineage id, so the
     lineage check alone no longer separates two bodies, and the last writer
     would silently win. Until per-body op logs exist (ONE_MIND P2), the body
     that is behind does not push: bring the newer mind home first, or replace
@@ -431,6 +431,26 @@ def _last_lineage_receipt(data_root: Path) -> dict | None:
             continue
         if rec.get("event") in _LINEAGE_EVENTS:
             return rec
+    return None
+
+
+def _recoverable_pending(data_root: Path, meta: dict) -> dict | None:
+    """The NEWEST receipt if it is a durable push_pending matching meta exactly."""
+    try:
+        lines = (Path(data_root) / "sync_receipts.jsonl").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    try:
+        rec = json.loads(lines[-1]) if lines else {}
+    except ValueError:
+        return None
+    sha, mid, size = rec.get("sha256"), rec.get("mind_id"), rec.get("sealed_bytes")
+    if (rec.get("event") == "push_pending" and isinstance(sha, str)
+            and re.fullmatch(r"[0-9a-fA-F]{64}", sha) and isinstance(mid, str)
+            and mid.strip() and sha == meta.get("sha256")
+            and mid == meta.get("mind_id") and type(size) is int and size > 0
+            and type(meta.get("size")) is int and meta.get("size") == size):
+        return rec
     return None
 
 
@@ -458,7 +478,7 @@ def _ahead_words(meta: dict) -> str:
     if isinstance(when, (int, float)):
         when = datetime.fromtimestamp(when).astimezone().strftime("%Y-%m-%d %H:%M")
     return (f"Backup paused: the cloud holds a NEWER copy of this same mind "
-            f"(saved {when or 'earlier'}), written by another of its bodies. "
+            f"(saved {when or 'earlier'}) than this body has a receipt for. "
             "Pushing from here would replace it with this body's older state. "
             "Bring the newer mind home first (Restore from vault), or replace "
             "the cloud copy deliberately; a sealed copy of it is kept on this machine.")
@@ -997,8 +1017,11 @@ class MindSyncClient:
         try:
             with path.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(line, ensure_ascii=False) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
         except OSError:
-            return ""  # a failed receipt must never fail the transaction
+            # Ordinary receipts are best-effort; push intent/recovery is not.
+            return ""
         return str(path)
 
     def push(self, data_root: Path, force: bool = False) -> dict:
@@ -1029,9 +1052,18 @@ class MindSyncClient:
                     "local_mind_id": local_id, "vault_mind_id": meta["mind_id"],
                     "vault_updated_at": meta.get("updated_at") or meta.get("uploaded_at")})
                 raise VaultOccupied(_occupied_words(meta, known_lineage=True))
+            # A lost response leaves the vault on the exact seal whose durable
+            # intent this body wrote: recover it, don't call it a newer copy.
+            rec = _recoverable_pending(data_root, meta)
+            if rec is not None:
+                recovery = {k: v for k, v in rec.items()
+                            if k not in ("event", "at")}
+                recovery["recovered"] = True
+                if not self._write_receipt(data_root, "push", recovery):
+                    raise OSError("could not record recovered push receipt")
             if vault_is_ahead(data_root, meta):
                 self._write_receipt(data_root, "push_refused", {
-                    "reason": "vault holds a newer seal of this lineage (another body wrote it)",
+                    "reason": "vault holds a newer seal of this lineage than this body has a receipt for",
                     "local_mind_id": local_id, "vault_sha256": meta.get("sha256"),
                     "vault_updated_at": meta.get("updated_at") or meta.get("uploaded_at")})
                 raise VaultAhead(_ahead_words(meta))
@@ -1093,6 +1125,10 @@ class MindSyncClient:
                     zip_path.unlink()
                 except OSError:
                     pass
+                if not self._write_receipt(data_root, "push_pending", {
+                        "sha256": sha, "sealed_bytes": sealed_bytes,
+                        "mind_id": local_id, "forced": bool(force and vault_blob)}):
+                    raise OSError("could not record durable pending push")
                 body = _FileStream(sealed_path)
                 # The vault key never travels: the ciphertext is sealed under
                 # the LOCAL secret, the broker only ever sees the aedk at

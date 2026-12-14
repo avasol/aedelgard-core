@@ -1,8 +1,9 @@
 """Context compaction — summarize old tool results to keep history lean.
 
-When a tool_result is about to be replaced with its summary, the verbatim
-content is archived to the MemPalace first (via `palace.mine_batch_dir`).
-Archive is fire-and-forget — a failure here must never break compaction.
+Tool output is not filed in the MemPalace: it is not memory (upstream
+MemPalace skips it too). A result already cut by THE SPILL (it carries a
+`[SPILL <id>]` handle) is left alone: it is small, and a summary would lose
+the handle.
 
 Summarization rides the agent's own LLMProvider seam (harness/providers.py) —
 it does NOT construct a private provider client. That means /compact never
@@ -16,12 +17,10 @@ static fallbacks if Aedelsten is offline. All provider adapters honour this
 economy model passed to complete(model=...).
 """
 
-import asyncio
 import logging
-from datetime import datetime
 
-from . import palace
 from . import aedelsten
+from . import spill
 from . import summarize
 
 log = logging.getLogger("aedelgard.compaction")
@@ -152,41 +151,9 @@ def get_economy_summary_model(provider_name: str) -> str | None:
     return fallback
 
 
-async def _archive_to_palace(items: list[dict]) -> None:
-    """Write verbatim pre-compaction tool_results to the palace.
-
-    Each item: {"message_idx": int, "tool_use_id": str, "content": str}.
-    Writes a timestamped batch dir on EBS, then delegates the actual mine
-    to `palace.mine_batch_dir`. Silent on failure — compaction continues.
-    """
-    if not items:
-        return
-
-    ts = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
-    batch_dir = palace._archive_root() / f"compaction_{ts}"
-    try:
-        batch_dir.mkdir(parents=True, exist_ok=True)
-        for item in items:
-            fname = f"msg{item['message_idx']:04d}_{item['tool_use_id'][-12:]}.md"
-            body = (
-                f"# Pre-compaction tool_result archive\n\n"
-                f"- archived: {ts}\n"
-                f"- message_idx: {item['message_idx']}\n"
-                f"- tool_use_id: {item['tool_use_id']}\n"
-                f"- length: {len(item['content'])} chars\n\n"
-                f"---\n\n"
-                f"{item['content']}"
-            )
-            (batch_dir / fname).write_text(body, encoding="utf-8")
-    except Exception as e:
-        log.warning(f"Palace archive write failed: {e}")
-        return
-
-    ok = await palace.mine_batch_dir(batch_dir, agent="compaction")
-    if ok:
-        log.info(f"Palace archive: mined {len(items)} drawer(s) from {batch_dir}")
-    else:
-        log.warning(f"Palace archive mine returned False for {len(items)} item(s) from {batch_dir}")
+def _is_spilled(content) -> bool:
+    """A tool result THE SPILL already cut: it carries a `[SPILL <id>]` handle."""
+    return isinstance(content, str) and spill.is_spilled(content)
 
 
 def _is_user_turn(msg: dict) -> bool:
@@ -252,7 +219,6 @@ async def compact_conversation(messages: list, provider) -> dict:
     summaries_created = 0
     images_removed = 0
     compacted = []
-    archive_items: list[dict] = []  # verbatim tool_results to file in the palace
 
     for i, msg in enumerate(messages):
         strip_images_here = i < image_retain_from
@@ -282,13 +248,9 @@ async def compact_conversation(messages: list, provider) -> dict:
                     and isinstance(block, dict)
                     and block.get("type") == "tool_result"
                     and len(block.get("content", "")) > 3000
+                    and not _is_spilled(block.get("content"))
                 ):
                     result_text = block["content"]
-                    archive_items.append({
-                        "message_idx": i,
-                        "tool_use_id": block.get("tool_use_id", "unknown"),
-                        "content": result_text,
-                    })
                     try:
                         summary_response = await summary_provider.complete(
                             model=summarize_model,
@@ -333,11 +295,6 @@ async def compact_conversation(messages: list, provider) -> dict:
     tokens_after = sum(len(str(m.get("content", ""))) // 4 for m in compacted)
     ratio = tokens_after / tokens_before if tokens_before > 0 else 1.0
 
-    # Fire-and-forget archive of the verbatim pre-compaction tool_results.
-    # /compact latency stays unchanged; palace mining happens in the background.
-    if archive_items:
-        asyncio.create_task(_archive_to_palace(archive_items))
-
     return {
         "compacted_messages": compacted,
         "tokens_before": tokens_before,
@@ -345,7 +302,6 @@ async def compact_conversation(messages: list, provider) -> dict:
         "compression_ratio": ratio,
         "summaries_created": summaries_created,
         "images_removed": images_removed,
-        "archive_queued": len(archive_items),
     }
 
 
@@ -438,6 +394,7 @@ def maybe_auto_compact(
                         and len(block["content"]) >= min_chars
                         and not block["content"].startswith("[SUMMARIZED]")
                         and not block["content"].startswith("[AUTO-COMPACTED")
+                        and not _is_spilled(block["content"])
                     ):
                         result_text = block["content"]
                         # Use harness.summarize.summarize with max_sentences=3

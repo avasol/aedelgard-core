@@ -14,34 +14,20 @@ hot path. This test guards two invariants:
      providers' complete()) and NEVER touches ANTHROPIC_API_KEY / os.environ
      at all — the actual bug being fixed.
 
-The palace archive side-effect (fire-and-forget `asyncio.create_task`) is
-stubbed out here — it touches the real MemPalace (ChromaDB on EBS), which
-can block on the live service's lock. Compaction's own contract is that
-archive failures never propagate, so stubbing it is faithful, not evasive.
-
 Run: python -m pytest tests/test_compaction_provider_seam.py -q
 (no network, no API spend — providers are fake stubs.)
 """
 import asyncio
-import pytest
 import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import harness.compaction as compaction_mod  # noqa: E402
 from harness.compaction import compact_conversation  # noqa: E402
-
-# Never touch the real palace (ChromaDB on EBS) from this test.
-@pytest.fixture(autouse=True)
-def isolated_archive(monkeypatch, tmp_path):
-    monkeypatch.setattr(compaction_mod.palace, "mine_batch_dir", AsyncMock(return_value=True))
-    monkeypatch.setattr(compaction_mod.palace, "_archive_root", lambda: tmp_path / "archive")
-
 
 def _long_tool_result_messages():
     """A history with one old (summarizable) long tool_result and enough bulk
@@ -84,13 +70,7 @@ class FakeGeminiProvider:
 
 
 async def _run_and_settle(messages, provider):
-    result = await compact_conversation(messages, provider)
-    # Let the fire-and-forget archive task (now a stubbed no-op) actually
-    # run to completion instead of being cancelled mid-flight by loop close.
-    pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
-    if pending:
-        await asyncio.gather(*pending, return_exceptions=True)
-    return result
+    return await compact_conversation(messages, provider)
 
 
 def test_anthropic_provider_gets_haiku_explicitly():

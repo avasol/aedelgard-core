@@ -10,7 +10,7 @@ httpx>=0.27,<1
 discord.py>=2.5.0
 Flask>=3.0.0
 python-dotenv>=1.0.0
-mempalace==3.8.0  # PINNED EXACT (2026-08-26): vendor/mempalace_patches hand-patches miner.py+searcher.py; bumping requires re-applying the Living Memory extension (see vendor/mempalace_patches/README.md) — never let >= silently drift this
+mempalace==3.12.0  # PINNED EXACT: upstream MemPalace, unpatched (the vendor overlay is gone). A palace upgrade is one-way, so bump deliberately, after the upgrade test on a palace copy; harness/palace_engine.py refuses newer palaces on older bodies.
 
 # IANA tz database for zoneinfo on Windows (no system tz db) — body packaging
 tzdata

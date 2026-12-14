@@ -502,42 +502,13 @@ def _scoped_sqlite_search(path, query, want, wing, room, hall, corridor, include
 
 
 def _drop_inactive(drawers: list) -> list:
-    """Keep only drawers whose lifecycle is still `active`.
+    """Keep only drawers that carry no lifecycle stamp.
 
-    One batched metadata read for the whole page (never N+1). An id missing
-    from the palace, or a failed read, degrades to ACTIVE: hiding live memory
-    on a transient error would be a worse failure than showing a retired one,
-    and pre-extension drawers carry no stamp and must keep surfacing.
-
-    The same read also carries COMPASS provenance: a surviving drawer gets
-    `corridor` from its metadata, so recall can say which hallway it was
-    written in without a second Chroma call.
+    The read and the unverified flagging live in the annotator now; this
+    function is just the boundary filter over its annotated page.
     """
-    ids = [d.get("drawer_id") for d in drawers]
-    ids = [i for i in ids if i]
-    if not ids:
-        return drawers
-    try:
-        col = _drawers_collection()
-        if col is None:
-            return drawers
-        got = col.get(ids=ids, include=["metadatas"])
-        metas = dict(zip(got.get("ids") or [], got.get("metadatas") or []))
-    except Exception as e:
-        log.warning(f"lifecycle boundary filter: status read failed ({e}); "
-                    "treating all results as active")
-        return drawers
-    kept = []
-    for d in drawers:
-        meta = metas.get(d.get("drawer_id")) or {}
-        status = meta.get("lifecycle_status", "active")
-        if not status or status == "active":
-            # Corridor provenance rides the SAME batched read: the stamp is
-            # copied onto the kept drawer, never fetched with a second call.
-            if meta.get("corridor") and isinstance(d, dict):
-                d["corridor"] = meta["corridor"]
-            kept.append(d)
-    return kept
+    page = _annotate_lifecycle(drawers, _drawers_collection)
+    return [d for d in page if not d.get('lifecycle')]
 
 
 def _recall_hits(drawers: list) -> list:

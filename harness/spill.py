@@ -14,11 +14,16 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sqlite3
 import time
 from pathlib import Path
 
 _DEFAULT_THRESHOLD = 4500
+# Brains whose wiring caches automatically re-read kept text at cache price,
+# so spill later. Equal to the agent's 15,000 hard cut: nothing in between
+# is ever cut without a spill.
+_CACHED_THRESHOLD = 15000
 _DEFAULT_READ = 4000
 _MAX_READ = 12000
 _HEAD = 2000
@@ -31,6 +36,9 @@ _SCHEMA = (
     "id TEXT PRIMARY KEY, text TEXT NOT NULL, tool TEXT, turn TEXT, "
     "channel TEXT, created REAL)"
 )
+_READS = ("CREATE TABLE IF NOT EXISTS reads ("
+          "id TEXT NOT NULL, kind TEXT, created REAL)")
+_HANDLE = re.compile(r"\[SPILL [0-9a-f]{12}\]")
 
 
 def _db_path(data_root) -> Path:
@@ -53,6 +61,20 @@ def _threshold(threshold) -> int:
     return _DEFAULT_THRESHOLD
 
 
+def threshold_for(caching):
+    """Threshold for a brain from Aedelsten's `caching` field: the higher
+    cached one for "automatic", else None (env, then the default). The env
+    override always wins."""
+    if os.environ.get("AEDELGARD_SPILL_THRESHOLD"):
+        return None
+    return _CACHED_THRESHOLD if caching == "automatic" else None
+
+
+def is_spilled(text) -> bool:
+    """True when `text` carries a `[SPILL <id>]` handle."""
+    return isinstance(text, str) and _HANDLE.search(text) is not None
+
+
 def _disabled() -> bool:
     return os.environ.get("AEDELGARD_SPILL", "1") == "0"
 
@@ -63,6 +85,7 @@ def _open_store(data_root) -> sqlite3.Connection:
     p.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(p), timeout=5)
     conn.execute(_SCHEMA)
+    conn.execute(_READS)
     try:
         os.chmod(p, 0o600)
     except OSError:
@@ -73,6 +96,7 @@ def _open_store(data_root) -> sqlite3.Connection:
 def _prune_conn(conn, max_age_days, now) -> int:
     cutoff = float(now) - float(max_age_days) * 86400
     cur = conn.execute("DELETE FROM spills WHERE created < ?", (cutoff,))
+    conn.execute("DELETE FROM reads WHERE created < ?", (cutoff,))
     return max(0, int(cur.rowcount))
 
 
@@ -130,6 +154,20 @@ def _read_store(data_root, sid):
         return None
 
 
+def _log_read(data_root, sid, kind) -> None:
+    """Record one read-back, so the read-back rate can be measured."""
+    try:
+        conn = _open_store(data_root)
+        try:
+            conn.execute("INSERT INTO reads (id, kind, created) VALUES (?,?,?)",
+                         (str(sid), kind, time.time()))
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
 def _find(text: str, sid: str, needle: str) -> str:
     low = needle.lower()
     out = []
@@ -152,7 +190,9 @@ def read(data_root, sid, offset=0, length=_DEFAULT_READ, find=None) -> str:
             return f"[spill] no spill {sid}"
         total = len(text)
         if find is not None and str(find).strip():
+            _log_read(data_root, sid, "find")
             return _find(text, sid, str(find))
+        _log_read(data_root, sid, "page")
         try:
             off = int(offset)
         except (TypeError, ValueError):
@@ -194,18 +234,23 @@ def prune(data_root, max_age_days: int = _PRUNE_DAYS, now=None) -> int:
 
 
 def stats(data_root) -> dict:
-    """{"count", "chars"} for the store — zeros when there is none."""
+    """{"count", "chars", "reads", "read_spills"} for the store — zeros when
+    there is none. read_spills / count is the read-back rate."""
+    zero = {"count": 0, "chars": 0, "reads": 0, "read_spills": 0}
     try:
         p = _db_path(data_root)
         if not p.exists():
-            return {"count": 0, "chars": 0}
-        conn = sqlite3.connect(str(p), timeout=5)
+            return zero
+        conn = _open_store(data_root)
         try:
             row = conn.execute(
                 "SELECT COUNT(*), COALESCE(SUM(LENGTH(text)), 0) FROM spills"
             ).fetchone()
+            rd = conn.execute("SELECT COUNT(*), COUNT(DISTINCT id) FROM reads"
+                              " WHERE id IN (SELECT id FROM spills)").fetchone()
         finally:
             conn.close()
-        return {"count": int(row[0]), "chars": int(row[1])}
+        return {"count": int(row[0]), "chars": int(row[1]),
+                "reads": int(rd[0]), "read_spills": int(rd[1])}
     except Exception:
-        return {"count": 0, "chars": 0}
+        return zero

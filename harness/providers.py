@@ -31,7 +31,7 @@ from harness.anthropic_thinking import anthropic_thinking_kwargs, complete_with_
 from harness.provider_routing import (
     build_gemini_prompt_parts, gemini_thinking_config, is_chat_tools_responses_400,
     is_gemini_thinking_400, is_shipped_tools_responses_model, sanitize_anthropic_thinking,
-    uses_gemini_implicit_cache,
+    place_responses_system, uses_gemini_implicit_cache,
 )
 
 log = logging.getLogger("aedelgard.providers")
@@ -543,7 +543,7 @@ class OpenAIProvider:
 
     Caching on this brain is AUTOMATIC: OpenAI caches any identical prompt
     prefix >= 1024 tokens with no markup; cached tokens are billed as read
-    hits and there is no cache-write charge. Two things the seam does to
+    hits; GPT-5.6+ also bills writes (1.25x, reported as cache_write_tokens). Two things the seam does to
     make hits likely: the system prompt (soul + memory) always goes first and
     byte-identical, and `prompt_cache_key` pins a stable routing key derived
     from that prefix so consecutive turns land on the same cache shard."""
@@ -733,7 +733,7 @@ class OpenAIProvider:
             "max_output_tokens": max_tokens,
         }
         if sys_text:
-            body["instructions"] = sys_text
+            place_responses_system(body, oai_model, sys_text)  # GPT-6.2+: never uncached `instructions`
             if self._is_openai_com():
                 body["prompt_cache_key"] = self._cache_key(sys_text)
         resp_tools = _anthropic_tools_to_responses(tools)
@@ -787,12 +787,12 @@ class OpenAIProvider:
             finish = "tool_use"
 
         u = data.get("usage", {}) or {}
-        cached = (u.get("input_tokens_details") or {}).get("cached_tokens", 0) or 0
+        cached, written = ((u.get("input_tokens_details") or {}).get(k, 0) or 0 for k in ("cached_tokens", "cache_write_tokens"))
         prompt = u.get("input_tokens", 0) or 0
         resp = _NovaResponse(out_blocks, finish,
-                             max(prompt - cached, 0),
+                             max(prompt - cached - written, 0),
                              u.get("output_tokens", 0) or 0)
-        resp.usage.cache_read_input_tokens = cached
+        resp.usage.cache_read_input_tokens, resp.usage.cache_creation_input_tokens = cached, written
         resp.model = data.get("model") or oai_model
         resp.status_usage_available = bool(data.get("usage"))
         return resp
@@ -907,7 +907,7 @@ class OpenAIProvider:
         u = raw.usage
         return {"input": u.input_tokens,
                 "cache_read": getattr(u, "cache_read_input_tokens", 0) or 0,
-                "cache_write": 0,   # automatic caching: no billed write
+                "cache_write": getattr(u, "cache_creation_input_tokens", 0) or 0,  # GPT-5.6+ bills writes
                 "output": u.output_tokens}
 
     async def list_models(self) -> list[dict]:
