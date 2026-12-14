@@ -47,6 +47,12 @@ Every architectural claim above is tested in the open, pre-registered **[G1 Memo
 - **Compass Corridors.** Set a heading for what you're working on (`bakery-website`,
   `thesis-draft`, `q4-audit`). Your agent automatically scopes its memory recall, active project
   vision, and filed notes to that corridor — switch projects without re-explaining yourself.
+- **Corridors through Tunnels.** Corridors are Aedelgard's (the *when*: a heading while it is
+  open, a chapter once it closes). Tunnels are [MemPalace](https://github.com/MemPalace/mempalace)'s,
+  by Milla Jovovich, Ben Sigman and the MemPalace contributors (the *where*: the same room met in
+  several wings, or an explicit link). `palace_search(corridor=..., follow_tunnels=true)` recalls
+  the chapter, then the same rooms in other wings through upstream's own tunnels, in a separate,
+  labelled section.
 - **The Tower (Mission Control).** A clean local web interface (`http://127.0.0.1:8080`) for
   live chat, Waymarks checklists, palace browsing, scar & skill inspection, key management,
   and approval cards.

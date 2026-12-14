@@ -560,6 +560,7 @@ def search(
     k: int = 5,
     include_stale: bool = False,
     on_hits=None,
+    follow_tunnels: bool = False,
 ) -> str:
     """Semantic search over the palace; returns a markdown tool result.
 
@@ -720,6 +721,12 @@ def search(
         if note := lifecycle_note(d):
             lines.append(note)
         lines.append("")
+    if follow_tunnels and corridor and not degraded:  # + the same rooms in other wings (harness/palace_tunnels.py)
+        from .palace_tunnels import tunnel_lines
+        lines += tunnel_lines(path, drawers, lambda w, r: scoped_vector_search(
+            query, path, 10, room=r, wing=w, include_stale=include_stale,
+            shared_chroma_backend=_shared_chroma_backend,
+            heal_orphans=heal_unindexed_hnsw_orphans, query_with_heal=query_collection_with_orphan_heal))
     # Federation: when the best vector hit is loose, append verbatim
     # journal matches so un-mined recent content is never invisible.
     best = None
