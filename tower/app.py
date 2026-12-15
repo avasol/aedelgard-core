@@ -2349,7 +2349,7 @@ def create_tower(agent, scheduler=None) -> Flask:
         broker = (data.get("aedelgard_broker_url") or data.get("broker") or "https://hq.aedelgard.com").strip()
 
         # Local-first setup: never validate, provision or contact a cloud vault.
-        if not aedk and provider in ("anthropic", "gemini", "openai", "local", "custom"):
+        if not aedk and provider in ("anthropic", "gemini", "openai", "mistral", "nebius", "berget", "local", "custom"):
             from harness import local_keyring as lk, keyring as kr
             # Do not silently convert an existing cloud-connected installation.
             existing_aedk, _ = _aedk_and_broker()

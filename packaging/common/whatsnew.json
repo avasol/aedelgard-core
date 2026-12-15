@@ -1,12 +1,13 @@
 {
-  "version": "1.28.183-mind",
-  "name": "Palace viewer speedups & drone worktree venv resolution",
-  "codename": "Palace viewer speedups & drone worktree venv resolution",
+  "version": "1.28.185-mind",
+  "name": "Public-export test guard & Waybread spill label",
+  "codename": "Public-export test guard & Waybread spill label",
   "date": "2026-12-15",
-  "summary": "Speeds up Palace taxonomy counts with a single SQLite aggregation, guards timeline dates against historical document dates, and resolves linked git worktrees back to the main repository's managed drone venv.",
+  "summary": "Guards test_pre_push_hook_classified_as_non_shipped_tooling on packaging/release.py presence for clean public aedelgard-core exports, renames the Tower spill_read step verb to Waybread, and removes a wall-clock sleep flake in heartbeat re-arm tests.",
   "lines": [
-    "Replaces full metadata scans in taxonomy() with a single SQLite GROUP BY query (taxonomy_counts) excluding internal MemPalace 3.12 bookkeeping rows, keeping fallback safety if unavailable.",
-    "Adds a content_date vs filed_at drift guard (MAX_CONTENT_LEAD_YEARS=5, MAX_CONTENT_LAG_YEARS=1) across Palace timeline and corridor date aggregation so historical dates inside memories never stretch the timeline.",
-    "Resolves linked git worktrees back to the main repository's managed drone venv and tracks requirements.lock SHA-256 stamps to detect stale dependencies."
+    "Guards tests/test_no_failed_drone_archive.py::test_pre_push_hook_classified_as_non_shipped_tooling with an explicit packaging/release.py file-presence check before import so exported public trees skip cleanly instead of failing with ModuleNotFoundError.",
+    "Adds tests/test_no_failed_drone_archive_export_guard.py to verify the skip behaviour under absent packaging/release.py.",
+    "Renames the Tower chat step label for spill_read from 'Read spill' to 'Waybread'.",
+    "Synchronizes test_non_oneshot_rearm_does_not_spawn_duplicate_loops on task retirement and an asyncio.Event instead of a tight wall-clock sleep window."
   ]
 }

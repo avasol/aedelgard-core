@@ -577,9 +577,13 @@ def test_git_recovery_state_allows_backed_repo_delete_and_denies_unbacked(tmp_pa
     assert rec_backed is not None
     assert rec_backed["status"] == "backed_by_remote"
 
-    # Even if Jev returns quarantine on `rm -rf <backed_repo>` (low exfil), delegate mode allows it because a secondary remote backup exists!
+    # A remote backup no longer overrides Jev: quarantine on a backed repo is still denied.
     a_scared = Assessment(action="quarantine", action_conf=0.88, risk=3.6, injection=0.1, exfiltration=0.05)
     d_backed = adj.decide("red", a_scared, mode="delegate", phase="preflight", command=cmd_backed, recovery_state=rec_backed)
+    assert d_backed.tier == "deny"
+    # A cleared delete of a backed repo is delegated and names the backup.
+    a_ok = Assessment(action="allow", action_conf=0.95, risk=0.8, injection=0.1, exfiltration=0.05)
+    d_backed = adj.decide("red", a_ok, mode="delegate", phase="preflight", command=cmd_backed, recovery_state=rec_backed)
     assert d_backed.tier == "yellow"
     assert "delegated_allow" in d_backed.reasons
     assert "backed_by_remote" in d_backed.reasons

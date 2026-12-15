@@ -51,8 +51,155 @@ def register_setup_verify(app, *, _validate_brain_key):
         })
 
 
+# Display names for the "models you can use" list on the setup page.
+_PROVIDER_NAMES = {
+    "anthropic": "Anthropic", "google": "Google Gemini", "gemini": "Google Gemini",
+    "openai": "OpenAI", "mistral": "Mistral", "nebius": "Nebius", "berget": "Berget",
+    "bedrock": "Amazon Bedrock", "melious": "Melious", "deepseek": "DeepSeek",
+    "xai": "xAI", "groq": "Groq",
+}
+_SETUP_MODEL_NOTES = {
+    "bedrock": "Through your AWS account, when Aedelgard runs on AWS with Bedrock access.",
+}
+
+
+def _setup_providers() -> list[dict]:
+    """The providers the first-run screen offers; models are filled from the catalogue."""
+    return [
+        {
+            "id": "anthropic",
+            "name": "Anthropic Claude",
+            "badge": "Workhorse",
+            "tagline": "Strong at long coding and tool work. Prompt caching cuts the cost of repeat context.",
+            "models": [
+                {"id": "claude-3-7-sonnet-20250219", "name": "Claude 3.7 Sonnet (Hybrid Thinking)", "default": True},
+                {"id": "claude-3-5-sonnet-20241022", "name": "Claude 3.5 Sonnet"},
+                {"id": "claude-3-5-haiku-20241022", "name": "Claude 3.5 Haiku (Fast)"},
+            ],
+            "key_prefix": "sk-ant-",
+            "key_label": "Anthropic API Key",
+            "placeholder": "sk-ant-api03-...",
+            "help_url": "https://console.anthropic.com/settings/keys",
+            "help_text": "Create a key at console.anthropic.com → API Keys and add credit. A Claude Pro or Max plan does not include API access.",
+            "cost_hint": "~$3 / 1M tokens · prompt caching saves ~90%",
+        },
+        {
+            "id": "gemini",
+            "name": "Google Gemini",
+            "badge": "Long context",
+            "tagline": "1M-token context, fast, and low cost per token.",
+            "models": [
+                {"id": "gemini-3.1-pro-preview", "name": "Gemini 3.1 Pro Preview", "default": True},
+                {"id": "gemini-3.8-flash", "name": "Gemini 3.8 Flash"},
+                {"id": "gemini-2.5-flash", "name": "Gemini 2.5 Flash"},
+            ],
+            "key_prefix": "AIza",
+            "key_label": "Google Gemini API Key",
+            "placeholder": "AIzaSy...",
+            "help_url": "https://aistudio.google.com/apikey",
+            "help_text": "Create an API key at aistudio.google.com → Get API key. A Gemini app subscription is not an API key.",
+            "cost_hint": "~$2 / 1M tokens · generous rate limits",
+        },
+        {
+            "id": "openai",
+            "name": "OpenAI",
+            "badge": "Industry Standard",
+            "tagline": "Broad reasoning and coding capability across OpenAI models.",
+            "models": [
+                {"id": "gpt-4o", "name": "GPT-4o", "default": True},
+                {"id": "gpt-4o-mini", "name": "GPT-4o Mini"},
+            ],
+            "key_prefix": "sk-",
+            "key_label": "OpenAI API Key",
+            "placeholder": "sk-proj-...",
+            "help_url": "https://platform.openai.com/api-keys",
+            "help_text": "Create a secret key at platform.openai.com → API Keys and add credit. A ChatGPT Plus or Pro plan does not include API access.",
+            "cost_hint": "~$2.50 / 1M tokens",
+        },
+        {
+            "id": "mistral",
+            "name": "Mistral",
+            "badge": "Europe",
+            "tagline": "Mistral's own models, plus GLM and DeepSeek, from a French provider.",
+            "models": [],
+            "key_label": "Mistral API Key",
+            "placeholder": "your Mistral API key",
+            "help_url": "https://console.mistral.ai/api-keys",
+            "help_text": "Create a key at console.mistral.ai → API Keys. A Le Chat Pro plan is not an API key.",
+        },
+        {
+            "id": "nebius",
+            "name": "Nebius",
+            "badge": "Open models",
+            "tagline": "DeepSeek, Kimi, GLM, Qwen, Nemotron and other open-weight models.",
+            "models": [],
+            "key_label": "Nebius API Key",
+            "placeholder": "your Nebius API key",
+            "help_url": "https://studio.nebius.com",
+            "help_text": "Create a key in Nebius AI Studio → API keys.",
+        },
+        {
+            "id": "berget",
+            "name": "Berget",
+            "badge": "Sweden",
+            "tagline": "Open models (Kimi, GLM, Gemma, Mistral) hosted in Sweden.",
+            "models": [],
+            "key_label": "Berget API Key",
+            "placeholder": "your Berget API key",
+            "help_url": "https://berget.ai",
+            "help_text": "Create a key at berget.ai → API keys.",
+        },
+        {
+            "id": "local",
+            "name": "Local / Ollama",
+            "badge": "100% Offline & Free",
+            "tagline": "Zero external network traffic, runs on your own GPU with complete privacy.",
+            "models": [
+                {"id": "llama3.2", "name": "Llama 3.2", "default": True},
+                {"id": "qwen2.5-coder", "name": "Qwen 2.5 Coder"},
+            ],
+            "key_label": "Optional Auth Key (if configured)",
+            "placeholder": "(optional for local)",
+            "help_url": "https://ollama.com",
+            "help_text": "Start Ollama (ollama run llama3.2) and type the model name below. LM Studio and vLLM work too: change the endpoint.",
+            "cost_hint": "Free — runs on your hardware",
+            "is_local": True,
+        },
+    ]
+
+
+def _register_setup_models(app, catalogue_state, _catalogue_view):
+    """GET /api/setup/models: every current text model, grouped by provider.
+
+    Read-only, for the "see the models you can use" list on the setup page.
+    Legacy rows and non-text models (voice, image, embedding) are left out, and
+    a name listed twice under one provider is shown once."""
+    @app.route("/api/setup/models", methods=["GET"])
+    def api_setup_models():
+        groups: dict[str, dict] = {}
+        for m in _catalogue_view():
+            if m.get("purpose") not in (None, "text") or m.get("tier") == "legacy":
+                continue
+            prov = m.get("provider") or ""
+            if prov in ("local", "custom"):
+                continue
+            g = groups.setdefault(prov, {"id": prov, "name": _PROVIDER_NAMES.get(prov, prov.title()),
+                                         "note": _SETUP_MODEL_NOTES.get(prov, ""), "models": []})
+            name = m.get("label") or m["id"]
+            if name not in g["models"]:
+                g["models"].append(name)
+        order = ["anthropic", "google", "gemini", "openai", "mistral", "nebius", "berget", "bedrock"]
+        providers = sorted(groups.values(),
+                           key=lambda g: (order.index(g["id"]) if g["id"] in order else len(order), g["id"]))
+        return jsonify({"providers": providers,
+                        "total": sum(len(g["models"]) for g in providers),
+                        "updated_at": catalogue_state.get("updated_at"),
+                        "source": catalogue_state.get("source")})
+
+
 def register_setup_aedelsten(app, *, _PROVIDER_TO_REGISTRY, catalogue_state, _catalogue_view):
     """The setup catalogue."""
+    _register_setup_models(app, catalogue_state, _catalogue_view)
     @app.route("/api/setup/aedelsten", methods=["GET"])
     @app.route("/api/setup/palantir", methods=["GET"])
     def api_setup_aedelsten():
@@ -67,74 +214,7 @@ def register_setup_aedelsten(app, *, _PROVIDER_TO_REGISTRY, catalogue_state, _ca
         except Exception:
             pass
 
-        providers = [
-            {
-                "id": "anthropic",
-                "name": "Anthropic Claude",
-                "badge": "Workhorse Flagship",
-                "tagline": "Premier choice for deep agentic coding, multi-hop debugging, and prompt caching.",
-                "models": [
-                    {"id": "claude-3-7-sonnet-20250219", "name": "Claude 3.7 Sonnet (Hybrid Thinking)", "default": True},
-                    {"id": "claude-3-5-sonnet-20241022", "name": "Claude 3.5 Sonnet"},
-                    {"id": "claude-3-5-haiku-20241022", "name": "Claude 3.5 Haiku (Fast)"},
-                ],
-                "key_prefix": "sk-ant-",
-                "key_label": "Anthropic API Key",
-                "placeholder": "sk-ant-api03-...",
-                "help_url": "https://console.anthropic.com/settings/keys",
-                "help_text": "Create a key at console.anthropic.com → API Keys.",
-                "cost_hint": "~$3 / 1M tokens · prompt caching saves ~90%",
-            },
-            {
-                "id": "gemini",
-                "name": "Google Gemini",
-                "badge": "Context Giant & Fast",
-                "tagline": "Massive 1M+ context window, blistering speed, highly cost-effective.",
-                "models": [
-                    {"id": "gemini-3.1-pro-preview", "name": "Gemini 3.1 Pro Preview", "default": True},
-                    {"id": "gemini-3.8-flash", "name": "Gemini 3.8 Flash"},
-                    {"id": "gemini-2.5-flash", "name": "Gemini 2.5 Flash"},
-                ],
-                "key_prefix": "AIza",
-                "key_label": "Google Gemini API Key",
-                "placeholder": "AIzaSy...",
-                "help_url": "https://aistudio.google.com/apikey",
-                "help_text": "Create an API key at aistudio.google.com → Get API key.",
-                "cost_hint": "~$2 / 1M tokens · generous rate limits",
-            },
-            {
-                "id": "openai",
-                "name": "OpenAI",
-                "badge": "Industry Standard",
-                "tagline": "Broad reasoning and coding capability across OpenAI models.",
-                "models": [
-                    {"id": "gpt-4o", "name": "GPT-4o", "default": True},
-                    {"id": "gpt-4o-mini", "name": "GPT-4o Mini"},
-                ],
-                "key_prefix": "sk-",
-                "key_label": "OpenAI API Key",
-                "placeholder": "sk-proj-...",
-                "help_url": "https://platform.openai.com/api-keys",
-                "help_text": "Create a secret key at platform.openai.com → API Keys.",
-                "cost_hint": "~$2.50 / 1M tokens",
-            },
-            {
-                "id": "local",
-                "name": "Local / Ollama",
-                "badge": "100% Offline & Free",
-                "tagline": "Zero external network traffic, runs on your own GPU with complete privacy.",
-                "models": [
-                    {"id": "llama3.2", "name": "Llama 3.2", "default": True},
-                    {"id": "qwen2.5-coder", "name": "Qwen 2.5 Coder"},
-                ],
-                "key_label": "Optional Auth Key (if configured)",
-                "placeholder": "(optional for local)",
-                "help_url": "https://ollama.com",
-                "help_text": "Start Ollama locally: 'ollama run llama3.2' (default port 11434).",
-                "cost_hint": "Free — runs on your hardware",
-                "is_local": True,
-            },
-        ]
+        providers = _setup_providers()
         rows = _catalogue_view()
         # THE AEDELSTEN RECOMMENDATION IS THE DEFAULT (2026-09-23). The endpoint
         # already fetches /v1/recommend?task=coding above — it was returned in

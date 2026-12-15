@@ -219,7 +219,7 @@ def test_a_send_over_the_image_cap_is_refused_before_the_tray_lets_go(client):
 
 
 def test_a_screenshot_added_after_holding_joins_the_held_prompt(client):
-    """Thomas held "I forgot to add the screenshot" and the image stayed in the
+    """The operator held "I forgot to add the screenshot" and the image stayed in the
     composer. Attach moves it onto the held prompt; the sha keeps the stamp of
     the thought as written, and the mind is told the image came later."""
     c, agent, root = client
