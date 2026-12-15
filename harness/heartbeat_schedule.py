@@ -6,6 +6,7 @@ below their code-health line ceilings.
 """
 from __future__ import annotations
 
+import asyncio
 import time as _time
 from typing import Any
 
@@ -97,6 +98,10 @@ def init_heartbeat_schedule(scheduler: Any) -> None:
     scheduler.heartbeat_oneshot = False
     scheduler.heartbeat_next_fire_at = None
     scheduler.heartbeat_end_at_goodnight = False
+    # Loop lifecycle: which arm generation is current, and how many ticks are
+    # mid-turn right now (a tick in flight is NEVER cancelled by a re-arm).
+    scheduler._heartbeat_gen = 0
+    scheduler._heartbeat_in_flight = 0
 
 
 def load_heartbeat_schedule(scheduler: Any, data: dict[str, Any]) -> None:
@@ -235,6 +240,179 @@ def _heartbeat_label(scheduler: Any) -> str:
     """Human-readable name for the current heartbeat (its prompt, else generic)."""
     prompt = getattr(scheduler, "heartbeat_prompt", None)
     return str(prompt) if prompt else "the standing heartbeat"
+
+
+# ── Loop lifecycle: generations, in-flight ticks, thread-safe retirement ──
+#
+# A heartbeat ARM is identified by a generation number (`_heartbeat_gen`). A
+# re-arm bumps the generation, so every superseded loop learns on its next
+# iteration that it is stale and exits INSTEAD of looping beside the new one.
+# An in-flight tick is never cancelled (its turn must finish and deliver);
+# a merely sleeping loop IS cancelled, via `loop.call_soon_threadsafe` when
+# the call arrives from another thread (the Flask endpoint).
+
+
+def heartbeat_gen(scheduler: Any) -> int:
+    """Current arm generation (0 before the first arm)."""
+    return int(getattr(scheduler, "_heartbeat_gen", 0) or 0)
+
+
+def heartbeat_in_flight(scheduler: Any) -> int:
+    """How many heartbeat ticks are mid-turn right now."""
+    return int(getattr(scheduler, "_heartbeat_in_flight", 0) or 0)
+
+
+def _current_task() -> Any:
+    """The asyncio.Task running us, or None off the event loop."""
+    try:
+        return asyncio.current_task()
+    except RuntimeError:
+        return None
+
+
+def _is_done(task: Any) -> bool:
+    try:
+        return bool(task.done())
+    except Exception:
+        return True
+
+
+def _task_loop(task: Any, scheduler: Any) -> Any:
+    """The event loop a task belongs to (falls back to the scheduler's loop)."""
+    get_loop = getattr(task, "get_loop", None)
+    if callable(get_loop):
+        try:
+            loop = get_loop()
+        except Exception:
+            loop = None
+        if loop is not None:
+            return loop
+    return getattr(scheduler, "_loop", None)
+
+
+def cancel_task_threadsafe(task: Any, scheduler: Any = None) -> bool:
+    """Cancel ``task`` from ANY thread via ``loop.call_soon_threadsafe``."""
+    loop = _task_loop(task, scheduler)
+    if loop is not None:
+        try:
+            if loop.is_running():
+                loop.call_soon_threadsafe(task.cancel)
+                return True
+        except RuntimeError:
+            pass
+    try:
+        task.cancel()
+        return True
+    except Exception:
+        return False
+
+
+def bump_heartbeat_gen(scheduler: Any) -> int:
+    """Retire every currently running loop; return the NEW generation."""
+    gen = heartbeat_gen(scheduler) + 1
+    scheduler._heartbeat_gen = gen
+    return gen
+
+
+def retire_heartbeat_task(scheduler: Any, *, log: Any = None) -> int:
+    """Supersede the running heartbeat loop; return the NEW generation.
+
+    The tick we are inside of (``asyncio.current_task()``) and any tick that is
+    in flight are retired by GENERATION only — cancelling them would kill a
+    turn mid-``agent.respond`` and the report would never reach the user. A
+    loop that is merely sleeping is cancelled, thread-safely when we are not on
+    its event-loop thread.
+    """
+    gen = bump_heartbeat_gen(scheduler)
+    stale = getattr(scheduler, "_heartbeat_task", None)
+    scheduler._heartbeat_task = None
+    if stale is None or _is_done(stale):
+        return gen
+    if stale is _current_task():
+        return gen  # re-arm from inside our own tick: let the turn finish
+    if heartbeat_in_flight(scheduler) > 0:
+        return gen  # a tick is mid-turn somewhere: gen-gate it, never cancel
+    if cancel_task_threadsafe(stale, scheduler) and log is not None:
+        log.info("Superseded heartbeat loop cancelled (retired by generation).")
+    return gen
+
+
+def arm_heartbeat_loop(scheduler: Any, *, loop_coro: Any, log: Any = None) -> Any:
+    """Retire the superseded loop, then start one fresh arm on the right thread."""
+    gen = retire_heartbeat_task(scheduler, log=log)
+    try:
+        running = asyncio.get_running_loop()
+    except RuntimeError:
+        running = None
+    interval = getattr(scheduler, "heartbeat_interval", 0)
+    if running is not None:
+        # Called from within the event loop (start(), or a tick re-arming)
+        task = running.create_task(loop_coro(gen))
+        if log is not None:
+            log.info(f"Heartbeat ENABLED (every {interval}m)")
+        return task
+    loop = getattr(scheduler, "_loop", None)
+    if loop is not None and loop.is_running():
+        # Called from a non-async thread (e.g. Flask) — schedule onto the loop
+        task = asyncio.run_coroutine_threadsafe(loop_coro(gen), loop)
+        if log is not None:
+            log.info(f"Heartbeat ENABLED (every {interval}m) [cross-thread]")
+        return task
+    if log is not None:
+        log.warning("Heartbeat requested but no event loop available")
+    return None
+
+
+def _register_loop_task(scheduler: Any, gen: int) -> None:
+    """Point ``_heartbeat_task`` at the real asyncio.Task for the current arm."""
+    me = _current_task()
+    if me is not None and heartbeat_gen(scheduler) == gen:
+        scheduler._heartbeat_task = me
+
+
+async def run_heartbeat_loop(
+    scheduler: Any,
+    gen: int | None = None,
+    *,
+    sleep_fn: Any = None,
+    default_prompt: str | None = None,
+    log: Any = None,
+) -> None:
+    """One heartbeat loop generation: sleep, tick, repeat until retired.
+
+    ``gen`` is the arm generation this loop belongs to; ``None`` adopts the
+    current one (a loop started straight from ``start()``). A re-arm bumps the
+    generation, so a superseded loop stops after its in-flight tick finishes
+    rather than sleeping alongside the new loop and double-firing.
+    """
+    sleep = sleep_fn or asyncio.sleep
+    gen = int(gen) if gen is not None else heartbeat_gen(scheduler)
+    _register_loop_task(scheduler, gen)
+    try:
+        while getattr(scheduler, "heartbeat_enabled", False) and heartbeat_gen(scheduler) == gen:
+            await sleep(next_heartbeat_sleep_seconds(scheduler))
+            if not getattr(scheduler, "heartbeat_enabled", False):
+                break
+            if heartbeat_gen(scheduler) != gen:
+                break  # superseded while we slept — retire quietly
+            prompt = scheduler.heartbeat_prompt or default_prompt
+            was_oneshot = consume_heartbeat_before_fire(scheduler)
+            if log is not None:
+                kind = "custom" if scheduler.heartbeat_prompt else "default"
+                log.info(f"Heartbeat firing... (prompt: {kind})")
+            scheduler._heartbeat_in_flight = heartbeat_in_flight(scheduler) + 1
+            try:
+                await scheduler._send_agent_message(prompt=prompt, channel_id="heartbeat")
+            finally:
+                scheduler._heartbeat_in_flight = max(0, heartbeat_in_flight(scheduler) - 1)
+            if was_oneshot or heartbeat_gen(scheduler) != gen:
+                break
+    except asyncio.CancelledError:
+        if log is not None:
+            log.info("Heartbeat loop cancelled.")
+    except Exception as e:  # a broken tick must never kill the arm silently
+        if log is not None:
+            log.exception(f"Heartbeat loop error: {e}")
 
 
 def goodnight_prompt(scheduler: Any, note: str = "") -> str:

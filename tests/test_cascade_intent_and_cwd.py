@@ -142,7 +142,7 @@ def test_browser_intent_of_strips_repeated_prefixes_and_handles_truncated_or_spi
             assert res["c1"] == "Run python -m pytest tests/test_foo.py -q", f"Unexpected c1: {res['c1']}"
             assert res["c2"] == "Run python fixprobe.py --verify", f"Unexpected c2: {res['c2']}"
             assert res["c3"].startswith("Write ") and "fixprobe.py" in res["c3"], f"Unexpected c3: {res['c3']}"
-            assert "ac1158df300a" in res["c4"] and "2000" in res["c4"], f"Unexpected c4: {res['c4']}"
+            assert res["c4"] == "Waybread ac1158df300a @2000", f"Unexpected c4: {res['c4']}"
         finally:
             browser.close()
 

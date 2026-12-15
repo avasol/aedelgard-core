@@ -112,21 +112,18 @@
     <!-- ==================== MOVEMENT 1: WELCOME + CONSENT ==================== -->
     <div id="movement1" class="movement active">
       <h1>Awaken your mind</h1>
-      <p class="sub">This agent lives on your machine — its memory on your disk. First choose how it begins: <strong style="color:var(--ink);">return to an existing Aedelgard mind</strong>, or <strong style="color:var(--ink);">start a new one</strong> with your own model key.</p>
+      <p class="sub">This agent lives on your machine, and its memory stays on your disk. It thinks with a model you choose, and you can switch models at any time without losing anything.</p>
 
-      <div class="info-card" id="doorExisting" style="border-color: rgba(216,180,106,.38);">
-        <div style="font-weight:600; color:var(--gold); font-size:.98rem;">Do you already have an Aedelgard mind?</div>
-        <p class="hint" style="margin-top:5px;">Paste your Aedelgard key (aedk_…). Your memories, palace, and attached keys return to this machine — and your mind thinks through the Aedelgard broker, so you need no separate model key.</p>
-        <label>Aedelgard key</label>
-        <input id="aedk_token" class="mono" type="password" placeholder="aedk_…">
-        <input id="aedk_broker" type="hidden" value="https://hq.aedelgard.com">
-        <button id="btnVerifyAedk" class="btn-sm" onclick="verifyAedk()">Verify &amp; connect my mind</button>
-        <p id="msgAedk" class="msg"></p>
-        <p class="hint">Don't have one? <a href="https://aedelgard.com/summon" target="_blank" rel="noopener">Get a founding key</a> — shown once, no email or account.</p>
+      <div class="info-card" id="whatYouNeed">
+        <div style="font-weight:600; color:var(--ink); font-size:.98rem;">What you need</div>
+        <p class="hint" style="margin-top:6px; color:var(--ink);"><strong>A pay-as-you-go API key</strong> from a model provider, such as <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic Console</a>, <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> or <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI Platform</a>. You pay the provider for what you use.</p>
+        <p class="hint"><strong style="color:var(--ink);">A chat subscription is not an API key.</strong> ChatGPT Plus, Claude Pro or Max, and Gemini subscriptions don't work here. The key comes from the provider's developer console.</p>
+        <p class="hint"><strong style="color:var(--ink);">No key at all?</strong> Run a model on your own machine with <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a>, LM Studio or vLLM. You can also point Aedelgard at any OpenAI-compatible API.</p>
+        <p class="hint"><a href="#" id="modelsToggle">See the models you can use →</a></p>
+        <div id="modelsPanel" style="display:none;"></div>
       </div>
-      <div style="text-align:center; color:var(--muted); font-size:.82rem; margin:.4rem 0 1rem; letter-spacing:.04em;">—— or start fresh ——</div>
 
-      <div class="info-card success" id="vaultVerifiedCard" style="margin-top:1.4rem;">
+      <div class="info-card success" id="vaultVerifiedCard">
         <div class="verified-badge"><span>✓</span> <span id="vaultStatusText">Local workspace permissions</span></div>
         <div style="font-size:0.82rem; color:var(--muted); margin-top:8px;">
           The agent can read files, write files, and run shell commands — as you. It's your machine. You're in control.
@@ -140,6 +137,16 @@
         </div>
       </div>
 
+      <div class="info-card" id="doorExisting">
+        <div style="font-weight:600; color:var(--ink); font-size:.95rem;">Do you already have an Aedelgard mind? <span class="prov-badge" style="margin-left:6px;">Optional</span></div>
+        <p class="hint" style="margin-top:5px;">Only if you backed up a mind with an Aedelgard key before. Paste the key (aedk_…) and your memories, palace and attached keys come back to this machine. Starting fresh? Skip this: you don't need an Aedelgard key to use Aedelgard.</p>
+        <label>Aedelgard key</label>
+        <input id="aedk_token" class="mono" type="password" placeholder="aedk_…">
+        <input id="aedk_broker" type="hidden" value="https://hq.aedelgard.com">
+        <button id="btnVerifyAedk" class="btn-sm" onclick="verifyAedk()">Verify &amp; connect my mind</button>
+        <p id="msgAedk" class="msg"></p>
+      </div>
+
       <button id="btnProceedToBrain" class="btn-primary" onclick="goToMovement2()">Continue →</button>
       <p id="msg1" class="msg"></p>
     </div>
@@ -147,7 +154,7 @@
     <!-- ==================== MOVEMENT 2: BRAIN KEY ==================== -->
     <div id="movement2" class="movement">
       <h1>Pick your brain</h1>
-      <p class="sub">Choose how your mind thinks. Bring your own model key — or let the Aedelgard broker carry the thinking on the key you already hold. We check it, then tell you exactly what it can do.</p>
+      <p class="sub">Pick a provider and paste its API key (a developer key, not a chat subscription). We check the key, then show what it can do. You can add more providers on the Keys page once your mind is awake.</p>
 
       <div class="provider-grid" id="providerGrid"></div>
 
@@ -161,6 +168,12 @@
           <button id="btnVerifyKey" class="btn-primary" style="margin:0;" onclick="verifyKey()">Verify key</button>
         </div>
         <p id="keyHelpText" class="hint"></p>
+        <div id="endpointGroup" style="display:none; margin-top:12px;">
+          <label style="margin:0 0 4px;">Endpoint (OpenAI-compatible base URL)</label>
+          <input id="endpointUrl" class="mono" type="text" placeholder="https://…/v1">
+          <label style="margin:10px 0 4px;">Model name</label>
+          <input id="endpointModel" class="mono" type="text" placeholder="llama3.2">
+        </div>
         <div id="keyVerifiedRow" style="display:none; margin-top:10px;">
           <span class="verified-badge">✓ Key verified — live and working</span>
         </div>
@@ -214,11 +227,22 @@
     let assignedCapabilities = {};
 
     const defaultProviders = [
-      { id: "anthropic", name: "Anthropic Claude", badge: "Workhorse", tagline: "Deep coding, tool cascades, prompt caching.", models: [{id:"claude-sonnet-5",name:"Claude Sonnet 5",default:true},{id:"claude-3-7-sonnet-20250219",name:"Claude 3.7 Sonnet"},{id:"claude-3-5-haiku-20241022",name:"Claude 3.5 Haiku"}], key_label:"Anthropic API Key (sk-ant-…)", placeholder:"sk-ant-api03-…", help_url:"https://console.anthropic.com/settings/keys", help_text:"Create a key at console.anthropic.com → API Keys. You'll need a funded account." },
-      { id: "gemini", name: "Google Gemini", badge: "Context Giant", tagline: "1M+ context, fast, cost-effective.", models: [{id:"gemini-3.1-pro-preview",name:"Gemini 3.1 Pro",default:true},{id:"gemini-3.8-flash",name:"Gemini 3.8 Flash"},{id:"gemini-2.5-flash",name:"Gemini 2.5 Flash"}], key_label:"Google Gemini API Key", placeholder:"AIzaSy…", help_url:"https://aistudio.google.com/apikey", help_text:"Create a key at aistudio.google.com → Get API key. Free tier available." },
-      { id: "openai", name: "OpenAI", badge: "Industry Standard", tagline: "Broad capability across reasoning and coding.", models: [{id:"gpt-4o",name:"GPT-4o",default:true},{id:"gpt-4o-mini",name:"GPT-4o Mini"}], key_label:"OpenAI API Key (sk-…)", placeholder:"sk-proj-…", help_url:"https://platform.openai.com/api-keys", help_text:"Create a secret key at platform.openai.com → API Keys. Requires a funded account." },
-      { id: "local", name: "Local / Ollama", badge: "100% Offline", tagline: "Runs on your GPU. Zero network, zero cost.", models: [{id:"llama3.2",name:"Llama 3.2",default:true},{id:"qwen2.5-coder",name:"Qwen 2.5 Coder"}], key_label:"Optional auth key", placeholder:"(leave blank for default)", help_url:"https://ollama.com", help_text:"Start Ollama locally: 'ollama run llama3.2'. Default port 11434." }
+      { id: "anthropic", name: "Anthropic Claude", badge: "Workhorse", tagline: "Deep coding, tool cascades, prompt caching.", models: [{id:"claude-sonnet-5",name:"Claude Sonnet 5",default:true},{id:"claude-3-7-sonnet-20250219",name:"Claude 3.7 Sonnet"},{id:"claude-3-5-haiku-20241022",name:"Claude 3.5 Haiku"}], key_label:"Anthropic API Key (sk-ant-…)", placeholder:"sk-ant-api03-…", help_url:"https://console.anthropic.com/settings/keys", help_text:"Create a key at console.anthropic.com → API Keys and add credit. A Claude Pro or Max plan does not include API access." },
+      { id: "gemini", name: "Google Gemini", badge: "Context Giant", tagline: "1M+ context, fast, cost-effective.", models: [{id:"gemini-3.1-pro-preview",name:"Gemini 3.1 Pro",default:true},{id:"gemini-3.8-flash",name:"Gemini 3.8 Flash"},{id:"gemini-2.5-flash",name:"Gemini 2.5 Flash"}], key_label:"Google Gemini API Key", placeholder:"AIzaSy…", help_url:"https://aistudio.google.com/apikey", help_text:"Create a key at aistudio.google.com → Get API key. A Gemini app subscription is not an API key." },
+      { id: "openai", name: "OpenAI", badge: "Industry Standard", tagline: "Broad capability across reasoning and coding.", models: [{id:"gpt-4o",name:"GPT-4o",default:true},{id:"gpt-4o-mini",name:"GPT-4o Mini"}], key_label:"OpenAI API Key (sk-…)", placeholder:"sk-proj-…", help_url:"https://platform.openai.com/api-keys", help_text:"Create a secret key at platform.openai.com → API Keys and add credit. A ChatGPT Plus or Pro plan does not include API access." },
+      { id: "local", name: "Local / Ollama", badge: "100% Offline", tagline: "Runs on your GPU. Zero network, zero cost.", models: [], key_label:"Optional auth key", placeholder:"(leave blank for default)", help_url:"https://ollama.com", help_text:"Start Ollama (ollama run llama3.2) and type the model name below. LM Studio and vLLM work too: change the endpoint." }
     ];
+
+    // Any other model: an OpenAI-compatible API (OpenRouter, DeepSeek, xAI,
+    // Groq, Together, a vLLM box…). Validated server-side when you awaken.
+    const CUSTOM_PROVIDER = {
+      id: "custom", name: "Any other model", badge: "Bring your own",
+      tagline: "OpenRouter, DeepSeek, xAI, Groq or your own server: any API that speaks /v1/chat/completions.",
+      models: [], key_label: "API key for that endpoint", placeholder: "the provider's API key",
+      help_url: "", help_text: "Use the base URL that ends in /v1 and the exact model id the provider lists."
+    };
+    const LOCAL_ENDPOINT = "http://localhost:11434/v1";
+    const isEndpointProvider = id => id === 'local' || id === 'custom';
 
     // -- Capability definitions (Aedelsten-driven, with local fallback) --
     const CAPABILITY_DEFS = {
@@ -276,15 +300,15 @@
     async function loadAedelsten() {
       try {
         const r = await fetch('/api/setup/aedelsten');
-        if (r.ok) { const j = await r.json(); if (j.providers && j.providers.length>0) { aedelstenProviders = j.providers; renderProviders(); return; } }
+        if (r.ok) { const j = await r.json(); if (j.providers && j.providers.length>0) { aedelstenProviders = [...j.providers, CUSTOM_PROVIDER]; renderProviders(); return; } }
       } catch(e) {}
-      aedelstenProviders = defaultProviders;
+      aedelstenProviders = [...defaultProviders, CUSTOM_PROVIDER];
       renderProviders();
     }
 
-    // An Aedelgard mind is the default, advertised brain: you already hold the
-    // key, it needs no separate model key, and it restores your memory. Offered
-    // even before Aedelsten answers, and on every body (this template is the Mind).
+    // A returning mind thinks through the Aedelgard broker on the key it already
+    // holds. The card is shown only once that key is connected in step 1: a new
+    // user needs no Aedelgard key and should not be offered one as a brain.
     const AEDELGARD_PROVIDER = {
       id: "aedelgard", name: "Aedelgard", badge: "Hosted mind",
       tagline: "Your mind on Aedelgard's broker — no model key needed.",
@@ -300,6 +324,7 @@
       grid.innerHTML = '';
       const list = [AEDELGARD_PROVIDER, ...aedelstenProviders];
       list.forEach(p => {
+        if (p.id === 'aedelgard' && !verifiedAedk) return;
         const div = document.createElement('div');
         div.className = 'provider-card' + (p.id === selectedProvider ? ' selected' : '');
         div.onclick = () => { selectedProvider = p.id; renderProviders(); };
@@ -359,10 +384,17 @@
       const isAed = selectedProvider === 'aedelgard';
       document.getElementById('brainKey').style.display = isAed ? 'none' : '';
       document.getElementById('btnVerifyKey').style.display = isAed ? 'none' : '';
-      document.getElementById('keyHelpLink').style.display = isAed ? 'none' : '';
       const sel = document.getElementById('modelSelect'); sel.innerHTML = '';
       (p.models||[]).forEach(m => { const o = document.createElement('option'); o.value=m.id; o.textContent=m.name+(m.default?' (Recommended)':''); if(m.default)o.selected=true; sel.appendChild(o); });
-      document.getElementById('modelSelectGroup').style.display = isAed ? 'none' : '';
+      const isEndpoint = isEndpointProvider(selectedProvider);
+      document.getElementById('endpointGroup').style.display = isEndpoint ? '' : 'none';
+      if (isEndpoint) {
+        const url = document.getElementById('endpointUrl');
+        if (selectedProvider === 'local' && !url.value.trim()) url.value = LOCAL_ENDPOINT;
+        if (selectedProvider === 'custom' && url.value.trim() === LOCAL_ENDPOINT) url.value = '';
+      }
+      document.getElementById('keyHelpLink').style.display = (isAed || !p.help_url) ? 'none' : '';
+      document.getElementById('modelSelectGroup').style.display = (isAed || (isEndpoint && !(p.models||[]).length)) ? 'none' : '';
       renderModelMeta();
       document.getElementById('keyVerifiedRow').style.display = 'none';
       document.getElementById('keyVerifiedRow').innerHTML = '<span class="verified-badge">✓ Key verified — live and working</span>';
@@ -393,7 +425,16 @@
         updateVerifyButton();
         return;
       }
-      if (provider === 'local') { keyVerified = true; updateVerifyButton(); document.getElementById('keyVerifiedRow').style.display='block'; return; }
+      // An endpoint is checked when you awaken (the body asks its /models).
+      if (isEndpointProvider(provider)) {
+        if (!document.getElementById('endpointUrl').value.trim() || !(document.getElementById('endpointModel').value.trim() || document.getElementById('modelSelect').value)) { setMsg('msg2','Enter the endpoint and the model name.','err'); return; }
+        if (provider === 'custom' && !key) { setMsg('msg2','Paste the API key for that endpoint.','err'); return; }
+        setMsg('msg2','');
+        keyVerified = true; updateVerifyButton();
+        document.getElementById('keyVerifiedRow').style.display='block';
+        document.getElementById('keyVerifiedRow').innerHTML = '<span class="verified-badge">✓ Ready. The endpoint is checked when you awaken.</span>';
+        return;
+      }
       if (!key) { setMsg('msg2','Paste your API key first.','err'); return; }
 
       const btn = document.getElementById('btnVerifyKey');
@@ -477,7 +518,9 @@
     async function awaken() {
       const btn = document.getElementById('btnAwaken');
       let key = document.getElementById('brainKey').value.trim();
-      const model = document.getElementById('modelSelect').value;
+      const endpoint = isEndpointProvider(selectedProvider);
+      const typedModel = document.getElementById('endpointModel').value.trim();
+      const model = (endpoint && typedModel) ? typedModel : document.getElementById('modelSelect').value;
       const broker = document.getElementById('aedk_broker').value.trim();
       // The Aedelgard brain IS the connected aedk — no separate model key.
       if (selectedProvider === 'aedelgard') {
@@ -494,6 +537,7 @@
         provider: selectedProvider,
         key: key,
         model: model,
+        base_url: endpoint ? document.getElementById('endpointUrl').value.trim() : '',
         capabilities: assignedCapabilities[selectedProvider] || {}
       };
 
@@ -597,5 +641,6 @@
 
     loadAedelsten();
   </script>
+  <script src="/static/setup-models.js"></script>
 </body>
 </html>

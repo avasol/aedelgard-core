@@ -54,9 +54,9 @@ def test_restating_the_same_value_is_a_no_op(tmp_path):
 
 def test_multi_valued_predicates_accumulate(tmp_path):
     kg = KnowledgeGraph(db_path=str(tmp_path / "kg.sqlite3"))
-    add_fact(kg, "Thomas", "likes", "tea", valid_from="2026-01-01")
-    add_fact(kg, "Thomas", "likes", "rain", valid_from="2026-02-01")
-    assert _current(kg, "Thomas", "likes") == ["rain", "tea"]
+    add_fact(kg, "operator", "likes", "tea", valid_from="2026-01-01")
+    add_fact(kg, "operator", "likes", "rain", valid_from="2026-02-01")
+    assert _current(kg, "operator", "likes") == ["rain", "tea"]
 
 
 def test_palace_kg_add_goes_through_the_rule(tmp_path, monkeypatch):

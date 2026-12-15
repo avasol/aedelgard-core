@@ -157,17 +157,24 @@ def test_edge_stream_drains_done_after_liveness_reports_ended(tmp_path, monkeypa
         agent.last_media = {}
         agent.journal.read_day = lambda day: []
 
+        liveness_hit = asyncio.Event()
+
         async def respond(content, channel_id=None, progress=None, turn_id=None, **kw):
-            # Sleep just past the 2.0s liveness tick; liveness returns 'ended'
-            # at the tick right as respond returns its answer ~0.05s later.
-            await asyncio.sleep(2.05)
+            # Synchronize on the 2.0s liveness tick instead of a blind 2.05s
+            # wall-clock sleep, which can drift past _drain_after_ended()'s
+            # 0.25s grace window under heavy parallel pytest load.
+            await asyncio.wait_for(liveness_hit.wait(), timeout=5.0)
             return "recovered reply"
 
         # Simulate liveness flipping to 'ended' right before done is queued.
+        def turn_liveness(tid, quiet_s=None, tool_in_progress=False):
+            lp.call_soon_threadsafe(liveness_hit.set)
+            return {
+                "running": False, "verdict": "ended", "tool_in_progress": False,
+            }
+
         agent.respond = respond
-        agent.turn_liveness = lambda tid, quiet_s=None, tool_in_progress=False: {
-            "running": False, "verdict": "ended", "tool_in_progress": False,
-        }
+        agent.turn_liveness = turn_liveness
 
         from tower.app import create_tower
         sched = MagicMock()
@@ -189,6 +196,7 @@ def test_edge_stream_drains_done_after_liveness_reports_ended(tmp_path, monkeypa
             for line in resp.get_data(as_text=True).splitlines()
             if line.startswith("data: ")
         ]
+        assert liveness_hit.is_set(), "expected 2.0s liveness tick to fire before done"
         assert not any(e.get("t") == "stream_ended" for e in evs), evs
         assert evs[-1].get("t") == "done" and evs[-1].get("v") == "recovered reply", evs
     finally:

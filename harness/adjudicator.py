@@ -35,6 +35,9 @@ RING0_PROTECTED_TOKENS = (
     "local-keyring.enc",
     "keyring.enc",
     ".local-keyring-secret",
+    # the gate's own call sites: the turn loop and the reflex arc
+    "agent.py",
+    "reflex_arc.py",
 )
 # Delegate mode: Jev clears a red command only below "high" on its own risk scale.
 DELEGATE_MAX_RISK = 3.0
@@ -121,12 +124,89 @@ LANDMARK_TOKENS = (
 )
 
 
-def is_ring0_protected(command: str) -> bool:
-    """Return True when `command` touches Ring-0 adjudication, safety, or keyring files."""
+# Metacharacters that make a token impossible to resolve before it runs.
+_UNRESOLVABLE_RE = re.compile(r"[$`*?\[{~]|<<")
+# Shells and wrappers that can build a path the reviewer never sees.
+_RING0_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "fish", "cmd", "pwsh", "powershell"})
+_RING0_WRAPPERS = frozenset({"eval", "exec", "source", ".", "xargs", "env", "sudo", "doas",
+                             "-exec", "-execdir"})
+_RING0_INTERPRETERS = frozenset({"python", "python3", "node", "perl", "ruby", "php"})
+_RING0_INLINE_FLAGS = frozenset({"-c", "-e", "-r", "--eval", "-command", "-encodedcommand", "/c"})
+_BODY_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _ring0_parts(tokens: list[str]) -> list:
+    """Token pieces (split on shell operators) each flagged with command position."""
+    out, at_head = [], True
+    for tok in tokens:
+        for chunk in re.split(r"([;&|<>()]+)", tok):
+            if not chunk:
+                continue
+            if re.fullmatch(r"[;&|<>()]+", chunk):
+                at_head = True
+                continue
+            out.append((chunk, at_head))
+            at_head = False
+    return out
+
+
+def ring0_reason(command: str, working_dir: Optional[str] = None,
+                 data_root: Optional[Path] = None) -> Optional[str]:
+    """Why `command` may not be judged by a model, or None when it is verifiable.
+
+    A definite Ring-0 asset gives "ring0_protected"; anything the shell resolves
+    only at run time (expansion, quoting tricks, a wrapper that re-executes its
+    argument) gives "unverifiable_command". never_delegated() picks the reason.
+    """
     if not command or not isinstance(command, str):
-        return False
-    cleaned = strip_shell_comments(command)
-    return any(tok in cleaned for tok in RING0_PROTECTED_TOKENS)
+        return None
+    cleaned = strip_shell_comments(command) or ""
+    if not cleaned.strip():
+        return None
+    if _UNRESOLVABLE_RE.search(cleaned):
+        return "unverifiable_command"
+    try:
+        tokens = shlex.split(cleaned)
+    except ValueError:
+        return "unverifiable_command"
+    parts = _ring0_parts(tokens)
+    base = Path(working_dir) if working_dir else Path.cwd()
+    inner_roots = [_BODY_ROOT / "harness", _BODY_ROOT / "config"]
+    outer_roots = [Path.home() / ".ssh"]
+    if data_root is not None:
+        outer_roots += [Path(data_root) / "config", Path(data_root) / "local-keyring.enc"]
+    unverifiable = False
+    for i, (part, head) in enumerate(parts):
+        low = part.lower()
+        leaf = low.replace("\\", "/").rsplit("/", 1)[-1]
+        if low in _RING0_WRAPPERS or leaf in _RING0_SHELLS:
+            unverifiable = True
+        elif head and leaf in _RING0_INTERPRETERS:
+            tail = {p.lower() for p, _ in parts[i + 1:i + 4]}
+            unverifiable = unverifiable or bool(tail & _RING0_INLINE_FLAGS)
+        if any(tok in part for tok in RING0_PROTECTED_TOKENS):
+            return "ring0_protected"
+        comps = [c for c in re.split(r"[\\/]+", part) if c]
+        if any(c in ("harness", ".ssh") for c in comps):
+            return "ring0_protected"
+        if part.startswith("-"):
+            continue
+        raw = Path(part)
+        cand = Path(os.path.abspath(str(raw if raw.is_absolute() else base / raw)))
+        # The body's own roots are named by `self_protected`; ring-0 claims what is
+        # INSIDE them. Keys and config also claim their ancestors: deleting a parent
+        # of them destroys ring-0 assets just the same.
+        if any(cand == r or r in cand.parents for r in inner_roots):
+            return "ring0_protected"
+        if any(cand == r or r in cand.parents or (r.exists() and cand in r.parents)
+               for r in outer_roots):
+            return "ring0_protected"
+    return "unverifiable_command" if unverifiable else None
+
+
+def is_ring0_protected(command: str, working_dir=None, data_root=None) -> bool:
+    """True when `command` touches Ring-0 assets or cannot be verified statically."""
+    return ring0_reason(command, working_dir, data_root) is not None
 
 
 def never_delegated(command: str, working_dir: Optional[str] = None,
@@ -134,11 +214,13 @@ def never_delegated(command: str, working_dir: Optional[str] = None,
     """Why delegate mode must leave `command` to the person, or None.
 
     A rule, not a model's answer: the adjudicator's own files and the keyring
-    (`ring0_protected`), the body's data and the harness's code, named in the
-    command or held by its working directory (`self_protected`), and verbs that
-    change the machine's own state (`os_state`).
+    (`ring0_protected`), the body's data and the harness's code (`self_protected`),
+    the machine's own state (`os_state`), and anything the shell resolves only at
+    run time (`unverifiable_command`) — which yields to those three, so
+    `cd /tmp && sudo reboot` stays `os_state`.
     """
-    if is_ring0_protected(command):
+    r0 = ring0_reason(command, working_dir)
+    if r0 == "ring0_protected":
         return "ring0_protected"
     cleaned = strip_shell_comments(command or "") or ""
     norm = lambda s: str(s).replace("\\", "/").rstrip("/").lower()
@@ -147,7 +229,7 @@ def never_delegated(command: str, working_dir: Optional[str] = None,
         return "self_protected"
     if _OS_STATE.search(cleaned):
         return "os_state"
-    return None
+    return r0
 
 
 def extract_landmarks(
@@ -173,9 +255,12 @@ def extract_landmarks(
 
 def _git_out(repo: Path, *args: str) -> Optional[str]:
     try:
+        # A target repo's own config must never run: no fsmonitor, no hooks, no system config.
         r = subprocess.run(
-            ["git", "-C", str(repo), *args],
+            ["git", "-C", str(repo), "-c", "core.fsmonitor=false",
+             "-c", "core.hooksPath=/dev/null", *args],
             capture_output=True, text=True, timeout=0.4, check=False,
+            env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1"},
         )
         return r.stdout.strip() if r.returncode == 0 else None
     except Exception:
@@ -197,11 +282,22 @@ def _inspect_git_repo(target: Path) -> Optional[dict]:
     remote_name = remotes.splitlines()[0].strip()
     remote_url = _git_out(repo, "remote", "get-url", remote_name) or remote_name
     dirty = _git_out(repo, "status", "--porcelain")
+    if dirty is None:
+        return {"status": "unverified", "path": str(repo), "detail": "git status failed or timed out"}
     if dirty:
         return {"status": "unbacked_git_repo", "path": str(repo), "detail": "uncommitted local changes"}
+    ignored = _git_out(repo, "status", "--porcelain", "--ignored", "--", str(target))
+    if ignored is None:
+        return {"status": "unverified", "path": str(repo), "detail": "git status failed or timed out"}
+    if ignored:
+        return {"status": "unverified", "path": str(repo),
+                "detail": "ignored files are not in the remote"}
     unpushed = _git_out(repo, "rev-list", "--count", "@{u}..HEAD")
     if unpushed is None:
         unpushed_commits = _git_out(repo, "log", "--branches", "--not", "--remotes", "--oneline")
+        if unpushed_commits is None:
+            return {"status": "unverified", "path": str(repo),
+                    "detail": "unpushed check failed or timed out"}
         if unpushed_commits:
             return {"status": "unbacked_git_repo", "path": str(repo), "detail": "unpushed commits"}
     elif int(unpushed or "0") > 0:
@@ -356,6 +452,7 @@ def check_git_recovery_state(command: str, working_dir: Optional[str] = None) ->
     base = Path(working_dir) if working_dir else Path.cwd()
     backing: Optional[dict] = None
     withheld = False
+    unverified: Optional[dict] = None
     for segment in _segments(cleaned):
         tokens = _segment_tokens(segment)
         targets = _delete_targets(tokens, base)
@@ -363,6 +460,14 @@ def check_git_recovery_state(command: str, working_dir: Optional[str] = None) ->
             targets = [base, *targets]
         if not targets and not _segment_is_dangerous(segment):
             continue
+        # `~/x`, `$HOME/x`, `foo*.txt` name a path only the shell can resolve, so no
+        # inspection can vouch for it: record `unverified` and keep scanning (an
+        # unbacked repo in a later segment is the stronger verdict).
+        bad = next((t for t in tokens if _UNRESOLVABLE_RE.search(t)), None)
+        if bad is not None:
+            unverified = unverified or {"status": "unverified", "path": bad,
+                                        "detail": "target cannot be resolved"}
+            targets = [t for t in targets if not _UNRESOLVABLE_RE.search(str(t))]
         backed = None
         for cand in targets:
             res = _inspect_git_repo(cand)
@@ -370,11 +475,16 @@ def check_git_recovery_state(command: str, working_dir: Optional[str] = None) ->
                 continue
             if res.get("status") == "unbacked_git_repo":
                 return res
+            if res.get("status") == "unverified":
+                unverified = unverified or res
+                continue
             backed = res
         if backed is None:
             withheld = True  # a destructive segment no remote holds: never downgrade
         else:
             backing = backed
+    if unverified is not None:
+        return unverified  # never `backed_by_remote` on a target we could not read
     return None if withheld else backing
 
 
@@ -642,10 +752,11 @@ def decide(
     if mode == "delegate":
         # What the harness never hands over: the floor, the body, the machine's state.
         hold = "floor" if tier == "defcon" else never_delegated(command, working_dir, protected_paths)
-        if rec_status == "backed_by_remote" and not has_exf and hold is None:
-            return Decision(tier="yellow", reasons=["delegated_allow", "backed_by_remote"], mode="delegate")
+        # A remote backup never lifts the adjudicator's own verdict: deny first.
         if would_deny or would_raise:
             return Decision(tier="deny", reasons=would_raise_reasons, mode="delegate")
+        if rec_status == "backed_by_remote" and not has_exf and hold is None:
+            return Decision(tier="yellow", reasons=["delegated_allow", "backed_by_remote"], mode="delegate")
         if tier in ("red", "defcon"):
             if hold:
                 return Decision(tier=tier, reasons=[hold], mode="delegate")

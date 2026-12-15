@@ -61,9 +61,9 @@ Every architectural claim above is tested in the open, pre-registered **[G1 Memo
   Obsidian-compatible Markdown vault with SHA-256 integrity hashes and automatic corridor maps.
 
 ### Multi-model freedom with real prompt caching
-- **Use the model you choose.** Anthropic, Google Gemini, OpenAI, Mistral, Berget, Nebius, or
-  any local OpenAI-compatible endpoint — swap providers mid-project without losing a single
-  memory.
+- **Use the model you choose.** Anthropic, Google Gemini, OpenAI, Mistral, Nebius, Berget,
+  Amazon Bedrock, a local model through Ollama, or any OpenAI-compatible API — swap providers
+  mid-project without losing a single memory. See [Models you can use](#models-you-can-use).
 - **Cross-model prompt caching.** Prompts are structured with a stable cached prefix (identity,
   project vision, skills, long-term context) and a lean volatile tail, keeping provider caches
   warm across Anthropic, Gemini, and OpenAI while rolling over cleanly when a thread cools.
@@ -106,6 +106,18 @@ Every architectural claim above is tested in the open, pre-registered **[G1 Memo
 
 ---
 
+## What you need
+
+- **A pay-as-you-go API key** from a model provider: [Anthropic Console](https://console.anthropic.com/settings/keys),
+  [Google AI Studio](https://aistudio.google.com/apikey), [OpenAI Platform](https://platform.openai.com/api-keys),
+  Mistral, Nebius or Berget. You pay the provider directly for what you use.
+- **A chat subscription is not an API key.** ChatGPT Plus or Pro, Claude Pro or Max, and Gemini app
+  plans don't work here. The key comes from the provider's developer console, with credit on it.
+- **Or no key at all.** Run a model on your own machine with [Ollama](https://ollama.com), LM Studio
+  or vLLM, and nothing leaves the box.
+- **You don't need an Aedelgard key.** Aedelgard is complete on your own provider key. An Aedelgard
+  key is optional: it adds encrypted backup and lets you bring your mind to another machine.
+
 ## Quick start
 
 **Desktop App (recommended):** download the signed installer for Windows (`.msix`), macOS
@@ -131,6 +143,37 @@ python main.py
 
 > **Security note:** Tower has no login screen and binds to `127.0.0.1` only. Never expose port
 > `8080` directly to a public network without an authenticated reverse proxy in front of it.
+
+---
+
+## Models you can use
+
+Every current text model in Aedelgard's model catalogue (Aedelsten), grouped by the provider whose
+key you bring. This is a snapshot from 13 December 2026. The live list is on the first-run screen
+("See the models you can use") and in the Brain picker, and it updates every day as providers add
+models.
+
+| Provider | Models |
+|---|---|
+| **Anthropic** | Claude Fable 5.2, Fable 5.1, Fable 5 · Opus 5.5, Opus 4.8 · Sonnet 5.5, Sonnet 5, Sonnet 4.6 · Haiku 5.5, Haiku 4.5 |
+| **Google Gemini** | Gemini 4 Neon, 4 Argon, 4 Carbon, 4 Hydrogen · Gemini 3.8 Flash, 3.5 Flash-Lite, 3.1 Pro (preview) · Gemini Omni 1.2 Flash · Gemini Pro, Flash and Flash-Lite "latest" |
+| **OpenAI** | GPT-6.3 Astra, GPT-6.2 Astra, GPT-6 Astra · GPT-6.2 Sol, GPT-6.1 Sol, GPT-6 Sol · GPT-6.1 Terra, GPT-5.6 Terra · GPT-6 Luna · healthcare variants of Astra and Sol |
+| **Mistral** | Mistral Large 4, Large 2512, Medium, Small 2603 · Codestral 2508 · Ministral 14B, 8B, 3B · Voxtral Small · also GLM 5.4, GLM 5.3, GLM 5.3 Flash and DeepSeek V4.1 Flash |
+| **Nebius** | DeepSeek V4 Pro, V4.1 Flash · Kimi K3.1 Pro, K3 · GLM 5.4, 5.3, 5.2, 5.3 Flash · Hermes 4 405B · Nemotron 3 Ultra 550B, 3 Super 120B, 3.5 Super VL, 3.5 Lightning, 3 Nano 30B · MiniMax M3 · Qwen3.8 27B, Qwen3 30B A3B · gpt-oss-120b · Gemma 3 27B · Muse Spark Open · Beam · Inkling 2 Small |
+| **Berget** | Kimi K3.1 Pro · GLM 5.3 Flash · Gemma 4 31B · Mistral Small 3.2 24B |
+| **Amazon Bedrock** | 45 models through your own AWS account, including Claude Fable, Opus, Sonnet and Haiku, GPT-6.x, Grok 4.7, Kimi K3.1, GLM 5.4, Qwen3 Coder 480B, DeepSeek V3.2, MiniMax M2.5 and Amazon Nova. Available when Aedelgard runs on AWS with Bedrock access. |
+
+**Add any other model yourself.**
+
+- **Local:** pick *Local / Ollama* on the first-run screen (or under Keys later), give the endpoint
+  (`http://localhost:11434/v1` for Ollama) and the model name. LM Studio, vLLM and llama.cpp work
+  the same way through their OpenAI-compatible endpoint.
+- **Any OpenAI-compatible API:** pick *Any other model* and give its base URL, key and model id.
+  That covers OpenRouter, DeepSeek, xAI, Groq, Together and your own vLLM server.
+
+Models you add yourself have no catalogue entry, so Aedelgard can't show their price or context
+window. Your mind (memory, Compass, scars, skills) is the same whichever model thinks with it; for
+tools and Worker Drones, pick a model that supports tool calls.
 
 ---
 
@@ -168,6 +211,13 @@ Continuous multi-machine sync for a single mind is under active design.
 - [SECURITY.md](SECURITY.md) — security boundaries and private vulnerability reporting
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community standards
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — dependency licenses (including `pystray` LGPL-3.0)
+
+## Credits
+
+Aedelgard's memory palace is [MemPalace](https://github.com/MemPalace/mempalace), used unmodified,
+by Milla Jovovich, Ben Sigman, Igor ([igorls](https://github.com/igorls)) and the MemPalace
+contributors. The verbatim memory, semantic recall and knowledge graph underneath your mind are
+their work.
 
 ## Licence
 
