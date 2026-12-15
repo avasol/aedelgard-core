@@ -1,10 +1,12 @@
 /**
- * THE NOTARIZED OBSIDIAN VAULT — a zero-prompt constellation inside Mind -> Mission.
+ * THE NOTARIZED OBSIDIAN VAULT — the notes desk inside Mind -> Mission.
  *
- * The body keeps a sealed vault of markdown documents. This file draws that
- * vault as a corridor switcher, a small SVG constellation, a document list and
- * a rich reader. It asks only the notarize routes for data and never changes a
- * document; reading and re-graphing are the whole surface.
+ * The body keeps a sealed vault of markdown documents. This file draws it as a
+ * notes manager: a short how-to (ask the mind to "notarize", write one, or
+ * upload Markdown), heading tabs, search, sort, group (date, heading, who wrote
+ * it, kind), a list beside a rich reader, and the SVG constellation folded
+ * below. It asks only the notarize routes for data and never changes a sealed
+ * document; reading, sealing new notes, uploads and re-graphing are the surface.
  */
 (function () {
   "use strict";
@@ -78,21 +80,11 @@
       "#notarizeVault .nv-btn:hover,#notarizeVault .nv-btn:focus-visible{border-color:rgba(var(--amber-rgb),.55);background:rgba(var(--amber-rgb),.12);color:var(--ink-strong);outline:none}",
       "#notarizeVault .nv-btn-primary{background:var(--amber);border-color:rgba(var(--amber-rgb),.9);color:var(--on-amber,#211c14)}",
       "#notarizeVault .nv-btn-primary:hover,#notarizeVault .nv-btn-primary:focus-visible{background:var(--amber);color:var(--on-amber,#211c14);filter:brightness(1.06)}",
-      "#notarizeVault #nvHeadings{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 10px}",
-      "#notarizeVault .nv-pill{appearance:none;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);padding:6px 11px;font:600 11px/1 var(--mono,monospace);letter-spacing:.02em;cursor:pointer;transition:border-color .16s ease,color .16s ease,background .16s ease}",
-      "#notarizeVault .nv-pill:hover,#notarizeVault .nv-pill:focus-visible{border-color:rgba(var(--amber-rgb),.46);color:var(--ink-strong);outline:none}",
-      "#notarizeVault .nv-pill[aria-pressed='true']{background:rgba(var(--amber-rgb),.14);border-color:rgba(var(--amber-rgb),.52);color:var(--ink-strong)}",
-      "#notarizeVault .nv-pill.nv-compass{border-color:rgba(var(--amber-rgb),.3);color:var(--amber)}",
       "#notarizeVault #nvStatusNote{min-height:16px;margin:2px 0 12px;color:var(--muted);font:500 11.5px/1.4 var(--mono,monospace);letter-spacing:.01em}",
-      "#notarizeVault .nv-grid{display:grid;grid-template-columns:minmax(280px,1.08fr) minmax(260px,.92fr);gap:12px;align-items:stretch}",
       "#notarizeVault .nv-panel{border:1px solid var(--line);border-radius:13px;background:rgba(var(--ink-rgb,245,235,220),.018);padding:12px;min-width:0}",
-      "#notarizeVault .nv-graph-panel{grid-column:1}",
-      "#notarizeVault .nv-docs-panel{grid-column:2}",
-      "#notarizeVault .nv-reader-panel{grid-column:1/-1}",
       "#notarizeVault .nv-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 9px}",
       "#notarizeVault .nv-panel-label{color:var(--muted);font:600 10px/1 var(--mono,monospace);letter-spacing:.18em;text-transform:uppercase}",
       "#notarizeVault .nv-panel-count{color:var(--amber);font:600 10px/1 var(--mono,monospace)}",
-      "#notarizeVault .nv-graph{display:block;width:100%;height:286px;border-radius:10px;background:radial-gradient(circle at 50% 45%,rgba(var(--amber-rgb),.055),transparent 64%),var(--surface-1);border:1px solid var(--line);overflow:visible}",
       "#notarizeVault .nv-edge{stroke:rgba(var(--amber-rgb),.18);stroke-width:1.15}",
       "#notarizeVault .nv-edge[data-kind='supersedes']{stroke:rgba(214,110,96,.45);stroke-dasharray:5 4}",
       "#notarizeVault .nv-edge[data-kind='cross_corridor']{stroke:rgba(var(--amber-rgb),.26);stroke-dasharray:2 4}",
@@ -104,13 +96,8 @@
       "#notarizeVault .nv-node.nv-node-active circle.nv-node-dot{fill:var(--amber);stroke:var(--amber)}",
       "#notarizeVault .nv-node text.nv-node-label{fill:var(--muted);font:500 10px/1 var(--mono,monospace);text-anchor:middle;pointer-events:none}",
       "#notarizeVault .nv-node.nv-node-active text.nv-node-label{fill:var(--ink-strong)}",
-      "#notarizeVault #nvDocList{display:flex;flex-direction:column;gap:7px;max-height:286px;overflow:auto;padding-right:2px}",
-      "#notarizeVault .nv-doc-card{appearance:none;display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--surface-1);color:var(--ink);padding:9px 10px;cursor:pointer;font:inherit;transition:border-color .16s ease,background .16s ease,transform .16s ease}",
-      "#notarizeVault .nv-doc-card:hover,#notarizeVault .nv-doc-card:focus-visible{border-color:rgba(var(--amber-rgb),.46);background:var(--surface-2);outline:none;transform:translateX(1px)}",
-      "#notarizeVault .nv-doc-card.nv-active{border-color:rgba(var(--amber-rgb),.62);background:rgba(var(--amber-rgb),.07)}",
       "#notarizeVault .nv-doc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}",
       "#notarizeVault .nv-doc-title{color:var(--ink-strong);font-weight:600;font-size:12.5px;line-height:1.3}",
-      "#notarizeVault .nv-doc-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:5px}",
       "#notarizeVault .nv-chip,#notarizeVault .nv-badge{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);border-radius:999px;padding:2px 6px;color:var(--muted);font:500 9.5px/1.25 var(--mono,monospace);letter-spacing:.02em;white-space:nowrap}",
       "#notarizeVault .nv-badge[data-status='active']{color:var(--amber);border-color:rgba(var(--amber-rgb),.36);background:rgba(var(--amber-rgb),.08)}",
       "#notarizeVault .nv-badge[data-status='superseded']{color:var(--muted);border-style:dashed}",
@@ -133,6 +120,7 @@
       "#notarizeVault h4.nv-md-h{font-size:14px}",
       "#notarizeVault h5.nv-md-h,#notarizeVault h6.nv-md-h{font-size:12.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.09em}",
       "#notarizeVault .nv-p{margin:7px 0;color:var(--ink)}",
+      "#notarizeVault h1.aemd-h,#notarizeVault h2.aemd-h{font-size:17px}#notarizeVault h3.aemd-h{font-size:15px}#notarizeVault h4.aemd-h,#notarizeVault h5.aemd-h,#notarizeVault h6.aemd-h{font-size:13px}",
       "#notarizeVault .nv-list{margin:7px 0 7px 18px;padding:0;color:var(--ink)}",
       "#notarizeVault .nv-list li{margin:3px 0}",
       "#notarizeVault .nv-quote{margin:9px 0;padding:7px 11px;border-left:2px solid var(--line);color:var(--muted);background:rgba(var(--ink-rgb,245,235,220),.02);border-radius:0 7px 7px 0}",
@@ -177,7 +165,47 @@
       "#notarizeVault .nv-field textarea{min-height:74px;resize:vertical;font-family:var(--mono,monospace)}",
       "#notarizeVault .nv-field input:focus,#notarizeVault .nv-field textarea:focus{outline:none;border-color:rgba(var(--amber-rgb),.58)}",
       "#notarizeVault .nv-form-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:7px}",
-      "@media (max-width:760px){#notarizeVault .nv-grid{grid-template-columns:1fr}#notarizeVault .nv-graph-panel,#notarizeVault .nv-docs-panel,#notarizeVault .nv-reader-panel{grid-column:1}#notarizeVault .nv-form{grid-template-columns:1fr}}"
+      "#notarizeVault .nv-howto{margin:0 0 12px;border:1px solid var(--line);border-left:2px solid var(--amber);border-radius:10px;background:rgba(var(--amber-rgb),.04);padding:0}",
+      "#notarizeVault .nv-howto>summary{cursor:pointer;list-style:none;padding:9px 12px;color:var(--ink-strong);font-size:12.5px}",
+      "#notarizeVault .nv-howto>summary::-webkit-details-marker{display:none}",
+      "#notarizeVault .nv-howto>summary b{color:var(--amber);font-weight:600}",
+      "#notarizeVault .nv-howto-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 12px 12px}",
+      "#notarizeVault .nv-howto-item{font-size:12px;color:var(--muted)}",
+      "#notarizeVault .nv-howto-item strong{display:block;color:var(--ink-strong);font-size:12px;margin-bottom:3px}",
+      "#notarizeVault .nv-howto-item q{color:var(--ink-strong)}",
+      "#notarizeVault .nv-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}",
+      "#notarizeVault .nv-search{flex:1 1 220px;min-width:160px;border:1px solid var(--line);border-radius:8px;background:var(--surface-1);color:var(--ink-strong);padding:7px 10px;font:12.5px/1.3 var(--sans,system-ui,sans-serif)}",
+      "#notarizeVault .nv-search:focus,#notarizeVault .nv-select:focus{outline:none;border-color:rgba(var(--amber-rgb),.58)}",
+      "#notarizeVault .nv-ctl{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font:600 9.5px/1 var(--mono,monospace);letter-spacing:.12em;text-transform:uppercase}",
+      "#notarizeVault .nv-select{border:1px solid var(--line);border-radius:8px;background:var(--surface-1);color:var(--ink-strong);padding:6px 8px;font:12px/1.2 var(--sans,system-ui,sans-serif);text-transform:none;letter-spacing:0}",
+      "#notarizeVault .nv-check{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:12px;cursor:pointer}",
+      "#notarizeVault #nvHeadings{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;margin:0 0 10px;border-bottom:1px solid var(--line)}",
+      "#notarizeVault .nv-tab{appearance:none;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);padding:7px 12px 8px;margin-bottom:-1px;font:500 12px/1 var(--sans,system-ui,sans-serif);cursor:pointer}",
+      "#notarizeVault .nv-tab:hover,#notarizeVault .nv-tab:focus-visible{color:var(--ink-strong);outline:none}",
+      "#notarizeVault .nv-tab[aria-pressed='true']{color:var(--ink-strong);border-bottom-color:var(--amber)}",
+      "#notarizeVault .nv-tab .nv-tab-n{margin-left:5px;color:var(--muted);font:500 10px/1 var(--mono,monospace)}",
+      "#notarizeVault .nv-tab .nv-tab-here{margin-left:6px;color:var(--amber);font:600 9px/1 var(--mono,monospace);letter-spacing:.08em;text-transform:uppercase}",
+      "#notarizeVault .nv-main{display:grid;grid-template-columns:minmax(300px,.9fr) minmax(0,1.25fr);gap:12px;align-items:start}",
+      "#notarizeVault .nv-list-panel{padding:6px}",
+      "#notarizeVault #nvDocList{display:flex;flex-direction:column;gap:0;max-height:68vh;overflow:auto}",
+      "#notarizeVault .nv-group{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;padding:8px 8px 5px;background:var(--surface-2);color:var(--amber);font:600 9.5px/1 var(--mono,monospace);letter-spacing:.14em;text-transform:uppercase;border-bottom:1px solid var(--line)}",
+      "#notarizeVault .nv-group span:last-child{color:var(--muted)}",
+      "#notarizeVault .nv-doc-card{appearance:none;display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-left:2px solid transparent;border-radius:0;background:transparent;color:var(--ink);padding:8px 10px;cursor:pointer;font:inherit}",
+      "#notarizeVault .nv-doc-card:hover,#notarizeVault .nv-doc-card:focus-visible{background:var(--surface-2);outline:none}",
+      "#notarizeVault .nv-doc-card.nv-active{border-left-color:var(--amber);background:rgba(var(--amber-rgb),.07)}",
+      "#notarizeVault .nv-doc-card[data-status='superseded'] .nv-doc-title{color:var(--muted);text-decoration:line-through;text-decoration-color:rgba(var(--amber-rgb),.4)}",
+      "#notarizeVault .nv-doc-line{display:block;margin-top:3px;color:var(--muted);font:500 10.5px/1.4 var(--mono,monospace)}",
+      "#notarizeVault .nv-doc-line .nv-by{color:var(--ink)}",
+      "#notarizeVault .nv-doc-line .nv-seal{color:var(--ok,#9fd29a)}",
+      "#notarizeVault .nv-doc-line .nv-seal-bad{color:#e08b7c}",
+      "#notarizeVault .nv-reader-panel{position:sticky;top:8px;max-height:calc(100vh - 40px);overflow:auto}",
+      "#notarizeVault .nv-constellation{margin:12px 0 0;border:1px solid var(--line);border-radius:13px;background:rgba(var(--ink-rgb,245,235,220),.018)}",
+      "#notarizeVault .nv-constellation>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none;padding:10px 12px}",
+      "#notarizeVault .nv-constellation>summary::-webkit-details-marker{display:none}",
+      "#notarizeVault .nv-graph{display:block;height:286px;margin:0 12px 12px;width:calc(100% - 24px);border-radius:10px;background:radial-gradient(circle at 50% 45%,rgba(var(--amber-rgb),.055),transparent 64%),var(--surface-1);border:1px solid var(--line);overflow:visible}",
+      "#notarizeVault .nv-file{display:none}",
+      "#notarizeVault.nv-dragging::after{content:'Drop Markdown to notarize it';position:absolute;inset:8px;display:flex;align-items:center;justify-content:center;border:2px dashed var(--amber);border-radius:12px;background:rgba(10,8,6,.82);color:var(--amber);font:600 15px/1 var(--sans,system-ui,sans-serif);pointer-events:none;z-index:5}",
+      "@media (max-width:900px){#notarizeVault .nv-main{grid-template-columns:1fr}#notarizeVault .nv-reader-panel{position:static;max-height:none}#notarizeVault .nv-howto-grid{grid-template-columns:1fr}#notarizeVault .nv-form{grid-template-columns:1fr}}",
     ].join("\n");
     var style = document.createElement("style");
     style.id = STYLE_ID;
@@ -212,15 +240,6 @@
     }
     add(value);
     return out;
-  }
-
-  function linkCount(doc) {
-    if (!doc) return 0;
-    var total = 0;
-    ["supersedes", "superseded_by", "backlinks", "outgoing_links"].forEach(function (k) {
-      total += normalizeLinks(doc[k]).length;
-    });
-    return total;
   }
 
   function headingList(vault) {
@@ -673,6 +692,12 @@
 
   var state = {
     heading: "all",
+    sort: "newest",
+    group: "date",
+    by: "",
+    query: "",
+    showSuperseded: false,
+    howTo: null,
     vault: {},
     docs: [],
     nodes: [],
@@ -690,6 +715,234 @@
     docToken: 0,
     vaultToken: 0
   };
+
+  var BY_LABEL = { mind: "Mind", operator: "You", upload: "Upload", api: "API", cli: "Command line" };
+  var BY_ORDER = ["Mind", "You", "Upload", "API", "Command line", "Not recorded"];
+
+  function byLabel(doc) {
+    var by = doc && doc.by ? String(doc.by) : "";
+    return by ? (BY_LABEL[by] || by) : "Not recorded";
+  }
+
+  function stampOf(doc) {
+    var t = Date.parse((doc && doc.notarized_at) || "");
+    return isNaN(t) ? null : t;
+  }
+
+  function dayStart(t) {
+    var d = new Date(t);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  }
+
+  function whenText(doc) {
+    var t = stampOf(doc);
+    if (t == null) return "undated";
+    var mins = Math.round((Date.now() - t) / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return mins + " min ago";
+    if (mins < 60 * 24 && dayStart(t) === dayStart(Date.now())) return Math.round(mins / 60) + " h ago";
+    var d = new Date(t);
+    return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+  }
+
+  function dateGroup(doc) {
+    var t = stampOf(doc);
+    if (t == null) return "Undated";
+    var days = Math.round((dayStart(Date.now()) - dayStart(t)) / 86400000);
+    if (days <= 0) return "Today";
+    if (days === 1) return "Yesterday";
+    if (days < 7) return "This week";
+    return new Date(t).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  }
+
+  function activeHeading() {
+    return (state.vault && state.vault.active_heading) || "";
+  }
+
+  function groupKey(doc) {
+    if (state.group === "date") return dateGroup(doc);
+    if (state.group === "corridor") return doc.heading || String(idOf(doc)).split("/")[0] || "general";
+    if (state.group === "by") return byLabel(doc);
+    if (state.group === "kind") return doc.kind || "note";
+    return "";
+  }
+
+  function groupRank(key) {
+    if (state.group === "corridor") return key === activeHeading() ? "0" : "1" + key;
+    if (state.group === "by") return String(BY_ORDER.indexOf(key) + 10);
+    return key;
+  }
+
+  function matchesQuery(doc, q) {
+    if (!q) return true;
+    var hay = [doc.title, idOf(doc), doc.kind, doc.source, byLabel(doc), (doc.tags || []).join(" "), doc.body_markdown]
+      .join(" ").toLowerCase();
+    return q.split(/\s+/).every(function (w) { return hay.indexOf(w) !== -1; });
+  }
+
+  function visibleDocs() {
+    var q = state.query.trim().toLowerCase();
+    var docs = state.docs.filter(function (doc) {
+      if (!state.showSuperseded && doc.status === "superseded") return false;
+      if (state.by && byLabel(doc) !== state.by) return false;
+      return matchesQuery(doc, q);
+    });
+    docs.sort(function (a, b) {
+      if (state.sort === "title") return String(a.title || idOf(a)).localeCompare(String(b.title || idOf(b)));
+      var ta = stampOf(a) || 0, tb = stampOf(b) || 0;
+      return state.sort === "oldest" ? ta - tb : tb - ta;
+    });
+    if (state.group === "date" || state.group === "none") return docs;
+    return docs.map(function (d, i) { return { d: d, i: i }; }).sort(function (x, y) {
+      var gx = groupRank(groupKey(x.d)), gy = groupRank(groupKey(y.d));
+      return gx < gy ? -1 : gx > gy ? 1 : x.i - y.i;
+    }).map(function (x) { return x.d; });
+  }
+
+  function select(labelText, options, value, onChange, id) {
+    var wrap = el("label", "nv-ctl", labelText);
+    var s = el("select", "nv-select");
+    if (id) s.id = id;
+    options.forEach(function (o) {
+      var opt = el("option", null, o[1]);
+      opt.value = o[0];
+      if (o[0] === value) opt.selected = true;
+      s.appendChild(opt);
+    });
+    s.addEventListener("change", function () { onChange(s.value); renderDocList(); });
+    wrap.appendChild(s);
+    return wrap;
+  }
+
+  function buildToolbar() {
+    var bar = el("div", "nv-toolbar");
+    var search = el("input", "nv-search");
+    search.id = "nvSearch";
+    search.type = "search";
+    search.placeholder = "Search titles, text, tags, files…";
+    search.setAttribute("aria-label", "Search notarized notes");
+    search.addEventListener("input", function () { state.query = search.value; renderDocList(); });
+    bar.appendChild(search);
+    bar.appendChild(select("Sort", [["newest", "Newest first"], ["oldest", "Oldest first"], ["title", "Title A–Z"]],
+      state.sort, function (v) { state.sort = v; }, "nvSort"));
+    bar.appendChild(select("Group", [["date", "By date"], ["corridor", "By heading"], ["by", "By who wrote it"], ["kind", "By kind"], ["none", "No groups"]],
+      state.group, function (v) { state.group = v; }, "nvGroup"));
+    bar.appendChild(select("Written by", [["", "Anyone"], ["Mind", "Mind"], ["You", "You"], ["Upload", "Upload"], ["API", "API"], ["Not recorded", "Not recorded"]],
+      state.by, function (v) { state.by = v; }, "nvBy"));
+    var check = el("label", "nv-check");
+    var box = el("input");
+    box.type = "checkbox";
+    box.id = "nvShowSuperseded";
+    box.checked = state.showSuperseded;
+    box.addEventListener("change", function () { state.showSuperseded = box.checked; renderDocList(); });
+    check.appendChild(box);
+    check.appendChild(document.createTextNode("Show superseded"));
+    bar.appendChild(check);
+    return bar;
+  }
+
+  function buildHowTo(open) {
+    var d = el("details", "nv-howto");
+    d.id = "nvHowTo";
+    if (open) d.open = true;
+    var sum = el("summary");
+    sum.appendChild(el("b", null, "How notes get here: "));
+    sum.appendChild(document.createTextNode("ask your mind to “notarize” something, write one, or drop Markdown files on this page."));
+    d.appendChild(sum);
+    var grid = el("div", "nv-howto-grid");
+    [
+      ["Ask your mind", "Say “notarize this”, “seal the plan” or “write a Mission brief”. It files the note under the current heading, and it shows here as written by Mind."],
+      ["Write one yourself", "Use Write a note. It is sealed the same way and shows as written by You."],
+      ["Bring your own", "Upload .md files or a whole Obsidian folder, or drop them here. Each file is sealed as it lands, keeps its file name, and shows as Upload. Re-uploading an unchanged file adds nothing."]
+    ].forEach(function (row) {
+      var item = el("div", "nv-howto-item");
+      item.appendChild(el("strong", null, row[0]));
+      item.appendChild(document.createTextNode(row[1]));
+      grid.appendChild(item);
+    });
+    var foot = el("div", "nv-howto-item");
+    foot.style.gridColumn = "1/-1";
+    foot.textContent = "Every note is hashed (SHA-256) when sealed, so a later edit to its text shows as a seal mismatch. A newer note with the same title supersedes the older one; nothing is deleted.";
+    grid.appendChild(foot);
+    d.appendChild(grid);
+    return d;
+  }
+
+  function uploadFiles(list) {
+    var files = [];
+    for (var i = 0; i < list.length; i++) files.push(list[i]);
+    files = files.filter(function (f) { return /\.(md|markdown)$/i.test(f.name || ""); });
+    if (!files.length) { setStatus("Nothing to notarize: only .md and .markdown files are taken."); return; }
+    var form = new FormData();
+    files.forEach(function (f) { form.append("files", f, f.relPath || f.webkitRelativePath || f.name); });
+    if (state.heading && state.heading !== "all") form.append("heading", state.heading);
+    setStatus("Notarizing " + files.length + " file" + (files.length === 1 ? "" : "s") + "…");
+    fetchJSON("/api/notarize/upload", { method: "POST", body: form }).then(function (answer) {
+      var sealed = (answer && answer.sealed) || [], same = (answer && answer.unchanged) || [], skipped = (answer && answer.skipped) || [];
+      var parts = ["Sealed " + sealed.length + " note" + (sealed.length === 1 ? "" : "s") + " into " + ((answer && answer.heading) || "the vault")];
+      if (same.length) parts.push(same.length + " unchanged");
+      if (skipped.length) parts.push(skipped.length + " skipped (" + skipped.slice(0, 3).map(function (s) { return s.file + ": " + s.reason; }).join("; ") + (skipped.length > 3 ? "; …" : "") + ")");
+      state.sort = "newest";
+      return refreshVault(state.heading, false).then(function () {
+        setStatus(parts.join(" · ") + ".");
+        if (sealed.length) loadDoc(sealed[0].id);
+      });
+    }).catch(function (err) {
+      setStatus("Upload failed: " + (err && err.message ? err.message : "unknown error"));
+    });
+  }
+
+  function readEntries(entry, path, out) {
+    return new Promise(function (resolve) {
+      if (entry.isFile) {
+        entry.file(function (f) { f.relPath = path + f.name; out.push(f); resolve(); }, function () { resolve(); });
+      } else if (entry.isDirectory) {
+        var reader = entry.createReader(), all = [];
+        (function more() {
+          reader.readEntries(function (batch) {
+            if (!batch.length) {
+              Promise.all(all.map(function (e) { return readEntries(e, path + entry.name + "/", out); })).then(resolve);
+              return;
+            }
+            all = all.concat(Array.prototype.slice.call(batch));
+            more();
+          }, function () { resolve(); });
+        })();
+      } else { resolve(); }
+    });
+  }
+
+  function wireDrop(wrap) {
+    var depth = 0;
+    wrap.addEventListener("dragenter", function (e) { if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") === -1) return; depth++; wrap.classList.add("nv-dragging"); });
+    wrap.addEventListener("dragleave", function () { depth = Math.max(0, depth - 1); if (!depth) wrap.classList.remove("nv-dragging"); });
+    wrap.addEventListener("dragover", function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") !== -1) e.preventDefault(); });
+    wrap.addEventListener("drop", function (e) {
+      if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+      e.preventDefault();
+      depth = 0;
+      wrap.classList.remove("nv-dragging");
+      var items = e.dataTransfer.items, entries = [];
+      for (var i = 0; items && i < items.length; i++) {
+        var entry = items[i].webkitGetAsEntry ? items[i].webkitGetAsEntry() : null;
+        if (entry) entries.push(entry);
+      }
+      if (!entries.length) { uploadFiles(e.dataTransfer.files); return; }
+      var out = [];
+      Promise.all(entries.map(function (en) { return readEntries(en, "", out); })).then(function () { uploadFiles(out); });
+    });
+  }
+
+  function fileInput(id, folder) {
+    var input = el("input", "nv-file");
+    input.type = "file";
+    input.id = id;
+    input.multiple = true;
+    if (folder) input.setAttribute("webkitdirectory", "");
+    else input.accept = ".md,.markdown,text/markdown";
+    input.addEventListener("change", function () { uploadFiles(input.files || []); input.value = ""; });
+    return input;
+  }
 
   function fetchJSON(url, options) {
     return fetch(url, options).then(function (res) {
@@ -721,32 +974,41 @@
     if (!state.reader) return;
     clear(state.reader);
     var box = el("div", "nv-reader-empty");
-    box.appendChild(el("p", "nv-empty", "Select a document to read."));
+    box.appendChild(el("p", "nv-empty", "Pick a note on the left to read it here."));
     state.reader.appendChild(box);
   }
 
   function renderHeadings() {
     if (!state.headingsEl) return;
     clear(state.headingsEl);
-    state.headingsEl.appendChild(headingButton("all", "All corridors", state.heading === "all", false));
-    headingList(state.vault).forEach(function (heading) {
+    var total = (state.vault && state.vault.stats && state.vault.stats.total_docs) || 0;
+    state.headingsEl.appendChild(headingButton("all", "All headings", state.heading === "all", false, total));
+    var rows = headingList(state.vault).slice().sort(function (a, b) {
+      return (b && b.active ? 1 : 0) - (a && a.active ? 1 : 0);
+    });
+    rows.forEach(function (heading) {
       var slug = slugOf(heading);
       state.headingsEl.appendChild(headingButton(
         slug,
         slug,
         state.heading === slug,
-        !!(heading && heading.active)
+        !!(heading && heading.active),
+        heading && heading.count
       ));
     });
   }
 
-  function headingButton(slug, label, active, compass) {
-    var b = el("button", "nv-pill", label || slug);
+  function headingButton(slug, label, active, compass, count) {
+    var b = el("button", "nv-tab", label || slug);
     b.type = "button";
     b.setAttribute("data-heading", slug);
     b.setAttribute("aria-pressed", active ? "true" : "false");
-    if (compass) b.classList.add("nv-compass");
-    b.title = "Read the " + slug + " corridor";
+    if (count != null) b.appendChild(el("span", "nv-tab-n", String(count)));
+    if (compass) {
+      b.classList.add("nv-compass");
+      b.appendChild(el("span", "nv-tab-here", "current heading"));
+    }
+    b.title = slug === "all" ? "Every heading's notes" : "Only notes filed under the " + slug + " heading";
     b.addEventListener("click", function () {
       if (state.heading === slug) return;
       refreshVault(slug, true);
@@ -833,36 +1095,54 @@
   function renderDocList() {
     if (!state.docList) return;
     clear(state.docList);
-    var docs = state.docs.slice();
-    if (state.docCount) state.docCount.textContent = String(docs.length);
+    var docs = visibleDocs();
+    var hidden = state.docs.length - docs.length;
+    if (state.docCount) state.docCount.textContent = docs.length + (hidden ? " of " + state.docs.length : "");
     if (!docs.length) {
-      state.docList.appendChild(el("p", "nv-empty", "No notarized documents in this corridor."));
+      state.docList.appendChild(el("p", "nv-empty", state.docs.length
+        ? "No note matches. " + hidden + " hidden by the search, the filter or Show superseded."
+        : "No notes here yet. Ask your mind to notarize something, or upload Markdown files."));
       return;
     }
+    var lastGroup = null, counts = {};
+    docs.forEach(function (doc) { var k = groupKey(doc); counts[k] = (counts[k] || 0) + 1; });
     docs.forEach(function (doc) {
       var id = idOf(doc);
       if (!id) return;
-      var status = (doc && doc.status) || "unknown";
+      var g = groupKey(doc);
+      if (state.group !== "none" && g !== lastGroup) {
+        var gh = el("div", "nv-group");
+        gh.appendChild(el("span", null, g + (state.group === "corridor" && g === activeHeading() ? " · current heading" : "")));
+        gh.appendChild(el("span", null, String(counts[g])));
+        state.docList.appendChild(gh);
+        lastGroup = g;
+      }
+      var status = (doc && doc.status) || "active";
       var card = el("button", "nv-doc-card");
       card.type = "button";
       card.setAttribute("data-doc-id", id);
+      card.setAttribute("data-status", status);
       if (id === state.selectedId) card.classList.add("nv-active");
 
       var top = el("span", "nv-doc-top");
       top.appendChild(el("span", "nv-doc-title", doc.title || prettyId(id)));
-      var badge = el("span", "nv-badge", status);
-      badge.setAttribute("data-status", status);
-      top.appendChild(badge);
+      if (status !== "active") {
+        var badge = el("span", "nv-badge", status);
+        badge.setAttribute("data-status", status);
+        top.appendChild(badge);
+      }
       card.appendChild(top);
 
-      var meta = el("span", "nv-doc-meta");
-      if (doc.kind) meta.appendChild(el("span", "nv-chip", doc.kind));
-      var heading = doc.heading || String(id).split("/")[0];
-      if (heading) meta.appendChild(el("span", "nv-chip", heading));
-      if (doc.verified) meta.appendChild(el("span", "nv-chip nv-verified", "\u2713 Verified"));
-      var links = linkCount(doc);
-      if (links) meta.appendChild(el("span", "nv-chip", links + " links"));
-      card.appendChild(meta);
+      var line = el("span", "nv-doc-line");
+      line.appendChild(el("span", "nv-by", byLabel(doc)));
+      var bits = [doc.kind || "note"];
+      if (state.group !== "corridor") bits.push(doc.heading || String(id).split("/")[0]);
+      bits.push(whenText(doc));
+      line.appendChild(document.createTextNode(" · " + bits.join(" · ") + " "));
+      if (doc.verified === true) line.appendChild(el("span", "nv-seal", "✓ sealed"));
+      else if (doc.verified === false) line.appendChild(el("span", "nv-seal-bad", "seal mismatch"));
+      card.appendChild(line);
+      if (doc.source) card.title = "Uploaded from " + doc.source;
 
       card.addEventListener("click", function () { loadDoc(id); });
       state.docList.appendChild(card);
@@ -872,17 +1152,15 @@
   function updateStats() {
     var stats = (state.vault && state.vault.stats) || {};
     if (state.graphCount) {
-      state.graphCount.textContent = String(state.nodes.length);
+      state.graphCount.textContent = state.nodes.length + " notes · " + asArray(state.vault && state.vault.edges).length + " links";
     }
-    if (state.docCount) state.docCount.textContent = String(state.docs.length);
     var parts = [];
-    if (stats.total_docs != null) parts.push(stats.total_docs + " documents");
-    else parts.push(state.docs.length + " documents");
-    if (stats.total_edges != null) parts.push(stats.total_edges + " edges");
-    else parts.push(asArray(state.vault && state.vault.edges).length + " edges");
-    if (stats.cross_corridor_edges) parts.push(stats.cross_corridor_edges + " bridges");
+    var total = stats.total_docs != null ? stats.total_docs : state.docs.length;
+    parts.push(total + (total === 1 ? " note" : " notes"));
+    if (state.heading !== "all") parts.push(state.docs.length + " under " + state.heading);
     if (stats.superseded_count) parts.push(stats.superseded_count + " superseded");
-    return parts.join(" \u00b7 ");
+    if (stats.cross_corridor_edges) parts.push(stats.cross_corridor_edges + " links across headings");
+    return parts.join(" · ");
   }
 
   function applyVault(vault, heading) {
@@ -905,18 +1183,22 @@
     var requested = heading || "all";
     state.heading = requested;
     var token = ++state.vaultToken;
-    setStatus("Reading the vault\u2026");
+    setStatus("Reading the vault…");
     return fetchJSON("/api/notarize/vault?heading=" + encodeURIComponent(requested), {
       headers: { Accept: "application/json" }
     }).then(function (vault) {
       if (token !== state.vaultToken) return;
       var stats = applyVault(vault, requested);
       if (!state.docs.length && !state.nodes.length) {
-        setStatus("The vault is quiet. Nothing has been notarized yet.");
+        setStatus("The vault is empty. Nothing has been notarized yet.");
+        if (state.howTo) state.howTo.open = true;
         renderEmptyReader();
       } else {
         setStatus(stats);
-        if (autoOpen && state.docs.length) loadDoc(idOf(state.docs[0]));
+        var first = visibleDocs()[0] || state.docs[0];
+        var wanted = hashDocId();
+        if (autoOpen && wanted) loadDoc(wanted);
+        else if (autoOpen && first) loadDoc(idOf(first));
       }
     }).catch(function (err) {
       if (token !== state.vaultToken) return;
@@ -1039,6 +1321,13 @@
       downloadMarkdown(clean, downloadFilename(data, id));
     });
     actions.appendChild(downloadBtn);
+    var linkBtn = el("button", "nv-btn", "Copy link");
+    linkBtn.type = "button";
+    linkBtn.id = "nvLinkBtn";
+    linkBtn.setAttribute("data-nv-label", "Copy link");
+    linkBtn.title = "Copy this note's own address in the Tower";
+    linkBtn.addEventListener("click", function () { copyMarkdown(linkBtn, window.location.origin + noteHref(id)); });
+    actions.appendChild(linkBtn);
     return actions;
   }
 
@@ -1065,7 +1354,9 @@
     }
     if (data.kind) meta.appendChild(el("span", "nv-chip", data.kind));
     if (data.heading) meta.appendChild(el("span", "nv-chip", data.heading));
-    if (data.notarized_at) meta.appendChild(el("span", "nv-chip", String(data.notarized_at)));
+    meta.appendChild(el("span", "nv-chip", "Written by " + byLabel(data)));
+    if (data.notarized_at) meta.appendChild(el("span", "nv-chip", whenText(data) + " \u00b7 " + String(data.notarized_at)));
+    if (data.source) meta.appendChild(el("span", "nv-chip", "File " + String(data.source)));
     titles.appendChild(meta);
     head.appendChild(titles);
 
@@ -1088,7 +1379,12 @@
 
     if (String(markdown).trim()) {
       var body = el("div", "nv-markdown");
-      renderMarkdown(markdown, body);
+      // One reader for /chat and Mission: signal-markdown.js when it is loaded, this file's own otherwise.
+      if (window.AeMarkdown && typeof window.AeMarkdown.render === "function") {
+        window.AeMarkdown.render(markdown, body, { onWikilink: loadDoc });
+      } else {
+        renderMarkdown(markdown, body);
+      }
       state.reader.appendChild(body);
     }
 
@@ -1113,9 +1409,21 @@
     }
   }
 
+  function hashDocId() {
+    var m = /^#mission\/([^/]+\/[^/?#]+)/.exec(window.location.hash || "");
+    return m ? decodeURIComponent(m[1]) : "";
+  }
+
+  function noteHref(id) {
+    return "/mission/" + String(id).split("/").map(encodeURIComponent).join("/");
+  }
+
   function loadDoc(id) {
     var docId = String(id || "").trim();
     if (!docId) return;
+    if (state.wrap && document.body.contains(state.wrap) && hashDocId() !== docId && window.history.replaceState) {
+      window.history.replaceState(null, "", "#mission/" + docId);
+    }
     var token = ++state.docToken;
     state.selectedId = docId;
     setSelected(docId);
@@ -1211,7 +1519,8 @@
         title: titleInput.value.trim(),
         heading: headingInput.value.trim(),
         kind: kindInput.value.trim(),
-        body: bodyInput.value
+        body: bodyInput.value,
+        by: "operator"
       };
       if (!payload.title || !payload.body.trim()) {
         setStatus("A title and a body are required to notarize.");
@@ -1250,23 +1559,33 @@
 
     state.wrap = el("section", "nv-wrap");
     state.wrap.id = "notarizeVault";
-    state.wrap.setAttribute("aria-label", "Notarized Obsidian Vault");
+    state.wrap.setAttribute("aria-label", "Notarized notes");
     state.wrap.setAttribute("data-live", liveData ? "live" : "direct");
 
     var head = el("header", "nv-head");
     var titleBlock = el("div", "nv-title-block");
-    titleBlock.appendChild(el("span", "nv-eyebrow", "Notarized vault"));
-    titleBlock.appendChild(el("h3", "nv-heading-title", "Obsidian Constellation"));
-    titleBlock.appendChild(el("p", "nv-sub", "Sealed markdown, its backlinks and bridges, drawn without a prompt."));
+    titleBlock.appendChild(el("span", "nv-eyebrow", "Mission documents"));
+    titleBlock.appendChild(el("h3", "nv-heading-title", "Notarized notes"));
+    titleBlock.appendChild(el("p", "nv-sub", "Plans, decisions, specs and briefs your mind keeps for good, each sealed with a SHA-256 hash so a later edit shows."));
     head.appendChild(titleBlock);
 
     var actions = el("div", "nv-actions");
-    var regraphBtn = el("button", "nv-btn", "Re-graph vault");
-    regraphBtn.type = "button";
-    regraphBtn.id = "nvRegraphBtn";
-    regraphBtn.addEventListener("click", regraphVault);
-    actions.appendChild(regraphBtn);
-    var newBtn = el("button", "nv-btn nv-btn-primary", "+ Notarize");
+    var filesIn = fileInput("nvUploadInput", false), folderIn = fileInput("nvUploadFolder", true);
+    actions.appendChild(filesIn);
+    actions.appendChild(folderIn);
+    var upBtn = el("button", "nv-btn", "Upload Markdown");
+    upBtn.type = "button";
+    upBtn.id = "nvUploadBtn";
+    upBtn.title = "Notarize your own .md files";
+    upBtn.addEventListener("click", function () { filesIn.click(); });
+    actions.appendChild(upBtn);
+    var dirBtn = el("button", "nv-btn", "Upload folder");
+    dirBtn.type = "button";
+    dirBtn.id = "nvUploadFolderBtn";
+    dirBtn.title = "Notarize every .md file in a folder, an Obsidian vault too";
+    dirBtn.addEventListener("click", function () { folderIn.click(); });
+    actions.appendChild(dirBtn);
+    var newBtn = el("button", "nv-btn nv-btn-primary", "Write a note");
     newBtn.type = "button";
     newBtn.id = "nvNewBtn";
     newBtn.addEventListener("click", function () {
@@ -1279,14 +1598,19 @@
     head.appendChild(actions);
     state.wrap.appendChild(head);
 
+    state.howTo = buildHowTo(false);
+    state.wrap.appendChild(state.howTo);
+
     state.form = buildForm();
     state.wrap.appendChild(state.form);
 
-    state.headingsEl = el("div", "nv-pills");
+    state.headingsEl = el("div", "nv-tabs");
     state.headingsEl.id = "nvHeadings";
-    state.headingsEl.setAttribute("role", "tablist");
-    state.headingsEl.setAttribute("aria-label", "Corridor folder switcher");
+    state.headingsEl.setAttribute("role", "toolbar");
+    state.headingsEl.setAttribute("aria-label", "Filter by heading");
     state.wrap.appendChild(state.headingsEl);
+
+    state.wrap.appendChild(buildToolbar());
 
     state.statusEl = el("p", "nv-status");
     state.statusEl.id = "nvStatusNote";
@@ -1294,27 +1618,11 @@
     state.statusEl.setAttribute("aria-live", "polite");
     state.wrap.appendChild(state.statusEl);
 
-    var grid = el("div", "nv-grid");
+    var grid = el("div", "nv-main");
 
-    var graphPanel = el("section", "nv-panel nv-graph-panel");
-    var graphHead = el("div", "nv-panel-head");
-    graphHead.appendChild(el("span", "nv-panel-label", "Constellation graph"));
-    state.graphCount = el("span", "nv-panel-count", "0");
-    graphHead.appendChild(state.graphCount);
-    graphPanel.appendChild(graphHead);
-    state.graphSvg = svgEl("svg", {
-      id: "nvGraphSvg",
-      "class": "nv-graph",
-      viewBox: "0 0 720 286",
-      role: "img",
-      "aria-label": "Notarized document constellation"
-    });
-    graphPanel.appendChild(state.graphSvg);
-    grid.appendChild(graphPanel);
-
-    var docsPanel = el("section", "nv-panel nv-docs-panel");
+    var docsPanel = el("section", "nv-panel nv-list-panel");
     var docsHead = el("div", "nv-panel-head");
-    docsHead.appendChild(el("span", "nv-panel-label", "Documents"));
+    docsHead.appendChild(el("span", "nv-panel-label", "Notes"));
     state.docCount = el("span", "nv-panel-count", "0");
     docsHead.appendChild(state.docCount);
     docsPanel.appendChild(docsHead);
@@ -1324,17 +1632,38 @@
     grid.appendChild(docsPanel);
 
     var readerPanel = el("section", "nv-panel nv-reader-panel");
-    var readerHead = el("div", "nv-panel-head");
-    readerHead.appendChild(el("span", "nv-panel-label", "Reader"));
-    readerHead.appendChild(el("span", "nv-panel-count", "sealed markdown"));
-    readerPanel.appendChild(readerHead);
     state.reader = el("div", "nv-reader");
     state.reader.id = "nvReader";
     state.reader.setAttribute("aria-live", "polite");
     readerPanel.appendChild(state.reader);
     grid.appendChild(readerPanel);
-
     state.wrap.appendChild(grid);
+
+    var graphBox = el("details", "nv-constellation");
+    graphBox.id = "nvConstellation";
+    var graphSum = el("summary");
+    var graphLabel = el("span", "nv-panel-label", "Constellation · how the notes link ");
+    state.graphCount = el("span", "nv-panel-count", "");
+    graphLabel.appendChild(state.graphCount);
+    graphSum.appendChild(graphLabel);
+    var regraphBtn = el("button", "nv-btn", "Re-graph vault");
+    regraphBtn.type = "button";
+    regraphBtn.id = "nvRegraphBtn";
+    regraphBtn.title = "Rebuild links, backlinks and supersession across every note";
+    regraphBtn.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); regraphVault(); });
+    graphSum.appendChild(regraphBtn);
+    graphBox.appendChild(graphSum);
+    state.graphSvg = svgEl("svg", {
+      id: "nvGraphSvg",
+      "class": "nv-graph",
+      viewBox: "0 0 720 286",
+      role: "img",
+      "aria-label": "Notarized document constellation"
+    });
+    graphBox.appendChild(state.graphSvg);
+    state.wrap.appendChild(graphBox);
+
+    wireDrop(state.wrap);
     host.appendChild(state.wrap);
 
     renderEmptyReader();
@@ -1342,5 +1671,12 @@
     return state.wrap;
   }
 
-  window.AeNotarize = { mount: mount };
+  // open("<heading>/<slug>"): show that note in Mission, opening the door when it is closed.
+  function open(id) {
+    var docId = String(id || "").replace(/^notarized\//, "").replace(/\.md$/, "");
+    if (state.wrap && document.body.contains(state.wrap)) loadDoc(docId);
+    else window.location.hash = "#mission/" + docId;
+  }
+
+  window.AeNotarize = { mount: mount, open: open, href: noteHref };
 })();

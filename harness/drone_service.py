@@ -1122,6 +1122,8 @@ def _format_result(result):
     lines.append("Changed: " + (", ".join(changed) if changed else "none"))
     lines.append("Added: " + (", ".join(added) if added else "none"))
     lines.append("Removed: " + (", ".join(removed) if removed else "none"))
+    if ch.get("eol_only"):
+        lines.append("Line endings only (CRLF/LF, no text change): " + ", ".join(ch["eol_only"]))
     patch = ch.get("patch") or ""
     if len(patch) > 30000:
         patch = patch[:30000] + "\n… [patch truncated]"

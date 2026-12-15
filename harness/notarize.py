@@ -370,7 +370,7 @@ def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def canonical_body(title: str, heading: str, kind: str, body: str) -> str:
+def canonical_body(title: str, heading: str, kind: str, body: str, by: str = "") -> str:
     """The text the seal covers: a callout seal header plus the author's markdown.
 
     The header carries no hash of its own (that would be circular) — the seal is
@@ -378,10 +378,15 @@ def canonical_body(title: str, heading: str, kind: str, body: str) -> str:
     """
     header = (
         f"> [!abstract] Notarized {kind or 'note'}: {title}\n"
-        f"> Corridor `{heading}` · this canonical body is sealed by SHA-256.\n"
+        f"> Corridor `{heading}`{f' · {by}' if by else ''} · this canonical body is sealed by SHA-256.\n"
     )
     prose = (body or "").strip()
     return (f"{header}\n{prose}" if prose else header).strip() + "\n"
+
+
+def provenance_line(by: str = "", source: str = "") -> str:
+    """The sealed header's provenance clause ("by upload of `a.md`"), or ""."""
+    return f"by {by}" + (f" of `{source}`" if source else "") if by else ""
 
 
 _GRAPH_MARKER_LINES = frozenset({GRAPH_START, GRAPH_END})
@@ -830,6 +835,8 @@ def doc_summary(doc: dict, links: dict) -> dict:
         "kind": _meta_text(meta, "kind") or "note",
         "status": _meta_text(meta, "status") or "active",
         "notarized_at": _meta_text(meta, "notarized_at") or None,
+        "by": _meta_text(meta, "by") or None,
+        "source": _meta_text(meta, "source") or None,
         "sha256": _meta_text(meta, "sha256"),
         "verified": seal_verdict(doc),
         "tags": _as_list(meta.get("tags")),
@@ -969,14 +976,15 @@ def next_version_slug(data_root, corridor, base_slug) -> tuple:
 
 def notarize_document(data_root, title, heading=None, kind="note", body="",
                       tags=None, supersedes=None, status="active",
-                      overwrite=False) -> dict:
+                      overwrite=False, by="", source="", regraph=True) -> dict:
     """Seal a document into the vault, then re-graph every corridor.
 
     A same-title write never clobbers an existing file: unless `overwrite` is
     explicitly set, the next free `-vN` slug is minted and it supersedes the
     previous version automatically. `status` records the lifecycle state
-    (`active`, `proposed`, `draft`) and every write refreshes the detached seal
-    registry beside the vault.
+    (`active`, `proposed`, `draft`), every write refreshes the detached seal
+    registry, and `by`/`source` (who wrote it, which file) sit under the seal.
+    `regraph=False` lets a batch (uploads) re-graph once at the end.
 
     A body carrying a compaction sentinel (I-060) raises `ValueError` before
     anything touches disk: a pointer is harness bookkeeping, never prose.
@@ -1000,7 +1008,7 @@ def notarize_document(data_root, title, heading=None, kind="note", body="",
     if not overwrite and document_path(data_root, corridor, base_slug).exists():
         slug, versioned_from = next_version_slug(data_root, corridor, base_slug)
     kind_slug = str(kind or "note").strip() or "note"
-    canonical = canonical_body(clean_title, corridor, kind_slug, body)
+    canonical = canonical_body(clean_title, corridor, kind_slug, body, provenance_line(by, source))
     meta = {
         "id": f"{corridor}/{slug}",
         "title": clean_title,
@@ -1016,12 +1024,13 @@ def notarize_document(data_root, title, heading=None, kind="note", body="",
         "related": [],
         "backlinks": [],
         "outgoing_links": [],
+        **{k: v for k, v in (("by", by), ("source", source)) if v},
     }
     path = document_path(data_root, corridor, slug)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(compose_document(meta, canonical, ""), encoding="utf-8")
     record_seal(data_root, meta["id"], meta["sha256"])
-    payload = regraph_vault(data_root)
+    payload = regraph_vault(data_root) if regraph else None
     return {
         "ok": True,
         "id": meta["id"],
@@ -1134,7 +1143,7 @@ def execute_notarize_tool(inputs, data_root=None) -> str:
             tags=_tool_tags(data.get("tags")),
             supersedes=data.get("supersedes") or None,
             status=data.get("status") or "active",
-            overwrite=bool(data.get("overwrite")),
+            overwrite=bool(data.get("overwrite")), by="mind",
         )
     except ValueError as exc:
         return f"Error: {exc}"
@@ -1465,7 +1474,7 @@ def main(argv=None) -> int:
             data_root, args.title_opt or args.title, heading=args.heading,
             kind=args.kind, body=_cli_body(args), tags=tags,
             supersedes=args.supersedes, status=args.status,
-            overwrite=bool(args.overwrite),
+            overwrite=bool(args.overwrite), by="cli",
         )
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0

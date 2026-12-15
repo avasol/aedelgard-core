@@ -1483,6 +1483,7 @@ body.overlay-open #mirror-img {
   font-family: inherit;
   font-size: 20px;
   padding: 6px 16px;
+  max-width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere;
   transition: background .15s, border-color .15s;
 }
 .pill:hover { background: rgba(var(--pri-rgb),0.22); border-color: var(--pri); }
@@ -1872,6 +1873,9 @@ function renderCfgDiag() {
    403. This row PROBES the door so a rejected token reads as rejected instead
    of silently green. Never prints the token. */
 let connState = 'unknown';
+// How much of a pill label a button shows: the body's AEDELGARD_PILL_LABEL_MAX,
+// read from /api/edge/status (harness/pills.py shown()); 500 until then.
+let pillLabelMax = 500;
 let lastConnError = '';
 async function verifyConnection() {
   if (!CFG.token || !CFG.url) { connState = 'unknown'; renderCfgDiag(); return; }
@@ -1883,6 +1887,7 @@ async function verifyConnection() {
     if (ctrl) opts.signal = ctrl.signal;
     const res = await fetch(CFG.url.replace(/\/$/, '') + '/api/edge/status', opts);
     connState = res.ok ? 'ok' : (res.status === 403 ? 'rejected' : 'unreachable');
+    if (res.ok) { try { const st = await res.json(); if (st.pill_label_max >= 2) pillLabelMax = st.pill_label_max; } catch (_) {} }
     if (typeof lastConnError !== 'undefined') lastConnError = res.ok ? '' : ('HTTP ' + res.status);
   } catch (e) {
     connState = 'unreachable';
@@ -2249,8 +2254,7 @@ function parsePills(text) {
     return { out: out, map: map };
   }
 
-  // Length is counted in Unicode code points, never UTF-16 units, so astral
-  // characters (emoji, CJK Extension B) can never disagree with Python's len().
+  // Label length never drops a line (harness/pills.py): long labels wrap.
   function labelsOf(body) {
     // A markdown-escaped pipe is still a separator: `a \| b` names two labels.
     const parts = body.replace(/\\?\|/g, '|').split(/[|｜]/);
@@ -2258,8 +2262,7 @@ function parsePills(text) {
     const kept = [];
     for (let i = 0; i < parts.length; i++) {
       const lab = parts[i].trim();
-      const len = Array.from(lab).length;
-      if (len < 1 || len > 120) return null;
+      if (lab.length < 1) return null;
       if (BAD_IN_LABEL.test(lab)) return null;
       if (kept.indexOf(lab) < 0) kept.push(lab);   // case-sensitive: first kept
     }
@@ -2360,7 +2363,8 @@ function renderPills(options, parent) {
   options.forEach(function (label) {
     const btn = document.createElement('button');
     btn.className = 'pill';
-    btn.textContent = label;
+    const cps = Array.from(label);   // display cap only; a tap sends it whole
+    btn.textContent = cps.length <= pillLabelMax ? label : cps.slice(0, pillLabelMax - 1).join('') + '\u2026';
     btn.title = 'Send: ' + label;
     btn.setAttribute('aria-label', 'Send: ' + label);
     btn.addEventListener('click', function () {

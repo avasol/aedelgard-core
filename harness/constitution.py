@@ -226,9 +226,9 @@ PILLS = (
     "When offering next steps, put [[options: A | B | C]] on its own final "
     "line, after a blank line: plain text, no bold, italics, backticks or "
     "trailing period. Use ASCII [[options: and | separators even when the "
-    "labels are in another language. One to four labels, none over 120 "
+    "labels are in another language. One to four labels, ideally under 120 "
     "characters, each exactly what the user would type. An invalid line "
-    "\u2014 five labels, or one over the cap \u2014 is dropped whole and "
+    "\u2014 five labels, or a bracket inside one \u2014 is dropped whole and "
     "shows as dead text, not buttons. Leave it out when nothing is offered."
 )
 

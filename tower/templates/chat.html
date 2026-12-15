@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="ae-reveal-token" content="{{ reveal_token }}">
 <meta name="ae-approval-token" content="{{ approval_token }}">
+<meta name="ae-pill-label-max" content="{{ pill_label_max }}">
 <!-- AEDELGARD-BODY CHAT — the TRUE face (v0.6.4 parity port, 2026-07-05).
      This is aedelgard.com/app transplanted whole: same DNA (shared css), same
      anchor + unfold, same cache & context panel, same Memory overlay — with the
@@ -2104,14 +2105,14 @@ body.maya-shell #missionModeLink{display:none !important}</style>
   // harness/pills.py split(). Resilient on every seam the wild has shown:
   // trailing-inline emission, case/whitespace tolerance, markdown emphasis,
   // escaped or fullwidth brackets/pipes, zero-width + NBSP + exotic line
-  // endings, and label length counted in Unicode CODE POINTS (Array.from) so
-  // Python's len() and this mirror never disagree at the cap boundary.
-  // Invariants: 1..4 labels, each 1..120 code points, no [ ] or newline inside;
+  // endings. Label length is never a reason to drop a line (a 121-char label
+  // went dead 2026-12-15); long labels wrap.
+  // Invariants: 1..4 non-empty labels, no [ ] or newline inside;
   // invalid syntax stays as ordinary text; inside ``` fences and inline
   // `code` spans nothing is a pill; every valid tag is removed, the last wins.
   function parsePills(text){
     if(typeof text!=='string') return {text:text,options:[]};
-    var MAX_LABELS=4, MAX_LEN=120;
+    var MAX_LABELS=4;
     var INVISIBLE=/[\u200b\u200c\u200d\ufeff]/g;
     function norm(s){ return String(s).replace(INVISIBLE,'').replace(/\u00a0/g,' '); }
     // Index k of norm(line) back in line itself, so kept prose stays byte-exact (NBSP, ZWJ emoji).
@@ -2130,7 +2131,6 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       for(var i=0;i<parts.length;i++){
         var lab=parts[i].replace(/^[\s\x1c-\x1f\x85]+|[\s\x1c-\x1f\x85]+$/g,''); // Python's strip()
         if(lab.length<1) return null;
-        if(Array.from(lab).length>MAX_LEN) return null; // code points, not UTF-16 units
         if(lab.indexOf('[')>=0||lab.indexOf(']')>=0||lab.indexOf('\n')>=0) return null;
         if(keptLabs.indexOf(lab)<0) keptLabs.push(lab); // case-sensitive dedupe, first kept
       }
@@ -2180,6 +2180,12 @@ body.maya-shell #missionModeLink{display:none !important}</style>
 
   // P4 — paint ready-to-click option buttons under the LATEST assistant message.
   // Older .pills containers are retired first; labels are set with textContent.
+  // harness/pills.py shown(): the body's cap (AEDELGARD_PILL_LABEL_MAX), counted in code points.
+  function shownLabel(label){
+    var m=parseInt((document.querySelector('meta[name="ae-pill-label-max"]')||{}).content,10);
+    var cap=m>=2?m:500, cps=Array.from(label);
+    return cps.length<=cap?label:cps.slice(0,cap-1).join('')+'\u2026';
+  }
   function renderPills(options, parent){
     var old=document.querySelectorAll('.pills');
     for(var i=0;i<old.length;i++){ if(old[i]&&old[i].parentNode) old[i].parentNode.removeChild(old[i]); }
@@ -2191,7 +2197,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       b.type='button';
       b.className='pill';
       b.setAttribute('aria-label','Send: '+label);
-      b.textContent=label;
+      b.textContent=shownLabel(label); b.title=label; // display cap only; a tap sends it whole
       b.addEventListener('click',function(){ $input.value=label; sendMsg(); });
       box.appendChild(b);
     });

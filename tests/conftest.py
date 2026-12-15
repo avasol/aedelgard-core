@@ -59,6 +59,17 @@ def _isolate_from_the_live_body(tmp_path_factory, monkeypatch):
     # picker's rows under unrelated tests. Tests that want ground set
     # AEDELGARD_GROUND themselves.
     monkeypatch.setenv("AEDELGARD_GROUND", "none")
+    # Nor does any test list models live from a provider or a cloud: the
+    # background discovery never starts, and the snapshot starts empty.
+    # Tests of harness.model_discovery call its probes directly.
+    try:
+        from harness import model_discovery
+        monkeypatch.setattr(model_discovery, "run_probes", lambda creds: {})
+        monkeypatch.setattr(model_discovery, "load_cache", lambda *a, **k: None)
+        monkeypatch.setattr(model_discovery, "_state",
+                            {"sources": {}, "fingerprint": None, "refreshed_at": 0.0})
+    except ImportError:
+        pass
     try:
         from harness import ground
         ground._reset()

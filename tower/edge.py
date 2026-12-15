@@ -26,6 +26,7 @@ from flask import Response, jsonify, request, send_file
 
 from harness import edge
 from harness import edge_skins
+from harness import pills
 from harness import ui_approval
 
 log = logging.getLogger("aedelgard.tower")
@@ -519,7 +520,7 @@ def register_edge(app, agent, scheduler, ring_load=None, ring_save=None):
             return _forbidden()
         from harness import commands
         res = commands.run("status", "", commands.context_for("tower"))
-        return jsonify({"report": (res or {}).get("text", "")})
+        return jsonify({"report": (res or {}).get("text", ""), "pill_label_max": pills.label_max()})
 
     # ── logs ─────────────────────────────────────────────────────────
     @app.route("/api/edge/logs", methods=["GET", "OPTIONS"])

@@ -1,13 +1,14 @@
 {
-  "version": "1.28.185-mind",
-  "name": "Public-export test guard & Waybread spill label",
-  "codename": "Public-export test guard & Waybread spill label",
+  "version": "1.28.186-mind",
+  "name": "Scars in chat & Palace, live model discovery, Mission notes desk, Markdown reader, Pills & CRLF hardening",
+  "codename": "Scars in chat & Palace, live model discovery, Mission notes desk, Markdown reader, Pills & CRLF hardening",
   "date": "2026-12-15",
-  "summary": "Guards test_pre_push_hook_classified_as_non_shipped_tooling on packaging/release.py presence for clean public aedelgard-core exports, renames the Tower spill_read step verb to Waybread, and removes a wall-clock sleep flake in heartbeat re-arm tests.",
+  "summary": "Brings scars to life in /chat and on the 3D /palace map, adds live model discovery across Bedrock/Azure/Vertex/keyed providers, upgrades the Mission notes desk with provenance and Markdown uploads, adds a /chat Markdown reader/editor, keeps long Pill labels alive with a configurable cap, and hardens CRLF line endings with 30-day vitals telemetry.",
   "lines": [
-    "Guards tests/test_no_failed_drone_archive.py::test_pre_push_hook_classified_as_non_shipped_tooling with an explicit packaging/release.py file-presence check before import so exported public trees skip cleanly instead of failing with ModuleNotFoundError.",
-    "Adds tests/test_no_failed_drone_archive_export_guard.py to verify the skip behaviour under absent packaging/release.py.",
-    "Renames the Tower chat step label for spill_read from 'Read spill' to 'Waybread'.",
-    "Synchronizes test_non_oneshot_rearm_does_not_spawn_duplicate_loops on task retirement and an asyncio.Event instead of a tight wall-clock sleep window."
+    "Shows scar predicate fires as remembrances in /chat and new scars as moments to judge, with transient read-error protection and focus-ring cleanup (#72).",
+    "Pins scars in red on the 3D /palace map where they were earned, tracing crossings since in time order with indexed read-only queries (#74).",
+    "Discovers every usable model live across Bedrock, Azure, Vertex, and keyed providers with zero prompts (#70).",
+    "Adds the Mission notes desk with provenance, Markdown uploads, and note links (#68), plus a /chat Markdown reader with copy, download, and edit (#71).",
+    "Keeps long Pill labels from going dead with a configurable display cap (#69), and stops CRLF breakage with LF git normalization, explicit diagnostics, drone line-ending preservation, and 30-day CRLF vitals (#73)."
   ]
 }

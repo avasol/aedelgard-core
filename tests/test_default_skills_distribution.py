@@ -77,7 +77,7 @@ def test_all_default_skills_surface_non_empty_trigger_in_skill_index(tmp_path):
         assert trigger.strip(), f"{slug} must extract a non-empty trigger for # Skills — procedural memory"
 
     index_text = mm._load_skill_index() or ""
-    assert "obsidian-notarize (v1.3, active):" in index_text
+    assert "obsidian-notarize (v1.4, active):" in index_text
     assert "Mission documents" in index_text
     assert "Mind -> Mission" in index_text
 
@@ -158,7 +158,7 @@ def test_seed_default_skills_upgrades_unmodified_stock_skill_when_new_version_sh
     body_launch.seed_default_skills(data_dir, REPO_ROOT)
 
     upgraded = notarize_path.read_text(encoding="utf-8")
-    assert "version: 1.3" in upgraded
+    assert "version: 1.4" in upgraded
     assert "Mission documents" in upgraded
 
 

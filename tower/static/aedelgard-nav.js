@@ -300,9 +300,25 @@
     }
 
     function mayaViewMission() {
-      withLive("mayaViewMission", null, function (w, d) {
+      // The notes come first and draw at once (signal-notarize.js); the heading,
+      // decision and agreement fold below them, open only when a decision waits.
+      var w = door("mayaViewMission", null);
+      if (window.AeNotarize) window.AeNotarize.mount(w, null);
+      var more = h("details", "mwc-more"); more.id = "missionContract";
+      var sum = h("summary", "mwc-eyebrow", "Heading, decision and agreement"); more.appendChild(sum);
+      var wait = h("p", "mwc-note", "Reading the body…"); more.appendChild(wait);
+      w.appendChild(more);
+      getJSON("/api/next-ui/live").then(function (d) {
+        if (document.getElementById("mayaViewMission") !== w) return;
+        wait.remove();
+        drawMissionContract(more, d || {});
+      }).catch(function () { wait.textContent = "The body did not answer. Open the door again to retry."; });
+    }
+
+    function drawMissionContract(w, d) {
         var mb = d.mission_banner, dec = d.decision, agr = d.agreement, steps = d.stepper || [];
-        if (!mb && !dec && !agr) { w.appendChild(h("p", "mwc-note", "The body reported no mission state.")); if (window.AeNotarize) window.AeNotarize.mount(w, d); return; }
+        if (!mb && !dec && !agr) { w.appendChild(h("p", "mwc-note", "The body reported no mission state.")); return; }
+        if (dec && dec.mode && dec.mode !== "idle") w.open = true;
         if (mb) {
           var top = card(w, "Current mission · " + (mb.state_label || ""));
           top.appendChild(h("h2", "mwc-title", mb.heading || ""));
@@ -344,8 +360,6 @@
             sg.appendChild(st);
           });
         }
-        if (window.AeNotarize) window.AeNotarize.mount(w, d);
-      });
     }
 
     function mayaViewPromptStudio() {
@@ -579,6 +593,10 @@
 
     function openDoor(door) {
       setDoorActive(door);
+      // A note's address belongs to Mission only: leaving Mission drops it.
+      if (door !== "mission" && window.location.hash.indexOf("#mission/") === 0 && window.history.replaceState) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
       // The cog's doors belong to no pillar tab: opening one shows its own rail.
       if (door === "status" || door === "settings_help") { setPillarActive("settings"); filterDoors("settings"); }
       if (!wsModeTabs) wsModeTabs = document.getElementById("wsModeTabs");
@@ -690,6 +708,14 @@
 
     // A link to /chat#status opens the Status door: the Tower's own address (/) lands here.
     if (window.location.hash === "#status") openDoor("status");
+    // A note's own address, /chat#mission/<heading>/<slug> (or /mission/<heading>/<slug>,
+    // which redirects here), opens Mission on that note: on load and on an in-page link.
+    function openMissionHash() {
+      if (window.location.hash.indexOf("#mission/") !== 0) return;
+      setPillarActive("mind"); filterDoors("mind"); openDoor("mission");
+    }
+    openMissionHash();
+    window.addEventListener("hashchange", openMissionHash);
 
     if (wsModeTabs) {
       wsModeTabs.addEventListener("click", function (e) {

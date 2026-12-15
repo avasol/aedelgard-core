@@ -1,6 +1,6 @@
 ---
 name: obsidian-notarize
-version: 1.3
+version: 1.4
 origin: procedure
 status: active
 description: Write, update, or seal Mission documents (the Mind -> Mission Obsidian vault at <data_root>/notarized/<heading>/) — plans, briefs, decisions, specs, and audits — with SHA-256 seals, automatic 4-pass vault re-graphing, embedded ```svg vector schematics (paired with architecture-schematic), and immediate conversation-tip compaction.
@@ -43,6 +43,10 @@ Writing, updating, or sealing **Mission documents** (the **Mind -> Mission** Obs
      - Propagates `status: superseded` and `superseded_by: "[[new_id|New Title]]"` onto any document named in `supersedes`.
      - Discovers explicit `[[wikilinks]]` and retroactive concept/title mentions across older documents, weaving bidirectional `related` frontmatter and `## Graph & Backlinks` footers without touching their canonical body seals.
      - Regenerates `<heading_slug>/_index.md` (Map of Content) and `<data_root>/notarized/_graph.json`.
+
+8. **Provenance (`by`, `source`) — sealed with the body:**
+   - Every new document records who wrote it, in its frontmatter and in the sealed header line (`· by mind ·`), so the seal covers it: `mind` (your `notarize` tool), `operator` (your person's **Write a note** form in Tower), `upload` (your person uploaded a Markdown file; `source` keeps its file name), `api` (any other `POST /api/notarize`), `cli` (`python -m harness.notarize`). Documents sealed before this have no `by`.
+   - **Uploaded notes are your person's own words**, not yours: quote and cite them as theirs (`notarized/<heading>/<slug>.md`, from `<source>`), and never re-seal or "tidy" one as if you wrote it. Your person can drop `.md` files or a whole Obsidian folder into `Mind -> Mission`; each file is notarized under the heading they had selected (else the active heading), titled by its file name so `[[Obsidian links]]` resolve, its own frontmatter kept as a ```` ```yaml ```` block.
 
 ## How to Invoke
 

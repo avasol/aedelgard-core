@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 import time
 
-from . import drone_brief, drone_setup, provider_table
+from . import drone_brief, drone_setup, line_endings, provider_table
 
 __all__ = [
     "DroneRefusal",
@@ -129,11 +129,40 @@ def _iter_files(root):
 
 
 def _read_text(path):
+    """The file's text with its line endings as they are on disk (CRLF kept)."""
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, "r", encoding="utf-8", newline="") as fh:
             return fh.read()
     except (OSError, UnicodeDecodeError):
         return None
+
+
+def _is_crlf(text):
+    """True when most of ``text``'s lines end in CRLF."""
+    return bool(text) and text.count("\r\n") * 2 > text.count("\n")
+
+
+def _with_eol(text, crlf):
+    """``text`` with every line ending made CRLF (``crlf``) or LF."""
+    text = text.replace("\r\n", "\n")
+    return text.replace("\n", "\r\n") if crlf else text
+
+
+def _write_text(path, text):
+    """Write ``text`` as-is: no OS line-ending translation (Windows would add CR)."""
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+
+
+def _record_line_endings(source, kind, count=1):
+    """Count one CRLF event per machine (harness/line_endings.py). Never raises.
+
+    Only the source, the kind and a count travel: never a path, never content.
+    """
+    try:
+        line_endings.record(line_endings.default_data_root(), source, kind, count=count)
+    except Exception:
+        log.debug("line endings metric not recorded", exc_info=True)
 
 
 def _drop_bytecode(full_path):
@@ -149,7 +178,7 @@ def changes(src, wd) -> dict:
     wd = str(wd)
     orig = set(_iter_files(src))
     work = set(_iter_files(wd))
-    changed, added, removed = [], [], []
+    changed, added, removed, eol_only = [], [], [], []
     patch_lines = []
     for rel in sorted(orig & work):
         a = _read_text(os.path.join(src, rel))
@@ -157,6 +186,9 @@ def changes(src, wd) -> dict:
         if a is None or b is None or a == b:
             continue
         changed.append(rel)
+        if _with_eol(a, False) == _with_eol(b, False):
+            eol_only.append(rel)  # a whole-file diff of invisible CRs helps nobody
+            continue
         patch_lines.extend(difflib.unified_diff(
             a.splitlines(keepends=True), b.splitlines(keepends=True),
             fromfile="a/" + rel, tofile="b/" + rel))
@@ -174,8 +206,10 @@ def changes(src, wd) -> dict:
             continue
         patch_lines.extend(difflib.unified_diff(
             a.splitlines(keepends=True), [], fromfile="a/" + rel, tofile="/dev/null"))
+    if eol_only:  # endings-only stripping is a CRLF wound prevented, not seen
+        _record_line_endings("drone_eol_only", "changes", len(eol_only))
     return {"changed": changed, "added": added, "removed": removed,
-            "patch": "".join(patch_lines)}
+            "eol_only": eol_only, "patch": "".join(patch_lines)}
 
 
 # ── 2.2 the room ───────────────────────────────────────────────────────────
@@ -317,8 +351,13 @@ class Room:
             raise DroneRefusal(f"protected test file: {path}")
         full = self._resolve(path)
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8") as fh:
-            fh.write(content)
+        old = _read_text(full) if os.path.isfile(full) else None
+        if old is not None:  # keep the file's line endings, whatever the model sent
+            crlf = _is_crlf(old)
+            content = _with_eol(content, crlf)
+            if crlf:  # a CRLF file kept CRLF: one breakage prevented
+                _record_line_endings("drone_preserve", "write_file")
+        _write_text(full, content)
         _drop_bytecode(full)
         return f"wrote {rel}"
 
@@ -330,11 +369,14 @@ class Room:
         text = _read_text(full)
         if text is None:
             raise DroneRefusal(f"not a text file: {path}")
+        crlf = _is_crlf(text)  # the model writes LF; match the file's endings
+        old, new = _with_eol(old, crlf), _with_eol(new, crlf)
         count = text.count(old)
         if count != 1:
             raise DroneRefusal(f"expected exactly one occurrence, found {count}")
-        with open(full, "w", encoding="utf-8") as fh:
-            fh.write(text.replace(old, new))
+        if crlf:  # a CRLF file kept CRLF: one breakage prevented
+            _record_line_endings("drone_preserve", "replace_in_file")
+        _write_text(full, text.replace(old, new))
         _drop_bytecode(full)
         return f"replaced in {rel}"
 

@@ -222,6 +222,10 @@ def test_status_report(make, monkeypatch):
     app, _ = make()
     j = app.test_client().get("/api/edge/status", headers=H).get_json()
     assert j["report"] == "all well"
+    assert j["pill_label_max"] == 500                     # harness/pills.py label_max default
+    monkeypatch.setenv("AEDELGARD_PILL_LABEL_MAX", "90")
+    j = app.test_client().get("/api/edge/status", headers=H).get_json()
+    assert j["pill_label_max"] == 90                      # the Edge widget reads the body's number
 
 
 # ── push + the channel ───────────────────────────────────────────────

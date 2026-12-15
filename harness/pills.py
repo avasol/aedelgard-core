@@ -19,9 +19,18 @@ around the tag and runs of sentence-ending punctuation (``. ! ? 。 ！ ？``) b
 after that emphasis are tolerated, fullwidth CJK delimiters (``［ ］ ： ｜``) and
 markdown-escaped pipes ``\|`` are accepted, and invisible characters
 (zero-width joiners, BOM, NBSP) plus Unicode line breaks are normalized before
-matching. What it never forgives is the invariant: 1–4 labels, each 1–120 code
-points, no ``[``, ``]`` or newline inside a label, and never inside a code fence
-or an inline-backtick span — such text stays dead text, exactly as written.
+matching. What it never forgives is the invariant: 1–4 non-empty labels, no
+``[``, ``]`` or newline inside a label, and never inside a code fence or an
+inline-backtick span — such text stays dead text, exactly as written.
+
+Label LENGTH is not part of that invariant (2026-12-15). The mind is asked to
+keep labels under ``_MAX_LABEL_LEN`` code points, but a longer one is still a
+pill: a 121-character label had killed a whole line as dead text, the third
+time a length cap did (40, 80, 120). What a button SHOWS is capped by
+:func:`label_max` (``AEDELGARD_PILL_LABEL_MAX``, default 500), cut with an
+ellipsis by :func:`shown`; Tower and Edge read the same number from the body.
+Surfaces with a tighter limit of their own trim further (Discord: 79 + …).
+A tap always sends the full label.
 """
 from __future__ import annotations
 
@@ -29,7 +38,8 @@ import os
 import re
 
 _MAX_LABELS = 4
-_MAX_LABEL_LEN = 120
+_MAX_LABEL_LEN = 120  # what the mind is ASKED to keep under; not enforced
+_SHOWN_DEFAULT = 500  # what a button shows at most (AEDELGARD_PILL_LABEL_MAX)
 _BAD_IN_LABEL = ("[", "]", "\n")
 
 # Characters a streaming layer sprinkles into a reply and that a reader never
@@ -104,6 +114,23 @@ def enabled() -> bool:
     return value not in ("0", "false", "off")
 
 
+def label_max() -> int:
+    """Most code points a pill button SHOWS; ``AEDELGARD_PILL_LABEL_MAX``
+    (a whole number >= 2) overrides the default of 500."""
+    try:
+        value = int(os.environ.get("AEDELGARD_PILL_LABEL_MAX", "").strip())
+    except ValueError:
+        return _SHOWN_DEFAULT
+    return value if value >= 2 else _SHOWN_DEFAULT
+
+
+def shown(label: str, limit: int | None = None) -> str:
+    """The label as a button shows it: cut to ``limit`` code points with an
+    ellipsis when longer. Display only; a tap sends the full label."""
+    limit = label_max() if limit is None else limit
+    return label if len(label) <= limit else label[: limit - 1] + "\u2026"
+
+
 def _clean(line: str):
     """Return ``(cleaned, origin)`` for one line.
 
@@ -126,15 +153,14 @@ def _clean(line: str):
 def _labels(body: str):
     """Parse the body of a pill tag; ``None`` when invalid.
 
-    The cap is counted in Unicode code points (``len`` on a Python ``str``), so
-    astral-plane characters (emoji, CJK Extension B) agree with the JS mirrors.
+    A label over ``_MAX_LABEL_LEN`` is kept: length never makes a line dead.
     """
     labels = [part.strip() for part in re.split(_SEP, body)]
     if not 1 <= len(labels) <= _MAX_LABELS:
         return None
     kept: list[str] = []
     for label in labels:
-        if not 1 <= len(label) <= _MAX_LABEL_LEN:
+        if not label:
             return None
         if any(ch in label for ch in _BAD_IN_LABEL):
             return None

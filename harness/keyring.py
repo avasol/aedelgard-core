@@ -434,6 +434,8 @@ def slot_attached(data: dict, slot: str) -> bool:
         return False
     if slot == "local":
         return bool(rec.get("model") or rec.get("base_url"))
+    if slot in provider_table.GROUND:
+        return bool(rec.get("model"))
     return bool(rec.get("key"))
 
 
@@ -457,7 +459,8 @@ def active_brain(data: dict) -> str | None:
     not they had an anthropic attachment sitting there from an old session.
     """
     chosen = data.get("_active")
-    if isinstance(chosen, str) and chosen in provider_slots() and \
+    if isinstance(chosen, str) and (chosen in provider_slots()
+                                    or chosen in provider_table.GROUND) and \
             slot_attached(data, chosen):
         return chosen
     return None  # broker
@@ -610,6 +613,8 @@ def hydrate_process_env(data: dict, env_dict=None) -> None:
                 env_dict[model_var] = rec["model"]
                 env_dict["AGENT_MODEL"] = rec["model"]
             if rec.get("base_url"): env_dict[base_var] = rec["base_url"]
+            if slot == "bedrock" and rec.get("region"):
+                env_dict["AWS_REGION"] = rec["region"]
 
         # 1b. Fallback ladder — exported for the fallback provider chain.
         if isinstance(data.get("_model_fallbacks"), str) and data["_model_fallbacks"]:

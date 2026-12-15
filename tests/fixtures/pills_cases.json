@@ -45,10 +45,12 @@
   "options": []
  },
  {
-  "name": "label_121_invalid",
+  "name": "label_121_still_a_pill",
   "text": "x\n[[options: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]]",
-  "clean": "x\n[[options: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]]",
-  "options": []
+  "clean": "x",
+  "options": [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ]
  },
  {
   "name": "inline_ignored",
@@ -299,10 +301,12 @@
   ]
  },
  {
-  "name": "astral_emoji_121_codepoints_invalid",
+  "name": "astral_emoji_121_codepoints_still_a_pill",
   "text": "x\n[[options: 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀]]",
-  "clean": "x\n[[options: 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀]]",
-  "options": []
+  "clean": "x",
+  "options": [
+   "🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀"
+  ]
  },
  {
   "name": "unicode_space_after_tag_ideographic",
@@ -482,6 +486,15 @@
   "options": [
    "A",
    "B"
+  ]
+ },
+ {
+  "name": "heartbeat_2026_12_15_121_char_label",
+  "text": "Cleanest Fix\n\nPR #31 stays open and unmerged (`main` untouched). Either:\n\n1. Mark `tests/test_no_failed_drone_archive.py` (or split `test_pre_push_hook_classified_as_non_shipped_tooling` / guard on `(ROOT / \"packaging\" / \"release.py\").is_file()`) in `avasol/aedelgard-body`, or add `tests/test_no_failed_drone_archive.py export-ignore` (or skip when `release.py` is absent), and cut `1.28.185-mind` — or close PR #31 and sync `v1.28.185-mind` once patched.\n\n[[options: Guard test_pre_push_hook_classified_as_non_shipped_tooling on release.py presence on main via drone and cut 1.28.185-mind | Add tests/test_no_failed_drone_archive.py to .gitattributes export-ignore instead]]",
+  "clean": "Cleanest Fix\n\nPR #31 stays open and unmerged (`main` untouched). Either:\n\n1. Mark `tests/test_no_failed_drone_archive.py` (or split `test_pre_push_hook_classified_as_non_shipped_tooling` / guard on `(ROOT / \"packaging\" / \"release.py\").is_file()`) in `avasol/aedelgard-body`, or add `tests/test_no_failed_drone_archive.py export-ignore` (or skip when `release.py` is absent), and cut `1.28.185-mind` — or close PR #31 and sync `v1.28.185-mind` once patched.",
+  "options": [
+   "Guard test_pre_push_hook_classified_as_non_shipped_tooling on release.py presence on main via drone and cut 1.28.185-mind",
+   "Add tests/test_no_failed_drone_archive.py to .gitattributes export-ignore instead"
   ]
  }
 ]

@@ -6,7 +6,9 @@
     GET /api/vitals              when this Tower started and how long ago, the
                                  versions /healthz reports, the install mode, the
                                  threads and messages the agent holds, and the
-                                 restarts of the last 7 days (harness/wakings.py)
+                                 restarts of the last 7 days (harness/wakings.py), and the
+                                  CRLF line-ending rollup of the last 30 days
+                                  (harness/line_endings.py) as line_endings_30d
     GET /api/whatsnew/log        the updates this body has applied, newest first,
                                  each with the notes it shipped with
                                  (harness/crier.py; docs/SPEC_quiet_window.md)
@@ -25,7 +27,7 @@ from pathlib import Path
 
 from flask import jsonify, request
 
-from harness import cost_ledger, crier, edge, wakings
+from harness import cost_ledger, crier, edge, line_endings, wakings
 
 _DEFAULT_N = 50
 _MAX_N = 200
@@ -103,6 +105,8 @@ def register_status(app, agent) -> None:
         convs = convs if isinstance(convs, dict) else {}
         root = _data_root(agent)
         boots = wakings.since(root) if root else 0     # this boot is one of them
+        # CRLF failures named and breakage prevented, last 30 days; read only.
+        line_endings_30d = line_endings.summary(root) if root else None
         resp = jsonify({
             "started_at": started_at,
             "uptime_s": max(0, int(time.time() - started_at)),
@@ -112,6 +116,7 @@ def register_status(app, agent) -> None:
             "threads": len(convs),
             "messages": sum(len(m) for m in convs.values()),
             "restarts_7d": boots - 1 if boots else None,
+            "line_endings_30d": line_endings_30d,
         })
         resp.headers["Cache-Control"] = "no-store"
         return resp

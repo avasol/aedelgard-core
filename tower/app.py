@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from concurrent.futures import TimeoutError as FuturesTimeout
 from harness.response_status import present, present_body, status_of, status_known, Reply
-from harness import aedelsten
+from harness import aedelsten, model_discovery
 from flask import Flask, render_template, request, jsonify, Response
 
 log = logging.getLogger("aedelgard.tower")
@@ -1521,9 +1521,13 @@ def create_tower(agent, scheduler=None) -> Flask:
         "mistral":     "mistral",
         "berget":      "berget",
         "bedrock":     "bedrock-nova",
+        "azure":       "azure",
+        "vertex":      "vertex",
         "local":       "local",
         "custom":      "custom",
     }
+    def _discovery_source(provider):  # catalogue provider -> discovery source / ground slot
+        return model_discovery.source_of(_PROVIDER_TO_REGISTRY.get((provider or "").lower()))
 
     _PROVIDER_KEY_ENV = {
         "anthropic": "ANTHROPIC_API_KEY",
@@ -1795,28 +1799,7 @@ def create_tower(agent, scheduler=None) -> Flask:
                 rows.append({"id": mid, "label": mid, "provider": slot,
                              "note": "Locally configured model; capability metadata unverified."})
         for m in rows:
-            if m.get("provider") == "bedrock":
-                # Bedrock is ground, not a keyring slot: the door is opened by
-                # the machine's AWS role, so it skips the generic key logic.
-                from harness import ground
-                g = ground.detect()
-                if g is None:
-                    m.update(key_present=False, selectable=False,
-                             key_health=key_health.status(Path(_dotenv_path()).parent, "bedrock"),
-                             availability="unsupported",
-                             availability_note="Available when the body runs on AWS with a Bedrock-enabled role.")
-                else:
-                    ok, note, model_ids = ground.bedrock_ready(g["region"])
-                    if ok:
-                        m.update(key_present=True, selectable=True,
-                                 key_health=key_health.status(Path(_dotenv_path()).parent, "bedrock"),
-                                 availability="configured",
-                                 availability_note=f"Unlocked by this machine's AWS role ({len(model_ids)} models visible to the role; per-model access is not verified until first use).")
-                    else:
-                        m.update(key_present=False, selectable=False,
-                                 key_health=key_health.status(Path(_dotenv_path()).parent, "bedrock"),
-                                 availability="needs_configuration",
-                                 availability_note="This machine stands on AWS, but its role cannot list Bedrock models.")
+            if _discovery_source(m.get("provider")) in model_discovery.GROUND:  # discovery decides
                 continue
             vendor = _PROVIDER_TO_REGISTRY.get(m.get("provider"))
             supported = vendor in kr.provider_slots(_dotenv_path())
@@ -1827,6 +1810,11 @@ def create_tower(agent, scheduler=None) -> Flask:
                      availability_note=("Configured; account model access not verified." if attached else
                                         "Configure credentials or endpoint at /keys.") if supported else
                                        "Not supported by this model picker.")
+        # LIVE DISCOVERY: what keys and cloud identity can use; zero prompts, never blocks.
+        _pname = getattr(getattr(agent, "provider", None), "name", None)
+        model_discovery.for_view(rows, ring, _dotenv_path(), registry_of=_discovery_source,
+                                 current=(model_discovery.source_of(_pname), getattr(agent, "model", None)),
+                                 health=lambda slot: key_health.status(Path(_dotenv_path()).parent, slot))
         # The picker marks vision BEFORE the pick: every row carries a bool
         # drawn from the same provider truth the runtime guard uses.
         for m in rows:
@@ -1841,6 +1829,7 @@ def create_tower(agent, scheduler=None) -> Flask:
         fresh = _load_aedelsten_models()
         if fresh:
             MODELS[:] = fresh
+        model_discovery.invalidate()  # the view below re-lists live, in the background
         return jsonify({"ok": bool(fresh), "catalogue": dict(catalogue_state),
                         "models": _catalogue_view()})
 
@@ -1866,6 +1855,9 @@ def create_tower(agent, scheduler=None) -> Flask:
         discovered = _PROVIDER_CONTEXT_WINDOWS.get((canonical, mid.lower()))
         if discovered:
             return discovered
+        live = model_discovery.window_for(model_discovery.source_of(canonical), mid)
+        if live:
+            return live
         for m in MODELS:
             if m.get("id") == mid and (provider is None or _PROVIDER_TO_REGISTRY.get(m.get("provider"), m.get("provider")) == canonical):
                 cw = m.get("context_window")
@@ -1953,7 +1945,10 @@ def create_tower(agent, scheduler=None) -> Flask:
         if (target.get("provider") or "").lower() == "aedelgard" or vendor == "aedelgard":
             return {"ok": False, "error": "This saved provider is retired. Choose a model provider at /keys.",
                     "keys_url": "/keys"}, 409
-        if vendor not in kr.provider_slots(_dotenv_path()):
+        ground_slot = model_discovery.source_of(vendor) if vendor in model_discovery.GROUND_OF else None
+        if ground_slot and not target.get("selectable"):
+            return {"ok": False, "error": target.get("availability_note") or "Not offered here."}, 409
+        if not ground_slot and vendor not in kr.provider_slots(_dotenv_path()):
             return {"ok": False, "error": "Configure this provider at /keys first.", "keys_url": "/keys"}, 409
         # ⚠ 2026-09-23: this used to read only the LOCAL ring and refuse
         # outright if local_keyring.enc was absent — so a cloud-connected body
@@ -2014,7 +2009,10 @@ def create_tower(agent, scheduler=None) -> Flask:
             committed = False
             try:
                 ring = copy.deepcopy(_base_ring)
-                if not kr.slot_attached(ring, vendor):
+                if ground_slot:  # no key: the record names the model and where to reach it
+                    ring[ground_slot] = {k: target[k] for k in ("region", "base_url") if target.get(k)}
+                    vendor = ground_slot
+                elif not kr.slot_attached(ring, vendor):
                     return {"ok": False, "key_missing": True, "error": "Add this provider at /keys.", "keys_url": "/keys"}, 409
                 ring["_active"] = vendor
                 ring[vendor]["model"] = mid
@@ -2785,7 +2783,7 @@ def create_tower(agent, scheduler=None) -> Flask:
     from tower.app_channels import register_channels
     register_channels(app, _data_root=_data_root)
     from tower.app_scars import register_scars, register_soul_principles
-    register_scars(app)
+    register_scars(app, _data_root=_data_root)
     register_soul_principles(app, agent)
     from tower.app_notices import register_notices
     register_notices(app, _mind_dirs=_mind_dirs, _data_root=_data_root)
