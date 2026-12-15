@@ -64,11 +64,10 @@ def test_local_setup_and_keys_in_browser(tmp_path, monkeypatch):
         page.locator('.provider-card').filter(has_text='OpenAI').click()
         page.locator('#brainKey').fill('sk-synthetic-browser-only')
         page.locator('#btnVerifyKey').click()
-        page.wait_for_function(
-            "document.getElementById('btnToCapabilities').disabled === false")
+        page.locator("#btnToCapabilities:not([disabled])").wait_for()
         page.locator('#btnToCapabilities').click()
         page.locator('#btnAwaken').click()
-        page.wait_for_function("document.getElementById('msg3').className.includes('ok')")
+        page.locator("#msg3.ok").wait_for()
         assert lk.configured(tmp_path / '.env')
         assert 'sk-synthetic-browser-only' not in (tmp_path / '.env').read_text()
         page.goto('http://body.test/keys')

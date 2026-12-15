@@ -1,12 +1,12 @@
 {
-  "version": "1.28.183-mind",
-  "name": "Palace viewer speedups & drone worktree venv resolution",
-  "codename": "Palace viewer speedups & drone worktree venv resolution",
+  "version": "1.28.184-mind",
+  "name": "Honest onboarding, hardened delegate adjudicator & thread-safe heartbeat re-arm",
+  "codename": "Honest onboarding, hardened delegate adjudicator & thread-safe heartbeat re-arm",
   "date": "2026-12-15",
-  "summary": "Speeds up Palace taxonomy counts with a single SQLite aggregation, guards timeline dates against historical document dates, and resolves linked git worktrees back to the main repository's managed drone venv.",
+  "summary": "Clarifies first-run onboarding with optional Aedelgard keys, a working Local/Ollama door, model catalogue browsing, and first-look tips; hardens delegate-mode security adjudication; and makes cross-thread heartbeat re-arming generation-gated and thread-safe.",
   "lines": [
-    "Replaces full metadata scans in taxonomy() with a single SQLite GROUP BY query (taxonomy_counts) excluding internal MemPalace 3.12 bookkeeping rows, keeping fallback safety if unavailable.",
-    "Adds a content_date vs filed_at drift guard (MAX_CONTENT_LEAD_YEARS=5, MAX_CONTENT_LAG_YEARS=1) across Palace timeline and corridor date aggregation so historical dates inside memories never stretch the timeline.",
-    "Resolves linked git worktrees back to the main repository's managed drone venv and tracks requirements.lock SHA-256 stamps to detect stale dependencies."
+    "First-run onboarding now puts pay-as-you-go API key guidance up front, marks the Aedelgard key optional, fixes the Local/Ollama setup door, adds Any other model plus Mistral/Nebius/Berget support, exposes the live model catalogue (/api/setup/models), and adds dismissible first-look tips for brand-new minds.",
+    "Hardens delegate-mode adjudication: Jev quarantine verdicts now run before backed_by_remote downgrades, git inspection disables repo fsmonitor/hooks/system config, Ring-0 matching fails closed on shell quoting/vars/globs/wrappers, and unresolvable delete targets return unverified.",
+    "Fixes cross-thread self-cancelling heartbeat re-arms and non-oneshot duplicate loops via generation-gated retirement and loop.call_soon_threadsafe cancellation in harness/heartbeat_schedule.py."
   ]
 }

@@ -409,35 +409,23 @@ class Scheduler:
         self._save_state()
 
         if not enabled:
+            # Retire any SLEEPING loop (thread-safely) so a later re-enable
+            # cannot leave two loops firing beside each other. An in-flight
+            # tick is gen-gated, never cancelled: it completes and delivers.
+            _hb_sched.retire_heartbeat_task(self, log=log)
             log.info("Heartbeat DISABLED (in-flight tick, if any, will complete and deliver)")
             return
 
-        # Enabling or re-enabling: cancel the STALE task, start fresh. NEVER
+        # Enabling or re-enabling: retire the STALE loop and start fresh. NEVER
         # asyncio.current_task(): the agent may re-arm from inside her own
         # in-flight heartbeat tick, and cancelling that task would kill the turn
-        # (the report would never reach the user) — F12.
-        try:
-            current = asyncio.current_task()
-            running = asyncio.get_running_loop()
-        except RuntimeError:
-            current = running = None
-        stale = getattr(self, "_heartbeat_task", None)
-        if stale and not stale.done() and stale is not current:
-            stale.cancel()
-        self._heartbeat_task = None
-
-        if running is not None:
-            # Called from within the event loop (start(), or a tick re-arming)
-            self._heartbeat_task = running.create_task(self._heartbeat_loop())
-            log.info(f"Heartbeat ENABLED (every {self.heartbeat_interval}m)")
-        elif self._loop and self._loop.is_running():
-            # Called from a non-async thread (e.g. Flask) — schedule onto the main loop
-            self._heartbeat_task = asyncio.run_coroutine_threadsafe(
-                self._heartbeat_loop(), self._loop
-            )
-            log.info(f"Heartbeat ENABLED (every {self.heartbeat_interval}m) [cross-thread]")
-        else:
-            log.warning("Heartbeat requested but no event loop available")
+        # (the report would never reach the user) — F12. Retirement is by
+        # GENERATION (harness/heartbeat_schedule.py): an in-flight tick finishes
+        # and delivers, then its superseded loop exits; a sleeping loop is
+        # cancelled via loop.call_soon_threadsafe when armed from another thread.
+        self._heartbeat_task = _hb_sched.arm_heartbeat_loop(
+            self, loop_coro=self._heartbeat_loop, log=log
+        )
 
     def rest(self):
         """REST command — disable heartbeat. Called verbally or at goodnight."""
@@ -1163,23 +1151,18 @@ class Scheduler:
 
     # ── Heartbeat Loop ───────────────────────────────────────────
 
-    async def _heartbeat_loop(self):
-        """Periodic heartbeat — self-initiated check-in (or task monitor)."""
-        try:
-            while self.heartbeat_enabled:
-                await asyncio.sleep(_hb_sched.next_heartbeat_sleep_seconds(self))
-                if not self.heartbeat_enabled:
-                    break
-                prompt = self.heartbeat_prompt or DEFAULT_HEARTBEAT_PROMPT
-                was_oneshot = _hb_sched.consume_heartbeat_before_fire(self)
-                log.info(f"Heartbeat firing... (prompt: {'custom' if self.heartbeat_prompt else 'default'})")
-                await self._send_agent_message(prompt=prompt, channel_id="heartbeat")
-                if was_oneshot:
-                    break
-        except asyncio.CancelledError:
-            log.info("Heartbeat loop cancelled.")
-        except Exception as e:
-            log.exception(f"Heartbeat loop error: {e}")
+    async def _heartbeat_loop(self, gen=None):
+        """Periodic heartbeat — self-initiated check-in (or task monitor).
+
+        ``gen`` is the arm generation this loop belongs to (``None`` adopts the
+        current one): a re-arm bumps `_heartbeat_gen`, so a superseded loop
+        stops after its in-flight tick finishes instead of looping beside the
+        new one. Body: `harness.heartbeat_schedule.run_heartbeat_loop`.
+        """
+        await _hb_sched.run_heartbeat_loop(
+            self, gen, sleep_fn=asyncio.sleep,
+            default_prompt=DEFAULT_HEARTBEAT_PROMPT, log=log,
+        )
 
     # ── Cron Loop ────────────────────────────────────────────────
 

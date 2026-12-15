@@ -14,6 +14,7 @@
 - `v1.28.181-mind` — Source-Commit: e81a03c1f504c07ffe39356189e118c0cf57805b
 - `v1.28.182-mind` — Source-Commit: dc2b4d314c1c10fc55ce6f2948d36013260dcae5
 - `v1.28.183-mind` — Source-Commit: 94af97fcf9e49288832c0ec05d18902e9d3ba9bd
+- `v1.28.184-mind` — Source-Commit: f73a07942f5d560d3c9fef1adca411827a429aa7
 - **Exporter:** [`scripts/export_public.py`](scripts/export_public.py) — deterministic `git archive` export with `export-ignore` rules and a pre-export hygiene scan.
 
 ## How this codebase is built
