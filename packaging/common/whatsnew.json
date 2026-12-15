@@ -1,11 +1,12 @@
 {
-  "version": "1.28.181-mind",
-  "name": "Fallback provider display & calm readiness busy status",
-  "codename": "Fallback provider display & calm readiness busy status",
-  "date": "2026-12-14",
-  "summary": "Shows the active serving vendor instead of internal 'fallback' labels in the Tower Brain status, cost ledger, and mission telemetry, and distinguishes normal Palace indexing holds from genuine lock wedges in readiness.",
+  "version": "1.28.182-mind",
+  "name": "Convo exchange boundaries & Palace ingestion hygiene",
+  "codename": "Convo exchange boundaries & Palace ingestion hygiene",
+  "date": "2026-12-15",
+  "summary": "Aligns conversation archiving with stock MemPalace 3.12 exchange boundaries, excludes automated system channels from raw conversation mining, and deduplicates archived exchanges by SHA-256.",
   "lines": [
-    "Reports the real serving vendor on primary and fallback rungs across /api/model, chat Brain status, cost ledger entries, and mission telemetry, keeping standby fallback rungs quiet until active.",
-    "Tracks active Palace lock holders with operation name and acquire timestamp so /api/readiness shows a calm busy status during normal indexing and reserves wedged alerts for stalls exceeding 120 seconds."
+    "Formats archived conversations with '>' human turn markers and extract='convos' so stock MemPalace 3.12 chunk_exchanges preserves each prompt-and-answer pair as one exchange.",
+    "Extracts conversation serialization and exchange-boundary helpers into harness/palace_convo.py while re-exporting public symbols on harness/palace.py.",
+    "Skips automated background channels (drone, heartbeat, reflection, steward) and deduplicates previously archived exchanges via a bounded SHA-256 ledger."
   ]
 }

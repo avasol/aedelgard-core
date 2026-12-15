@@ -1802,31 +1802,49 @@ class MindAgent:
     def _archive_trim_slice(self, dropped: list, channel_id: str | None) -> None:
         """Archive the slice of messages about to be dropped by routine trim.
 
+        The trim-path name for :meth:`_archive_dropped_slice`, which owns the
+        automated-channel guard so every dropped-slice caller shares it.
+        """
+        self._archive_dropped_slice(channel_id, dropped)
+
+    def _archive_dropped_slice(self, channel_id: str | None, dropped: list) -> None:
+        """Archive a dropped message slice, unless the channel is automated.
+
         Mirrors the max_tokens recovery path: fire-and-forget palace archive
         of the dropped slice, plus a post-recovery advisory so a later turn
-        knows the lost exchange is recallable via palace_search. Never raises
-        — archiving must not break trimming.
+        knows the lost exchange is recallable via palace_search. Automated
+        channels (drone/heartbeat/reflection/steward and their trim_/413/
+        max_tokens_ wrappers) are skipped — no archive task, no receipt tag,
+        since archive_conversation would refuse them anyway and a receipt
+        pointing at a directory that is never written is a dangling promise.
+        Never raises — archiving must not break trimming.
         """
         if not dropped:
             return
+        tag = f"trim_{channel_id or 'default'}"
         try:
             from . import palace
-            tag = f"trim_{channel_id or 'default'}"
-            snapshot = list(dropped)  # defensive copy before del
-            batch_dir = palace.plan_archive_dir(tag)
-            asyncio.create_task(
-                palace.archive_conversation(tag, snapshot, batch_dir=batch_dir))
-            if channel_id is not None:
-                # Rich receipt: recovery by targeted read, not expedition.
-                self._post_recovery_archive_tag[channel_id] = \
-                    _build_trim_receipt(tag=tag, batch_dir=batch_dir,
-                                        count=len(snapshot))
-            log.info(
-                f"Routine trim: queued palace archive of {len(snapshot)} "
-                f"dropped message(s) (channel={channel_id}, tag={tag})"
-            )
+            excluded = palace.is_excluded_archive_channel(tag)
         except Exception as e:
             log.warning(f"Routine trim: palace archive queue failed: {e}")
+            palace, excluded = None, True
+        if not excluded:
+            try:
+                snapshot = list(dropped)  # defensive copy before del
+                batch_dir = palace.plan_archive_dir(tag)
+                asyncio.create_task(
+                    palace.archive_conversation(tag, snapshot, batch_dir=batch_dir))
+                if channel_id is not None:
+                    # Rich receipt: recovery by targeted read, not expedition.
+                    self._post_recovery_archive_tag[channel_id] = \
+                        _build_trim_receipt(tag=tag, batch_dir=batch_dir,
+                                            count=len(snapshot))
+                log.info(
+                    f"Routine trim: queued palace archive of {len(snapshot)} "
+                    f"dropped message(s) (channel={channel_id}, tag={tag})"
+                )
+            except Exception as e:
+                log.warning(f"Routine trim: palace archive queue failed: {e}")
         # TRIM MARKER: write a visible event into the journal so the chat UI
         # can render a divider at the exact point context left the window.
         try:

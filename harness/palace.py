@@ -881,140 +881,42 @@ def _stamp_corridor_for_batch(batch_dir: Path, paths: list[str] | None = None) -
     return len(keep)
 
 
-
-_B64_RUN = re.compile(r"[A-Za-z0-9+/=]{300,}")
-
-
-def contains_binary_run(text: str, min_len: int = 300) -> bool:
-    """True if *text* contains an unbroken run of >= min_len base64/binary chars.
-
-    Detects both bare payloads and mixed chunks — e.g. JSON image-data tails,
-    Claude thinking-block signatures ('signature': 'CAIS...'), or raw
-    payloads embedded inside conversation transcripts.
-    """
-    if not text:
-        return False
-    if min_len == 300:
-        return _B64_RUN.search(text.replace("\n", "")) is not None
-    return re.search(rf"[A-Za-z0-9+/=]{{{min_len},}}", text.replace("\n", "")) is not None
-
-
-def sanitize_binary_payloads(text: str) -> str:
-    """Replace base64 runs >= 300 chars with a clean placeholder."""
-    if not text:
-        return ""
-    return _B64_RUN.sub("[binary omitted]", text)
-
-
-def is_binary_noise(text: str) -> bool:
-    """True if *text* is a bare base64/binary payload or contains a binary payload run.
-
-    (Widened to contains-a-run so mixed chunks with thinking signatures or image
-    tails cannot slip through into memory or dreams).
-    """
-    return contains_binary_run(text, min_len=300)
-
-
-def _image_placeholder(block: dict) -> str:
-    src = block.get("source") or {}
-    media = src.get("media_type") or "image"
-    data = src.get("data") or ""
-    kb = len(data) // 1024 if isinstance(data, str) else 0
-    return f"[image omitted — {media}, {kb} KB]"
-
-
-def _render_result_content(content) -> str:
-    """Render a tool_result's content for the archive: text verbatim, images
-    as a placeholder, anything else str()'d and capped. Never a payload."""
-    if content is None:
-        return ""
-    if isinstance(content, str):
-        if contains_binary_run(content):
-            return sanitize_binary_payloads(content)
-        return content
-    if isinstance(content, list):
-        out = []
-        for b in content:
-            if not isinstance(b, dict):
-                out.append(sanitize_binary_payloads(str(b))[:4000])
-                continue
-            bt = b.get("type")
-            if bt == "text":
-                txt = b.get("text", "")
-                if contains_binary_run(txt):
-                    txt = sanitize_binary_payloads(txt)
-                out.append(txt)
-            elif bt == "image":
-                out.append(_image_placeholder(b))
-            else:
-                out.append(sanitize_binary_payloads(str(b))[:4000])
-        return "\n".join(out)
-    return sanitize_binary_payloads(str(content))[:4000]
-
-
-def _serialize_message(msg: dict) -> str:
-    """Render a single API-format message as a markdown section."""
-    role = msg.get("role", "?")
-    content = msg.get("content")
-    parts = [f"## {role}"]
-    if isinstance(content, str):
-        raw_str = str(content)
-        if contains_binary_run(raw_str):
-            raw_str = sanitize_binary_payloads(raw_str)
-        parts.append(raw_str)
-    elif isinstance(content, list):
-        for block in content:
-            if not isinstance(block, dict):
-                parts.append(str(block))
-                continue
-            btype = block.get("type", "?")
-            if btype == "text":
-                txt = block.get("text", "")
-                if contains_binary_run(txt):
-                    txt = sanitize_binary_payloads(txt)
-                parts.append(txt)
-            elif btype == "tool_use":
-                raw_input = block.get("input", {})
-                raw_str = json.dumps(raw_input) if isinstance(raw_input, (dict, list)) else str(raw_input)
-                if contains_binary_run(raw_str):
-                    raw_str = sanitize_binary_payloads(raw_str)
-                parts.append(
-                    f"### tool_use: {block.get('name', '?')} "
-                    f"(id={block.get('id', '?')})\n\n"
-                    f"```json\n{raw_str}\n```"
-                )
-            elif btype == "tool_result":
-                parts.append(
-                    f"### tool_result (id={block.get('tool_use_id', '?')})\n\n"
-                    f"{_render_result_content(block.get('content', ''))}"
-                )
-            elif btype in ("thinking", "redacted_thinking"):
-                parts.append("[thinking — omitted]")
-            elif btype == "image":
-                parts.append(_image_placeholder(block))
-            else:
-                raw_str = str(block)
-                if contains_binary_run(raw_str):
-                    raw_str = sanitize_binary_payloads(raw_str)
-                parts.append(f"[{btype} block]\n\n{raw_str[:4000]}")
-    else:
-        raw_str = str(content)
-        if contains_binary_run(raw_str):
-            raw_str = sanitize_binary_payloads(raw_str)
-        parts.append(raw_str)
-    return "\n\n".join(parts)
+# The conversation serializer and the convo_miner exchange-boundary helpers live
+# in harness/palace_convo.py — extracted so this file stays under the code-health
+# line ratchet. Every name is bound HERE as well as in the module, so both
+# `palace._serialize_message` and `palace.palace_convo._serialize_message` work
+# for callers and tests. Nothing there imports back, so the graph stays acyclic:
+# `palace` -> `palace_convo`.
+from . import palace_convo  # noqa: E402
+from .palace_convo import (  # noqa: F401  (re-exported surface)
+    CONVO_HASH_LEDGER, EXCLUDED_ARCHIVE_CHANNELS, MAX_CONVO_HASH_LEDGER,
+    _B64_RUN, _escape_quote_markers, _exchange_content_hash,
+    _format_conversation_transcript, _image_placeholder, _is_human_user_turn,
+    _render_result_content, _serialize_message, _serialize_message_body,
+    _split_exchanges, contains_binary_run, filter_new_exchanges,
+    is_binary_noise, is_excluded_archive_channel,
+    read_exchange_hash_ledger, record_exchange_hashes, sanitize_binary_payloads,
+)
 
 
 async def archive_conversation(channel_id: str, messages: list[dict],
                                batch_dir: Path | None = None) -> None:
     """Archive a full conversation to the palace before it's wiped (`/new`).
 
-    Writes a single timestamped .md file per conversation (mempalace chunks
-    internally). Uses convos-mode + general extraction so the archive gets
-    auto-classified into 5 memory types (decisions, preferences, milestones,
-    problems, emotional). Fire-and-forget from callers; failure never raises.
+    Writes a single timestamped .md file per conversation in stock MemPalace
+    convo_miner exchange format (``> `` user-turn markers). Uses convos-mode +
+    exchange extraction so each user question and its answer stay together in
+    one verbatim drawer. Fire-and-forget from callers; failure never raises.
     """
     if not messages:
+        return
+
+    # Automated channels file their outcomes deliberately (palace_add_drawer,
+    # palace_diary_write, memory_log) and their verbatim transcript already
+    # lives in the journal. Archiving them again only buries memory under
+    # scheduler scaffolding — so no directory, no file, no mine.
+    if is_excluded_archive_channel(channel_id):
+        log.info(f"Palace conversation archive skipped: automated channel {channel_id!r}")
         return
 
     ts = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
@@ -1022,32 +924,40 @@ async def archive_conversation(channel_id: str, messages: list[dict],
         safe_channel = "".join(c if c.isalnum() or c in "-_" else "_" for c in str(channel_id))
         batch_dir = _archive_root() / f"conversation_{safe_channel}_{ts}"
 
+    # Dedup by exchange content hash: overlapping trims, rollovers and 413
+    # retries would otherwise re-mine identical exchanges into fresh drawers.
+    # A caller-supplied batch_dir lives under its own ledger root, so each
+    # archive tree keeps its own seen-set.
+    ledger_root = batch_dir.parent if batch_dir is not None else _archive_root()
+    seen_hashes = set(read_exchange_hash_ledger(ledger_root))
+    kept_messages, new_hashes = filter_new_exchanges(messages, seen_hashes)
+    if not kept_messages:
+        log.info(
+            f"Palace conversation archive skipped: no new exchanges "
+            f"(channel={channel_id}, messages={len(messages)})"
+        )
+        return
+
     try:
         batch_dir.mkdir(parents=True, exist_ok=True)
         _write_corridor_manifest(batch_dir)
-        sections = [
-            f"# Conversation archive — channel {channel_id}\n",
-            f"- archived: {ts}",
-            f"- message count: {len(messages)}\n",
-            "---\n",
-        ]
-        for i, msg in enumerate(messages):
-            sections.append(f"<!-- message {i} -->")
-            sections.append(_serialize_message(msg))
-            sections.append("")
-
+        transcript = _format_conversation_transcript(channel_id, kept_messages, ts)
         (batch_dir / f"{batch_dir.name}.md").write_text(
-            "\n".join(sections), encoding="utf-8"
+            transcript, encoding="utf-8"
         )
     except Exception as e:
         log.warning(f"Palace conversation archive write failed: {e}")
         return
 
-    ok = await mine_batch_dir(batch_dir, agent="new-clear", mode="convos", extract="general")
+    ok = await mine_batch_dir(batch_dir, agent="new-clear", mode="convos", extract="exchange")
     if ok:
+        # Recorded only AFTER a successful mine: a failed mine must never
+        # suppress the retry that would actually file the exchange.
+        record_exchange_hashes(ledger_root, new_hashes)
         log.info(
             f"Palace conversation archive: channel={channel_id} "
-            f"messages={len(messages)} dir={batch_dir}"
+            f"messages={len(kept_messages)} new_exchanges={len(new_hashes)} "
+            f"dir={batch_dir}"
         )
 
 
