@@ -43,7 +43,8 @@
 
   // ── THE SEAM: palace-<name>.js plug-ins extend the view without editing this
   // file (docs/SPEC_palace_convoy.md §0). Each registry is a plain array.
-  //   overlays      fn(draw)   draw.line(a, b, "#hex", alpha) / draw.point(pos, "#hex", alpha, size, style)
+  //   overlays      fn(draw)   draw.line(a, b, "#hex", alpha) / draw.point(pos, "#hex", alpha, size, style, ref)
+  //                            a point given a ref can be hovered (ref.tip) and clicked (ref.onPick())
   //   filters       fn(node)   false hides a drawer; a number 0..1 scales its alpha
   //   tripleFilters fn(triple) false hides a knowledge edge; a number scales its alpha
   //   ghostScale    fn(room)   0..1: the share of an unopened room's cloud to draw
@@ -331,7 +332,7 @@
     }
     var draw = {
       line: function (a, b, colour, alpha) { line(a, b, hex(colour), alpha); },
-      point: function (pos, colour, alpha, size, style) { pt(pos, hex(colour), alpha, size, style || 0, null); },
+      point: function (pos, colour, alpha, size, style, ref) { pt(pos, hex(colour), alpha, size, style || 0, ref || null); },
     };
     X.overlays.forEach(function (fn) { try { fn(draw); } catch (e) {} });
     S.drawn = { points: P.length / 9, lines: L.length / 14 };
@@ -730,7 +731,7 @@
       var hit = pickAt(e.clientX - r.left, e.clientY - r.top);
       canvas.style.cursor = hit || roomAt(e.clientX - r.left, e.clientY - r.top) ? "pointer" : "grab";
       if (hit) {
-        tip.textContent = hit.name || hit.preview || hit.source || hit.id;
+        tip.textContent = hit.tip || hit.name || hit.preview || hit.source || hit.id;
         tip.style.transform = "translate(" + (e.clientX - r.left + 14) + "px," + (e.clientY - r.top + 14) + "px)";
         tip.hidden = false;
       } else tip.hidden = true;
@@ -740,7 +741,8 @@
       if (drag && moved < 6) {
         var r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
         var hit = pickAt(x, y);
-        if (hit && hit.id) select(hit.id);
+        if (hit && hit.onPick) hit.onPick();
+        else if (hit && hit.id) select(hit.id);
         else if (hit && hit.name) selectEntity(hit);
         else { var room = roomAt(x, y); if (room) enterRoom(room); }
       }

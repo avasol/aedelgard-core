@@ -4,6 +4,7 @@ Moved out of ``tower/app.py::create_tower`` unchanged; ``create_tower`` calls th
 register functions below and hands each the helpers it reads.
 """
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import jsonify, render_template, request
@@ -11,8 +12,8 @@ from flask import jsonify, render_template, request
 log = logging.getLogger("aedelgard.tower")
 
 
-def register_scars(app):
-    """Scars: list, ladder, actions and the page."""
+def register_scars(app, _data_root=None):
+    """Scars: list, ladder, moments, actions and the page."""
     @app.route("/api/scars")
     def api_scars():
         """THE BLESSING: scars (gates earned by failure) + the skill drafts
@@ -28,6 +29,32 @@ def register_scars(app):
             out["drafts"] = graft.list_drafts()
         except Exception as e:
             log.debug("draft list failed: %s", e)
+        return jsonify(out)
+
+    @app.route("/api/scars/moments", methods=["GET"])
+    def api_scars_moments():
+        """THE REMEMBRANCES (tower/static/signal-scar-moments.js): the standing
+        scars, each with the skill draft that waits on the person, and the scar
+        predicates that fired after ?since=. The chat draws a fire as a
+        remembrance and a scar it has not seen as a new scar to judge. A pure
+        read; never 500s."""
+        from harness import graft, scars as _scars
+        out = {"now": datetime.now(timezone.utc).isoformat(), "scars": [], "fires": [], "scars_ok": False}
+        try:
+            drafts = {d.get("scar_id"): d.get("slug") for d in graft.list_drafts() if d.get("scar_id")}
+        except Exception as e:
+            log.debug("draft list failed: %s", e)
+            drafts = {}
+        try:
+            out["scars"] = [dict(s, draft=drafts.get(s["id"])) for s in _scars.list_scars()]
+            out["scars_ok"] = True
+        except Exception as e:
+            log.debug("scars list failed: %s", e)
+        try:
+            if _data_root is not None:
+                out["fires"] = _scars.predicate_fires_since(_data_root(), request.args.get("since") or None)
+        except Exception as e:
+            log.debug("scar fires failed: %s", e)
         return jsonify(out)
 
     def _scar_ladder():

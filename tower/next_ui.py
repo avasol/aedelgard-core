@@ -516,6 +516,9 @@ def _register_setup_routes(app: Flask, agent: Any, data_root_path: Path) -> None
     # THE ARTIFACTS: generated files by link, read-only and sandboxed.
     from tower.artifact_routes import register_artifact_routes
     register_artifact_routes(app, data_root_path)
+    # THE MARKDOWN READER: read and save Markdown in the artifact folders (tower/markdown_routes.py).
+    from tower.markdown_routes import register_markdown_routes
+    register_markdown_routes(app, data_root_path)
     register_adjudicator(app, agent, data_root_path)
     # THE FIRST-RUN QUESTIONS: due once, on a mind nobody has spoken to yet.
     from tower.first_run_routes import register_first_run
@@ -532,6 +535,9 @@ def _register_setup_routes(app: Flask, agent: Any, data_root_path: Path) -> None
     # THE UPGRADE, after: KG repair the user approves, backups to remove (tower/palace_upgrade_routes.py).
     from tower.palace_upgrade_routes import register_palace_upgrade
     register_palace_upgrade(app, data_root_path)
+    # THE SCARS, MAPPED: where each scar was earned and its crossings since (tower/scar_map_routes.py).
+    from tower.scar_map_routes import register_scar_map
+    register_scar_map(app, data_root_path)
 
 
 def _register_extra_routes(app: Flask, data_root_path: Path) -> None:
@@ -572,6 +578,16 @@ def _register_extra_routes(app: Flask, data_root_path: Path) -> None:
         except Exception:
             rest = []
         return {"signal_scripts": ["signal-bar.js"] + rest}
+
+    @app.context_processor
+    def pill_label_max():
+        """How much of a pill label the chat page shows (harness/pills.py
+        label_max): one number for every surface, set in the body."""
+        try:
+            from harness.pills import label_max
+            return {"pill_label_max": label_max()}
+        except Exception:
+            return {"pill_label_max": 500}
 
     @app.after_request
     def wear_livery(resp):

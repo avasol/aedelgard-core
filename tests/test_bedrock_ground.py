@@ -56,43 +56,52 @@ def _bedrock_rows(client):
     return [m for m in d["models"] if (m.get("provider") or "") == "bedrock"]
 
 
-def test_on_aws_with_a_ready_role_bedrock_is_configured(monkeypatch):
-    monkeypatch.setenv("AEDELGARD_GROUND", "aws:eu-north-1")
-    ground._reset()
-    monkeypatch.setattr(ground, "bedrock_ready",
-                        lambda region, client_factory=None:
-                        (True, "role lists 53 foundation models",
-                         ["eu.amazon.nova-micro-v1:0"]))
-    client = _tower(monkeypatch)
-    rows = _bedrock_rows(client)
-    if not rows:
-        pytest.skip("hardcoded fallback carries no bedrock rows — covered by the live catalogue")
-    for m in rows:
-        assert m["selectable"] is True
-        assert m["availability"] == "configured"
-        assert "role" in (m.get("availability_note") or "").lower()
+def _discovered(monkeypatch, result):
+    from harness import model_discovery
+    import time
+    # A finished refresh for this ring (no keys), so the view starts none.
+    monkeypatch.setattr(model_discovery, "_state", {
+        "sources": {"bedrock": result}, "refreshed_at": time.time(),
+        "fingerprint": model_discovery._fingerprint({})})
 
 
-def test_on_aws_with_a_blind_role_bedrock_names_the_role(monkeypatch):
-    monkeypatch.setenv("AEDELGARD_GROUND", "aws:eu-north-1")
-    ground._reset()
-    monkeypatch.setattr(ground, "bedrock_ready",
-                        lambda region, client_factory=None:
-                        (False, "AccessDenied", []))
-    client = _tower(monkeypatch)
-    for m in _bedrock_rows(client):
-        assert m["selectable"] is False
-        assert m["availability"] == "needs_configuration"
-        assert "role" in (m.get("availability_note") or "").lower()
+def test_on_aws_with_a_ready_role_bedrock_models_are_listed_live(monkeypatch):
+    # Live discovery (harness.model_discovery) decides; the view never probes.
+    _discovered(monkeypatch, {"ok": True, "status": "ok", "region": "eu-north-1",
+                              "note": "", "models": [
+                                  {"id": "eu.amazon.nova-micro-v1:0", "label": "Nova Micro",
+                                   "access": "ready", "meta_id": "amazon.nova-micro-v1:0"},
+                                  {"id": "eu.anthropic.claude-x", "label": "Claude X",
+                                   "access": "needs_access", "meta_id": "anthropic.claude-x"}]})
+    rows = {m["id"]: m for m in _bedrock_rows(_tower(monkeypatch))}
+    ready = rows["eu.amazon.nova-micro-v1:0"]
+    assert ready["selectable"] is True and ready["availability"] == "configured"
+    assert ready["region"] == "eu-north-1"
+    assert "live" in ready["availability_note"].lower()
+    blocked = rows["eu.anthropic.claude-x"]
+    assert blocked["selectable"] is False
+    assert "no access" in blocked["availability_note"].lower()
 
 
 def test_off_cloud_bedrock_is_honestly_unsupported(monkeypatch):
-    monkeypatch.setenv("AEDELGARD_GROUND", "none")
-    ground._reset()
-    client = _tower(monkeypatch)
-    for m in _bedrock_rows(client):
-        assert m["availability"] == "unsupported"
-        assert "aws" in (m.get("availability_note") or "").lower()
+    from harness import model_discovery
+    rows = [{"id": "amazon.nova-micro-v1:0", "provider": "bedrock"}]
+    model_discovery.merge(rows, {"bedrock": {"ok": False, "status": "absent", "models": []}},
+                          registry_of=lambda p: p)
+    assert rows[0]["availability"] == "unsupported"
+    assert "aws" in rows[0]["availability_note"].lower()
+
+
+def test_a_blind_role_names_what_it_could_not_do(monkeypatch):
+    from harness import model_discovery
+    rows = [{"id": "amazon.nova-micro-v1:0", "provider": "bedrock"}]
+    model_discovery.merge(rows, {"bedrock": {
+        "ok": False, "status": "error", "models": [],
+        "note": "this AWS identity cannot list Bedrock models (AccessDenied)"}},
+        registry_of=lambda p: p)
+    assert rows[0]["selectable"] is False
+    assert rows[0]["availability"] == "needs_configuration"
+    assert "cannot list bedrock" in rows[0]["availability_note"].lower()
 
 
 def test_api_keys_carries_a_ground_section_on_aws(monkeypatch):

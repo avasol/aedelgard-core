@@ -180,6 +180,7 @@ def _open(fn, viewport=(1360, 950), extra_docs=None):
 def test_mission_door_renders_notarized_obsidian_vault_graph_and_traverses_wikilinks_zero_prompt():
     def fn(page):
         page.wait_for_selector("#nvDocList [data-doc-id]")
+        page.locator("#nvConstellation summary").click()  # the constellation folds below the notes
         page.wait_for_selector("#nvGraphSvg [data-node-id]")
         headings = page.evaluate("[...document.querySelectorAll('#nvHeadings [data-heading]')].map(b => b.getAttribute('data-heading'))")
         nodes = page.evaluate("[...document.querySelectorAll('#nvGraphSvg [data-node-id]')].map(n => n.getAttribute('data-node-id'))")

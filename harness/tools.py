@@ -16,6 +16,7 @@ from .file_edit import (
     dispatch_file_tool as _dispatch_file_tool,
     edit_file as _edit_file,
 )
+from . import line_endings as _line_endings
 from .tool_coerce import coerce_tool_inputs
 
 log = logging.getLogger("aedelgard.tools")
@@ -1603,8 +1604,8 @@ async def _run_shell(command: str, working_dir: str = None, timeout=None) -> str
         # Hidden-window path in a worker thread so the event loop stays free.
         with _shell_auth_context(command, cwd) as extra_env:
             try:
-                return await asyncio.to_thread(
-                    _run_shell_blocking_windows, command, cwd, extra_env, timeout)
+                out = await asyncio.to_thread(_run_shell_blocking_windows, command, cwd, extra_env, timeout)
+                return out + _line_endings.hint(out, cwd)
             except Exception as e:
                 return f"[error] {e}"
     timeout = _shell_timeout(timeout)
@@ -1663,7 +1664,7 @@ async def _run_shell(command: str, working_dir: str = None, timeout=None) -> str
                 output += f"\n[stderr] {stderr.decode('utf-8', errors='replace')}"
             if proc.returncode != 0:
                 output += f"\n[exit code: {proc.returncode}]"
-            return output.strip() or "(no output)"
+            return (output.strip() + _line_endings.hint(output, cwd)) or "(no output)"
     except Exception as e:
         return f"[error] {e}"
 

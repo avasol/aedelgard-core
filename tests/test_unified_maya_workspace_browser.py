@@ -236,6 +236,8 @@ def test_chat_true_two_column_maya_layout_and_in_place_canvas_in_chromium():
             page.wait_for_timeout(200)
             canvas = page.locator("#mayaWorkspaceCanvas")
             assert canvas.is_visible()
+            # The notes lead; the mission contract folds below them until opened.
+            page.locator("#missionContract summary").click()
             canvas_text = canvas.inner_text()
             assert "CURRENT MISSION" in canvas_text
             assert "YOUR DECISION" in canvas_text

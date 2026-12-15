@@ -1,6 +1,6 @@
 ---
 name: drone-dispatch
-version: 3.1
+version: 3.2
 origin: procedure
 status: active
 description: Route coding and reconnaissance across Two Venues for the sandboxed Worker Drone organ — Venue 1 (drone_dispatch parallel Mission/Plan builder convoys) and Venue 2 (drone_footwork direct synchronous footwork & recon).
@@ -28,7 +28,7 @@ Any coding task (feature, fix, port, refactor, tests-to-green under a Mission or
 1. **Reconnaissance via Venue 2 (`drone_footwork`):**
    - Before reading 5+ files by hand to map a subsystem, call `drone_footwork(path="<repo>", question="...", files=[...])`.
    - Evaluate the drone's synchronous report and findings, then design the spec and acceptance tests from that distilled intelligence.
-2. **Plan & Spec:** For multi-part features or Missions, seal the Mission spec via `notarize` (`docs/SPEC_<name>.md`) and set your Waymarks `plan`.
+2. **Plan & Spec:** For multi-part features or Missions, seal the Mission spec via `notarize` (`kind: "spec"`; it lands in the vault at `notarized/<heading>/<slug>.md`, never in the repo's `docs/`) and set your Waymarks `plan`.
 3. **Acceptance Tests First (Venue 1 Red → Satisfiable Green Gate):**
    - Write the acceptance test file(s) before dispatching Venue 1 builders.
    - Run the new tests together with neighboring protected tests to confirm the new tests fail for the expected reason while existing tests pass.

@@ -1922,7 +1922,6 @@ class GeminiProvider:
                 "cache_write": getattr(u, "cache_creation_input_tokens", 0) or 0, "output": u.output_tokens}
 
 
-
 # ── Fallback ladder ───────────────────────────────────────────────────────────
 # HTTP statuses that mean "this brain is unavailable right now" — closed model
 # (404), revoked access (403), throttle (429), provider incident (5xx / 529).
@@ -2130,6 +2129,7 @@ _PROVIDER_REQUIREMENTS = {
     "local":        ((),  # offline model, no cloud credential
                      "nothing — a local model runs offline on your own machine."),
 }
+from harness import cloud_providers  # noqa: E402,F401 -- registers the azure/vertex brains
 
 
 def provider_requirements(provider_name: str | None = None) -> tuple[tuple, str]:

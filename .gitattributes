@@ -1,3 +1,23 @@
+# Line endings. Git stores every text file with LF, whatever OS commits it, and
+# checks it out with LF on every OS (a Windows editor's CRLF is folded back on
+# `git add`). Windows-only scripts are checked out with CRLF. Without this, a
+# file committed from Windows carries CRLF to Linux, where shell scripts die on
+# `$'\r'`, patches stop applying and diffs show every line changed.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary: never touch line endings, never diff as text.
+*.png binary
+*.ico binary
+*.webp binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
+*.zip binary
+
 # Files that never leave the repository in an export (`git archive`), which is
 # how a public snapshot is cut. The guard set holds unsalted hashes of private
 # names and account ids; those can be guessed, so the list itself is private.

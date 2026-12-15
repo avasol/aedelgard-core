@@ -45,6 +45,11 @@ PINNED = (
 # The body's own slots — never from a catalogue.
 BODY_ONLY = ("local", "custom")
 
+# Ground slots: opened by the machine's cloud identity, not a pasted key
+# (docs/SPEC_ground.md). Never listed as key slots; a ring record holds only
+# the picked model and where to reach it.
+GROUND = ("bedrock", "azure", "vertex")
+
 _CACHE_NAME = "aedelsten-providers.json"
 _MISS_NAME = "aedelsten-providers.miss"
 _MISS_MAX_AGE = 10 * 60

@@ -271,6 +271,48 @@ def _predicate_events(data_root) -> list[dict]:
     return events
 
 
+def predicate_fires_since(data_root, since: str | None = None, *, days: int = 2) -> list[dict]:
+    """The scar predicates that fired after `since` (an ISO timestamp), oldest
+    first: what Tower shows as a remembrance in the chat.
+
+    Reads only the last `days` daily files of memory/adjudicator/*.jsonl, the
+    rows the adjudicator already wrote (command and reason are redacted there).
+    Pure read, never raises: an unreadable trail yields nothing."""
+    folder = Path(data_root) / "memory" / "adjudicator"
+    try:
+        paths = sorted(folder.glob("*.jsonl"))[-max(1, days):]
+    except (OSError, ValueError):
+        return []
+    try:
+        floor = datetime.fromisoformat(str(since)) if since else None
+    except ValueError:
+        floor = None
+    out: list[dict] = []
+    for path in paths:
+        for line in _read_file(path).splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(row, dict) or row.get("kind") != "scar_predicate":
+                continue
+            try:
+                at = datetime.fromisoformat(str(row.get("ts")))
+            except ValueError:
+                continue
+            try:
+                if floor is not None and at <= floor:
+                    continue
+            except TypeError:  # one side naive, the other aware: keep the row
+                pass
+            out.append({"ts": at.isoformat(), "scar_id": str(row.get("scar_id") or "").strip(),
+                        "name": str(row.get("name") or ""), "reason": str(row.get("reason") or ""),
+                        "command": str(row.get("command") or ""),
+                        "denied": bool(row.get("denied")), "would_deny": bool(row.get("would_deny"))})
+    out.sort(key=lambda r: r["ts"])
+    return out
+
+
 def scar_telemetry(data_root, *, today=None, config_dir=None) -> dict:
     """The tissue's vitals: activations, 90-day half-life weight, proposals.
 

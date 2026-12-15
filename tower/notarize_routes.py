@@ -20,15 +20,28 @@ nothing here asks a model anything, and nothing prompts.
         its predecessor unless `overwrite` is true
     POST /api/notarize/regraph
         re-graphs every corridor and answers with the refreshed vault payload
+    GET  /mission/<heading>/<slug>
+        a note's stable address: redirects to /chat#mission/<heading>/<slug>,
+        which opens Mind -> Mission on that note
+    POST /api/notarize/upload
+        multipart `files` (Markdown, an Obsidian folder too) plus an optional
+        `heading`: each file is sealed `by: upload` with its name as `source`
+        (harness/notarize_upload.py); answers sealed, unchanged and skipped
+
+Provenance: a POST from the Tower's own form says `by: operator`; any other
+caller of POST /api/notarize is recorded as `api`. Only the mind's `notarize`
+tool writes `mind`, and only an upload writes `upload`.
 
 ``tower/app.py`` is at its line ceiling, so the routes live here and
 ``register_next_ui`` registers them once, guarded by an ImportError.
 """
 from __future__ import annotations
 
-from flask import jsonify, request
+from urllib.parse import quote
 
-from harness import notarize
+from flask import jsonify, redirect, request
+
+from harness import notarize, notarize_upload
 
 _MISSING_TITLE = "a notarized document needs a title"
 
@@ -72,6 +85,7 @@ def _notarize_arguments(data: dict) -> dict:
         "supersedes": _text(data, "supersedes") or None,
         "status": _text(data, "status") or "active",
         "overwrite": bool(data.get("overwrite")),
+        "by": "operator" if _text(data, "by") == "operator" else "api",
     }
 
 
@@ -116,3 +130,17 @@ def register_notarize(app, data_root) -> None:
     def notarize_regraph_post():
         """RE-GRAPH THE WHOLE VAULT: footers, maps of content and the graph cache."""
         return jsonify(notarize.regraph_vault(data_root))
+
+    @app.post("/api/notarize/upload")
+    def notarize_upload_post():
+        """SEAL UPLOADED MARKDOWN: one note per file, re-graphed once."""
+        files = [(f.filename, f.read()) for f in request.files.getlist("files")]
+        if not files:
+            return jsonify({"ok": False, "error": "no files were uploaded"}), 400
+        return jsonify(notarize_upload.notarize_uploads(
+            data_root, files, request.form.get("heading") or None))
+
+    @app.get("/mission/<heading>/<slug>")
+    def mission_note_link(heading, slug):
+        """A NOTE'S OWN ADDRESS: open Mind -> Mission on it."""
+        return redirect("/chat#mission/" + quote(heading, safe="") + "/" + quote(slug, safe=""))
