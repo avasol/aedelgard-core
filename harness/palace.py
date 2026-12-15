@@ -49,6 +49,7 @@ install_hnsw_quarantine_guard()
 from . import palace_io
 from .palace_lifecycle import annotate as _annotate_lifecycle, lifecycle_from_meta, lifecycle_note
 from . import palace_wakeup
+from . import palace_map  # read-only SQLite views (/palace) + the fast taxonomy count
 palace_io.install_chroma_lock()
 
 # The diary drawer path — boundary-aware chunking, the batched oversized write
@@ -1896,22 +1897,48 @@ def drawer_count() -> int:
         return 0
 
 
+def _taxonomy_text(total: int, wing_room_counts: dict, hall_counts) -> str:
+    """The taxonomy as the agent reads it. Counts, sorted wings, rooms by count."""
+    lines = [f"**Palace taxonomy** — {total} drawers total", ""]
+    for wing in sorted(wing_room_counts):
+        wtotal = sum(wing_room_counts[wing].values())
+        lines.append(f"- **Wing `{wing}`** ({wtotal} drawer(s)):")
+        for room, n in sorted(wing_room_counts[wing].items(), key=lambda x: -x[1]):
+            lines.append(f"    - room `{room}`: {n}")
+    lines.append("")
+    lines.append("**Halls** (topic auto-classification):")
+    for hall, n in hall_counts.most_common():
+        lines.append(f"  - `{hall}`: {n}")
+    return "\n".join(lines)
+
+
 def taxonomy() -> str:
     """Return wing → room breakdown with drawer counts.
 
-    Reads metadata directly from the palace collection. Used by the agent to
-    discover how memory is organized before narrowing a search.
+    ONE read-only GROUP BY over chroma.sqlite3 when there is one
+    (palace_map.taxonomy_counts: 1-2s on a 190k palace, bookkeeping rows
+    excluded); the paged Chroma walk only when the database is not on disk.
+    Used by the agent to discover how memory is organized before narrowing
+    a search.
     """
     path = _palace_path()
     if not os.path.isdir(path):
         return f"[taxonomy] no palace at {path}"
+
+    from collections import Counter
+    fast = palace_map.taxonomy_counts(path)
+    if fast is not None:
+        total, wing_rooms, halls = fast
+        if total == 0:
+            return "Palace is empty."
+        return _taxonomy_text(total, {w: Counter(r) for w, r in wing_rooms.items()},
+                              Counter(halls))
 
     # ONE seam: the same opener random_drawer uses (testable, single source).
     coll = _drawers_collection()
     if coll is None:
         return f"[taxonomy] could not open the drawers collection at {path}"
 
-    from collections import Counter
     wing_room_counts: dict[str, Counter] = {}
     hall_counts: Counter = Counter()
     # PAGED (I-022): read the collection a page at a time. A whole-collection
@@ -1931,18 +1958,7 @@ def taxonomy() -> str:
         return f"[taxonomy] {type(e).__name__}: {e}"
     if total == 0:
         return "Palace is empty."
-
-    lines = [f"**Palace taxonomy** — {total} drawers total", ""]
-    for wing in sorted(wing_room_counts):
-        wtotal = sum(wing_room_counts[wing].values())
-        lines.append(f"- **Wing `{wing}`** ({wtotal} drawer(s)):")
-        for room, n in sorted(wing_room_counts[wing].items(), key=lambda x: -x[1]):
-            lines.append(f"    - room `{room}`: {n}")
-    lines.append("")
-    lines.append("**Halls** (topic auto-classification):")
-    for hall, n in hall_counts.most_common():
-        lines.append(f"  - `{hall}`: {n}")
-    return "\n".join(lines)
+    return _taxonomy_text(total, wing_room_counts, hall_counts)
 
 
 ### RETIRED 2026-11-05 (I-025): boot_prune removed; noise purge migrated below.

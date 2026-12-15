@@ -41,6 +41,7 @@ __all__ = [
     "venv_dir",
     "ensure_venv",
     "install_requirements",
+    "venv_requirements_stale",
     "resolve_test_cmd",
     "forbidden_for_runner",
     "current",
@@ -708,6 +709,15 @@ def _venv_python(venv: Path) -> Path:
     return venv / "bin" / "python"
 
 
+def _venv_binds(data_root, venv: Path | None) -> list[str]:
+    """The active venv (if any) plus the runtime version dir, as bind mounts."""
+    binds = [str(venv)] if venv is not None else []
+    vdir = version_dir(data_root)
+    if vdir:
+        binds.append(str(vdir))
+    return binds
+
+
 def _venv_home(venv: Path) -> str | None:
     cfg = venv / "pyvenv.cfg"
     try:
@@ -782,6 +792,72 @@ def ensure_venv(data_root, project, run=subprocess.run) -> dict:
     return {"path": str(venv), "python": str(_venv_python(venv)), "created": created, "healed": healed}
 
 
+def _read_venv_marker(venv: Path) -> dict:
+    """The venv's marker JSON as a dict, or ``{}`` when missing, unreadable or odd."""
+    try:
+        with open(venv / VENV_MARKER, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _git_worktree_main_root(project: Path) -> Path | None:
+    """The main repository root of a LINKED git worktree, else ``None``.
+
+    A normal repo has a ``.git`` directory, so it never matches; a linked
+    worktree has a ``.git`` FILE whose ``gitdir:`` line points into the main
+    repo's ``.git`` directory (``.git/worktrees/<name>``). Malformed, empty or
+    unreadable ``.git`` files simply mean "not a worktree" — never an exception.
+    """
+    project = Path(project)
+    git_file = project / ".git"
+    if not git_file.is_file():
+        return None
+    try:
+        text = git_file.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+
+    gitdir = None
+    for line in text.splitlines():
+        key, sep, value = line.partition(":")
+        if sep and key.strip().lower() == "gitdir":
+            gitdir = value.strip()
+            break
+    if not gitdir:
+        return None
+
+    gd = Path(gitdir)
+    if not gd.is_absolute():
+        gd = project / gd
+    try:
+        gd = gd.resolve()
+    except OSError:
+        return None
+
+    common_git = None
+    commondir = gd / "commondir"
+    if commondir.is_file():
+        try:
+            raw = commondir.read_text(encoding="utf-8", errors="ignore").strip()
+        except OSError:
+            raw = ""
+        if raw:
+            common_git = (gd / raw).resolve()
+    if common_git is None and gd.parent.name == "worktrees" and gd.parent.parent.name == ".git":
+        common_git = gd.parent.parent
+    if common_git is None:
+        return None
+    if not (common_git.is_dir() and common_git.name == ".git" and common_git.parent.is_dir()):
+        return None
+
+    main_root = common_git.parent.resolve()
+    if main_root == project.resolve():
+        return None
+    return main_root
+
+
 def _requirements_file(project: Path) -> Path | None:
     for name in ("requirements.lock", "requirements.txt"):
         p = project / name
@@ -830,11 +906,70 @@ def install_requirements(data_root, project, run=subprocess.run) -> dict:
     proc = run(argv, capture_output=True, text=True, cwd=str(project), timeout=PIP_TIMEOUT)
     output = (proc.stdout or "") + (proc.stderr or "")
     tail = "\n".join(output.strip().splitlines()[-20:])
+    installed = getattr(proc, "returncode", 0) == 0
+    if installed:
+        _stamp_requirements(venv, req)
     return {
-        "installed": getattr(proc, "returncode", 0) == 0,
+        "installed": installed,
         "hashed": hashed,
         "file": str(req),
         "output_tail": tail,
+    }
+
+
+def _stamp_requirements(venv: Path, req: Path) -> None:
+    """Best-effort: record WHICH requirements file (and digest) this venv installed."""
+    try:
+        digest = _sha256_file(req)
+    except OSError:
+        return
+    marker = _read_venv_marker(venv)
+    marker["requirements_file"] = req.name
+    marker["requirements_sha256"] = digest
+    try:
+        with open(venv / VENV_MARKER, "w", encoding="utf-8") as fh:
+            json.dump(marker, fh, indent=2)
+    except OSError:
+        return
+
+
+def _active_venv(data_root, project: Path) -> Path | None:
+    """The venv that would run ``project``'s tests, if one exists on disk."""
+    venv = venv_dir(data_root, project)
+    if _venv_python(venv).is_file():
+        return venv
+    main_root = _git_worktree_main_root(project)
+    if main_root is None:
+        return None
+    venv = venv_dir(data_root, main_root)
+    return venv if _venv_python(venv).is_file() else None
+
+
+def venv_requirements_stale(data_root, project) -> dict | None:
+    """Facts about a managed venv whose installed requirements no longer match the file.
+
+    ``None`` means there is nothing to warn about: no active venv, no
+    requirements file, or a marker whose digest matches the current file.
+    """
+    project = Path(project)
+    req = _requirements_file(project)
+    if req is None:
+        return None
+    venv = _active_venv(data_root, project)
+    if venv is None:
+        return None
+    recorded = _read_venv_marker(venv).get("requirements_sha256")
+    try:
+        current = _sha256_file(req)
+    except OSError:
+        return None
+    if recorded == current:
+        return None
+    return {
+        "venv": str(venv),
+        "file": req.name,
+        "recorded_sha256": recorded,
+        "current_sha256": current,
     }
 
 
@@ -881,28 +1016,31 @@ def resolve_test_cmd(data_root, project, argv):
     if not is_python_named(argv[0]):
         return argv, "system", []
 
-    binds = []
+    project_path = Path(project)
     venv = venv_dir(data_root, project)
     venv_python = _venv_python(venv)
     if venv_python.is_file():
-        binds.append(str(venv))
-        vdir = version_dir(data_root)
-        if vdir:
-            binds.append(str(vdir))
-        return [str(venv_python)] + argv[1:], "venv", binds
+        return [str(venv_python)] + argv[1:], "venv", _venv_binds(data_root, venv)
+
+    # A linked git worktree reuses its main repository's shared managed venv
+    # instead of forcing a duplicate gigabyte venv per throwaway checkout.
+    main_root = _git_worktree_main_root(project_path)
+    if main_root is not None:
+        main_venv = venv_dir(data_root, main_root)
+        main_python = _venv_python(main_venv)
+        if main_python.is_file():
+            return [str(main_python)] + argv[1:], "venv", _venv_binds(data_root, main_venv)
 
     exe = interpreter(data_root)
     if exe:
-        req = _requirements_file(Path(project))
+        req = _requirements_file(project_path)
         if req is not None:
+            target = main_root if main_root is not None else project
             raise RuntimeRefusal(
                 f"This project declares its dependencies in {req.name} but has no "
-                f"venv yet. Run /runtime venv {project} to build it from the checked "
-                "Python, then dispatch again.")
-        vdir = version_dir(data_root)
-        if vdir:
-            binds.append(str(vdir))
-        return [exe] + argv[1:], "runtime", binds
+                f"venv yet. Run /runtime venv {target} to build one shared venv from the "
+                "checked Python, then dispatch again.")
+        return [exe] + argv[1:], "runtime", _venv_binds(data_root, None)
 
     raise _no_runtime_refusal()
 
