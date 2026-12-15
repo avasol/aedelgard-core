@@ -190,6 +190,38 @@ def origin_count(palace_path: str, origin: str) -> int | None:
         return int(db.execute(sql, (COLLECTION, origin)).fetchone()[0])
 
 
+def taxonomy_counts(
+        palace_path: str) -> tuple[int, dict[str, dict[str, int]], dict[str, int]] | None:
+    """(total, {wing: {room: n}}, {hall: n}) in ONE GROUP BY — or None.
+
+    The same aggregation `overview()` does, in the shape `palace.taxonomy()`
+    prints: one read-only SQLite query (~1-2s on a 190k palace) instead of a
+    paged Chroma walk that deserialises every metadata dict in Python. `None`
+    means there is no chroma.sqlite3 to read (a mocked collection, an empty
+    path), so the caller falls back rather than reporting a palace of zero.
+    Bookkeeping rows (_reg_* / sentinel_*) are excluded by _FROM; a missing
+    wing, room or hall counts as '?'.
+    """
+    db_path = _chroma_db(palace_path)
+    if not db_path.is_file():
+        return None
+    sql = ("SELECT COALESCE(w.string_value, '?'), COALESCE(r.string_value, '?'),"
+           " COALESCE(h.string_value, '?'), COUNT(*) "
+           + _FROM + _meta_left("w", "wing") + _meta_left("r", "room")
+           + _meta_left("h", "hall") + " WHERE c.name = ? GROUP BY 1, 2, 3")
+    with _ro(db_path) as db:
+        rows = db.execute(sql, (COLLECTION,)).fetchall()
+    wings: dict[str, dict[str, int]] = {}
+    halls: dict[str, int] = {}
+    total = 0
+    for wing, room_name, hall, n in rows:
+        total += n
+        per_wing = wings.setdefault(wing, {})
+        per_wing[room_name] = per_wing.get(room_name, 0) + n
+        halls[hall] = halls.get(hall, 0) + n
+    return total, wings, halls
+
+
 def knowledge(kg_path: str | None) -> dict:
     """Every triple, current and ended, as the graph the viewer draws."""
     out = {"triples": [], "truncated": False}
@@ -354,18 +386,42 @@ def _hall_layout(drawers: list[dict]) -> None:
 # filed_at instead (see _date_of and _DATE).
 MIN_YEAR, MAX_YEAR = "2000", "2035"
 
+# …and a plausible year is not enough on its own: 2013 sits inside the window and
+# still belongs to a 2026 drawer (that is the version-slug bug wearing a
+# believable year). So a content_date is also held against the day the drawer was
+# filed. The lead is generous because content is legitimately back-dated (imported
+# letters, archives); the lag is one year because a memory cannot be newer than
+# the day it was filed by more than a rounding of the calendar.
+MAX_CONTENT_LEAD_YEARS = 5   # content_date may precede the filed year by this much
+MAX_CONTENT_LAG_YEARS = 1    # ...and follow it by this much
+
 
 def _plausible_year(date: str) -> bool:
     """True when `date` starts with a four-digit year a palace could hold."""
     return len(date) >= 4 and date[:4].isdigit() and MIN_YEAR <= date[:4] <= MAX_YEAR
 
 
+def _trusted_date(content: str, filed: str) -> bool:
+    """True when `content` is a date the map believes (see MAX_CONTENT_*).
+
+    The year must be in MIN_YEAR..MAX_YEAR, and — when `filed` carries a year it
+    could hold — within MAX_CONTENT_LEAD_YEARS before .. MAX_CONTENT_LAG_YEARS
+    after that year. With no usable filed year only the range check applies.
+    """
+    if not _plausible_year(content):
+        return False
+    if not _plausible_year(filed):
+        return True
+    fy, cy = int(filed[:4]), int(content[:4])
+    return fy - MAX_CONTENT_LEAD_YEARS <= cy <= fy + MAX_CONTENT_LAG_YEARS
+
+
 def _date_of(m: dict) -> str:
-    """A drawer's day (YYYY-MM-DD): its content_date when it is plausible, else
-    the day it was filed."""
+    """A drawer's day (YYYY-MM-DD): its content_date when it is trusted, else the
+    day it was filed."""
     content = str(m.get("content_date") or "")
     filed = str(m.get("filed_at") or "")
-    return (content if _plausible_year(content) else filed)[:10]
+    return (content if _trusted_date(content, filed) else filed)[:10]
 
 
 def _public(did: str, m: dict) -> dict:
@@ -420,12 +476,18 @@ def room(palace_path: str, wing: str, room_name: str, col=None, limit: int = ROO
 
 # ── the headings, and the palace month by month ────────────────────────────
 
-# a drawer's date: its content_date metadata when it carries a plausible one,
+# a drawer's date: its content_date metadata when it carries a trusted one,
 # else its filed_at; the first ten characters, so YYYY-MM-DD (aliases `cd` /
-# `fd` below). The content_date is only believed when its year is in range —
-# see MIN_YEAR / MAX_YEAR above.
-_DATE = ("COALESCE(NULLIF(CASE WHEN substr(cd.string_value, 1, 4)"
-         f" BETWEEN '{MIN_YEAR}' AND '{MAX_YEAR}'"
+# `fd` below). Trusted is exactly _trusted_date's rule: a year in
+# MIN_YEAR..MAX_YEAR, and — when filed_at carries an in-range year — no more
+# than MAX_CONTENT_LEAD_YEARS before .. MAX_CONTENT_LAG_YEARS after that year.
+_CD_YEAR = "COALESCE(substr(cd.string_value, 1, 4), '')"
+_FD_YEAR = "COALESCE(substr(fd.string_value, 1, 4), '')"
+_DATE = ("COALESCE(NULLIF(CASE WHEN " + _CD_YEAR + f" BETWEEN '{MIN_YEAR}' AND '{MAX_YEAR}'"
+         " AND (" + _FD_YEAR + f" NOT BETWEEN '{MIN_YEAR}' AND '{MAX_YEAR}'"
+         f" OR CAST({_CD_YEAR} AS INTEGER)"
+         f" BETWEEN CAST({_FD_YEAR} AS INTEGER) - {MAX_CONTENT_LEAD_YEARS}"
+         f" AND CAST({_FD_YEAR} AS INTEGER) + {MAX_CONTENT_LAG_YEARS})"
          " THEN substr(cd.string_value, 1, 10) END, ''),"
          " NULLIF(substr(fd.string_value, 1, 10), ''))")
 

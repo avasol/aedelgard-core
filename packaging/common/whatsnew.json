@@ -1,12 +1,12 @@
 {
-  "version": "1.28.182-mind",
-  "name": "Convo exchange boundaries & Palace ingestion hygiene",
-  "codename": "Convo exchange boundaries & Palace ingestion hygiene",
+  "version": "1.28.183-mind",
+  "name": "Palace viewer speedups & drone worktree venv resolution",
+  "codename": "Palace viewer speedups & drone worktree venv resolution",
   "date": "2026-12-15",
-  "summary": "Aligns conversation archiving with stock MemPalace 3.12 exchange boundaries, excludes automated system channels from raw conversation mining, and deduplicates archived exchanges by SHA-256.",
+  "summary": "Speeds up Palace taxonomy counts with a single SQLite aggregation, guards timeline dates against historical document dates, and resolves linked git worktrees back to the main repository's managed drone venv.",
   "lines": [
-    "Formats archived conversations with '>' human turn markers and extract='convos' so stock MemPalace 3.12 chunk_exchanges preserves each prompt-and-answer pair as one exchange.",
-    "Extracts conversation serialization and exchange-boundary helpers into harness/palace_convo.py while re-exporting public symbols on harness/palace.py.",
-    "Skips automated background channels (drone, heartbeat, reflection, steward) and deduplicates previously archived exchanges via a bounded SHA-256 ledger."
+    "Replaces full metadata scans in taxonomy() with a single SQLite GROUP BY query (taxonomy_counts) excluding internal MemPalace 3.12 bookkeeping rows, keeping fallback safety if unavailable.",
+    "Adds a content_date vs filed_at drift guard (MAX_CONTENT_LEAD_YEARS=5, MAX_CONTENT_LAG_YEARS=1) across Palace timeline and corridor date aggregation so historical dates inside memories never stretch the timeline.",
+    "Resolves linked git worktrees back to the main repository's managed drone venv and tracks requirements.lock SHA-256 stamps to detect stale dependencies."
   ]
 }
