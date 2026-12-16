@@ -664,12 +664,10 @@ def create_tower(agent, scheduler=None) -> Flask:
                 hb_int = int(getattr(scheduler, "heartbeat_interval", 0) or 0)
                 hb_st = getattr(scheduler, "heartbeat_started_at", None)
                 hb_pr = getattr(scheduler, "heartbeat_prompt", None)
-                heartbeat = {
-                    "enabled": hb_en,
-                    "interval": hb_int,
-                    "started_at": float(hb_st) if hb_st is not None else None,
-                    "topic": _sb.topic(hb_pr) if hb_pr else None,
-                }
+                from harness.heartbeat_schedule import next_fire_in
+                heartbeat = {"enabled": hb_en, "interval": hb_int, "next_in": next_fire_in(scheduler),
+                             "started_at": float(hb_st) if hb_st is not None else None,
+                             "topic": _sb.topic(hb_pr) if hb_pr else None}
             except Exception:
                 heartbeat = {"enabled": False, "interval": 0, "started_at": None, "topic": None}
             try:

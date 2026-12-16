@@ -104,6 +104,7 @@
     var woke = wasHush && !hushNow;
     wasHush = hushNow;
     state = d;
+    state._at = Date.now();
     if(woke && !running) sendWoken();
     var known = {};
     (d.held || []).forEach(function(h){ known[h.sha] = true; });
@@ -366,7 +367,8 @@
   function hush(){ return !!(state.wake && state.wake.hold); }
   function hushLine(){
     var w = state.wake || {};
-    if(w.phase === 'due') return w.kind + ' in ' + Math.max(0, w.seconds) + 's';
+    // Counted from receipt and rounded up, exactly as signal-wake-ring.js does.
+    if(w.phase === 'due') return w.kind + ' in ' + Math.max(0, Math.ceil(w.seconds - (Date.now() - (state._at || Date.now())) / 1000)) + 's';
     if(w.phase === 'firing') return w.kind + ' starting';
     return (w.kind || 'Her') + ' turn running';
   }
@@ -460,7 +462,10 @@
     if(!bar || typeof MutationObserver !== 'function') return;
     new MutationObserver(function(){ apply(state); }).observe(bar, {childList: true});
   }
-  function boot(){ mount(); watchAttach(); sync().then(schedule); }
+  function boot(){
+    mount(); watchAttach(); sync().then(schedule);
+    setInterval(function(){ if(hush()) hintComposer(true); }, 250);   // the placeholder counts with the ring
+  }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

@@ -45,6 +45,7 @@
   // file (docs/SPEC_palace_convoy.md §0). Each registry is a plain array.
   //   overlays      fn(draw)   draw.line(a, b, "#hex", alpha) / draw.point(pos, "#hex", alpha, size, style, ref)
   //                            a point given a ref can be hovered (ref.tip) and clicked (ref.onPick())
+  //                            style: 0 star, 1 ring, 2 diamond, 3 glow (a soft halo, 34-72 device px)
   //   filters       fn(node)   false hides a drawer; a number 0..1 scales its alpha
   //   tripleFilters fn(triple) false hides a knowledge edge; a number scales its alpha
   //   ghostScale    fn(room)   0..1: the share of an unopened room's cloud to draw
@@ -89,11 +90,16 @@
   }
 
   // ── layout: wings side by side, rooms packed round each wing ─────────────
+  // The wings that hold the palace stand in a row across the opening view,
+  // the largest in the middle and the rest alternating right and left, so no
+  // two of them sit behind one another. Wings under 1% of the drawers wait in
+  // an even gallery beneath that row instead of trailing off at its end.
+  var YAW0 = 0.6, MINOR = 0.01, GAP = 14;
   function layoutRooms(map) {
-    var byWing = {};
+    var byWing = {}, total = 0;
     map.rooms.forEach(function (r) { (byWing[r.wing] = byWing[r.wing] || []).push(r); });
-    var cursor = 0;
-    map.wings.forEach(function (w, wi) {
+    map.wings.forEach(function (w) { total += w.count || 0; });
+    var packs = map.wings.map(function (w) {
       var placed = [];
       (byWing[w.name] || []).forEach(function (r, i) {
         var rad = Math.max(4, Math.min(46, 2.3 * Math.cbrt(r.count)));
@@ -114,26 +120,49 @@
       var wr = placed.reduce(function (m, p) {
         return Math.max(m, Math.hypot(p.pos[0], p.pos[2]) + p.r);
       }, 10);
-      var cx = wi === 0 ? 0 : cursor + wr + 8;
-      cursor = cx + wr;
-      placed.forEach(function (p) {
-        var room = { wing: w.name, room: p.room.room, count: p.room.count, halls: p.room.halls,
-          pos: [p.pos[0] + cx, p.pos[1], p.pos[2]], r: p.r, loaded: false, loading: false };
+      var top = placed.reduce(function (m, p) { return Math.max(m, p.pos[1] + p.r); }, 4);
+      var low = placed.reduce(function (m, p) { return Math.min(m, p.pos[1] - p.r); }, -4);
+      return { w: w, placed: placed, r: wr, top: top, low: low };
+    });
+    // map.wings comes largest first; the first always holds the middle
+    var majors = packs.filter(function (k, i) { return i === 0 || (k.w.count || 0) >= total * MINOR; });
+    var minors = packs.filter(function (k) { return majors.indexOf(k) < 0; });
+    var ax = [Math.cos(YAW0), 0, -Math.sin(YAW0)];    // left-to-right as the palace first opens
+    var right = majors.length ? majors[0].r : 0, left = right;
+    majors.forEach(function (k, i) {
+      if (i === 0) k.u = 0;
+      else if (i % 2) { k.u = right + GAP + k.r; right = k.u + k.r; }
+      else { k.u = -(left + GAP + k.r); left = -k.u + k.r; }
+      k.y = 0;
+    });
+    if (minors.length) {
+      // spread evenly under the whole row, never closer than a wing and a gap apart
+      var mr = minors.reduce(function (m, k) { return Math.max(m, k.r); }, 0), pitch = 2 * mr + GAP;
+      var span = left + right, perRow = Math.max(1, Math.min(minors.length, Math.floor(span / pitch) + 1));
+      pitch = Math.max(pitch, span / perRow);
+      // a wing is a disc seen from a little above: its near rim hangs about a third of its radius low
+      var floor = majors.reduce(function (m, k) { return Math.min(m, k.low - k.r * 0.33); }, 0) - GAP * 1.6;
+      minors.forEach(function (k, i) {
+        var row = Math.floor(i / perRow), inRow = Math.min(perRow, minors.length - row * perRow);
+        k.u = (i % perRow - (inRow - 1) / 2) * pitch + (right - left) / 2;
+        k.y = floor - row * (2 * mr + GAP * 1.6) - k.top;
+      });
+    }
+    // the row's middle, not its largest wing, stands on the origin
+    packs.forEach(function (k) {
+      var u = k.u - (right - left) / 2, c = [ax[0] * u, k.y, ax[2] * u];
+      k.placed.forEach(function (p) {
+        var room = { wing: k.w.name, room: p.room.room, count: p.room.count, halls: p.room.halls,
+          pos: [p.pos[0] + c[0], p.pos[1] + c[1], p.pos[2] + c[2]], r: p.r, loaded: false, loading: false };
         room.key = key(room.wing, room.room);
         S.rooms.push(room); S.roomByKey[room.key] = room;
       });
-      S.wings.push({ name: w.name, count: w.count, pos: [cx, 0, 0], r: wr });
+      S.wings.push({ name: k.w.name, count: k.w.count, pos: c, r: k.r, low: c[1] + k.low - k.r * 0.33 });
     });
-    // centre the whole palace on the origin; extent = its bounding radius
-    var lo = Infinity, hi = -Infinity;
-    S.rooms.forEach(function (r) { lo = Math.min(lo, r.pos[0] - r.r); hi = Math.max(hi, r.pos[0] + r.r); });
-    var wSum = 0, wxSum = 0;
-    S.wings.forEach(function (w) { var wt = Math.sqrt(Math.max(1, w.count)); wSum += wt; wxSum += w.pos[0] * wt; });
-    var mid = wSum ? wxSum / wSum : (S.rooms.length ? (lo + hi) / 2 : 0);
-    S.rooms.forEach(function (r) { r.pos[0] -= mid; });
-    S.wings.forEach(function (w) { w.pos[0] -= mid; });
     S.extent = S.rooms.reduce(function (m, r) { return Math.max(m, Math.hypot(r.pos[0], r.pos[1], r.pos[2]) + r.r); }, 30);
-    S.yExtent = S.rooms.reduce(function (m, r) { return Math.max(m, Math.abs(r.pos[1]) + r.r); }, 18);
+    // the top of the rooms, where the knowledge graph floats; the floor of the lowest gallery
+    S.yExtent = S.rooms.reduce(function (m, r) { return Math.max(m, r.pos[1] + r.r); }, 18);
+    S.yLow = S.rooms.reduce(function (m, r) { return Math.min(m, r.pos[1] - r.r); }, -18);
   }
 
   // ── the knowledge graph: a small force layout above the rooms ────────────
@@ -234,12 +263,14 @@
       "attribute vec3 aPos;attribute vec4 aCol;attribute float aSize;attribute float aStyle;" +
       "uniform mat4 uMVP;uniform float uPx;uniform float uFog;varying vec4 vCol;varying float vStyle;" +
       "void main(){gl_Position=uMVP*vec4(aPos,1.0);float w=max(gl_Position.w,0.001);" +
-      "gl_PointSize=clamp(aSize*uPx/w,1.5,26.0);" +
+      // a glow (style 3) may spread wider, and never shrinks below a visible halo
+      "gl_PointSize=aStyle>2.5?clamp(aSize*uPx/w,34.0,72.0):clamp(aSize*uPx/w,1.5,26.0);" +
       // far things dim into the dark; things brushing past the eye dissolve
       "float fade=clamp(1.5-w/uFog,0.12,1.0)*clamp(w/(uFog*0.1),0.0,1.0);vCol=vec4(aCol.rgb,aCol.a*fade);vStyle=aStyle;}",
       "precision mediump float;varying vec4 vCol;varying float vStyle;" +
       "void main(){vec2 q=gl_PointCoord*2.0-1.0;float d=length(q);float a;" +
-      "if(vStyle>1.5){d=abs(q.x)+abs(q.y);a=smoothstep(1.0,0.82,d);}" +          // diamond: an entity
+      "if(vStyle>2.5){a=max(0.0,1.0-d);a=a*(0.35+0.65*a);}" +                // glow: a soft halo
+      "else if(vStyle>1.5){d=abs(q.x)+abs(q.y);a=smoothstep(1.0,0.82,d);}" +     // diamond: an entity
       "else if(vStyle>0.5){a=smoothstep(1.0,0.86,d)*smoothstep(0.5,0.68,d);}" +    // ring: no longer current
       "else{a=smoothstep(1.0,0.0,d);a=a*a+smoothstep(0.42,0.3,d)*0.6;}" +          // star: a live drawer
       "if(a<0.01)discard;gl_FragColor=vec4(vCol.rgb,vCol.a*min(a,1.0));}");
@@ -377,8 +408,7 @@
     var kg = S.layers.kg && S.entities.length, rooms = S.layers.drawers && S.rooms.length;
     var yExt = S.yExtent || S.extent * 0.5, xSpan = S.extent / Math.max(1, Math.min(1.65, (VW / VH) * 0.85));
     if (kg && !rooms) return { c: S.kgCentre.slice(), r: S.kgR * 1.25 };
-    if (!kg) return { c: [0, 0, 0], r: Math.max(yExt, xSpan) };
-    var top = S.kgCentre[1] + S.kgR, bottom = -yExt;
+    var top = kg ? S.kgCentre[1] + S.kgR : yExt, bottom = S.yLow == null ? -yExt : S.yLow;
     return { c: [0, (top + bottom) / 2, 0], r: Math.max(xSpan, (top - bottom) / 2) };
   }
   function fitDist(r) { return r / Math.sin(FOV / 2) / Math.min(1, VW / VH) * 1.08; }
@@ -444,16 +474,17 @@
     labels.innerHTML = ""; labelEls = [];
     S.wings.forEach(function (w) {
       var el = document.createElement("div");
-      el.className = "pl-wing"; el.textContent = "wing · " + w.name;
+      el.className = "pl-wing"; el.textContent = "wing · " + wingName(w.name); el.title = w.name;
       labels.appendChild(el);
-      labelEls.push({ el: el, pos: [w.pos[0], w.pos[1] + w.r * 0.55 + 6, w.pos[2]], layer: "drawers" });
+      // a caption under the wing, clear of the knowledge graph floating above it
+      labelEls.push({ el: el, pos: [w.pos[0], w.low - 7, w.pos[2]], layer: "drawers" });
     });
     S.rooms.forEach(function (room) {
       var el = document.createElement("button");
       el.type = "button"; el.className = "pl-room";
       el.innerHTML = "<b></b><span></span>";
       el.firstChild.textContent = room.room; el.lastChild.textContent = fmt(room.count);
-      el.title = "Enter the room “" + room.room + "” — " + fmt(room.count) + " drawers";
+      el.title = "Enter " + wingName(room.wing) + " › " + room.room + " — " + fmt(room.count) + " drawers";
       el.addEventListener("click", function () { enterRoom(room); });
       labels.appendChild(el);
       labelEls.push({ el: el, pos: [room.pos[0], room.pos[1] + room.r * 0.35 + 1.5, room.pos[2]], layer: "drawers", room: room });
@@ -480,6 +511,15 @@
         labelEls.push({ el: el, pos: e.p, layer: "kg", entity: e });
       });
     }
+  }
+  // MemPalace names diary wings "wing_<agent>"; under a "wing ·" caption the
+  // prefix only doubles. Where that leaves two wings reading alike (agent and
+  // wing_agent), the prefixed one is the agent's diary (harness/palace_diary.py).
+  function wingName(name) {
+    var bare = String(name).replace(/^wing_/i, "");
+    if (bare === name || !bare) return name;
+    var twin = S.wings.some(function (w) { return w.name !== name && w.name.toLowerCase() === bare.toLowerCase(); });
+    return twin ? bare + " diary" : bare;
   }
   function placeLabels() {
     var taken = [];

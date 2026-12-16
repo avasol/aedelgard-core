@@ -108,8 +108,10 @@ def rhythm_lines(sched, now: datetime, morning: time) -> list[str]:
 
     if sched.get("heartbeat_enabled"):
         hb = f"**💓 Heartbeat:** on · every {sched.get('heartbeat_interval')}m"
-        tick = _next_tick(sched.get("heartbeat_started_at"),
-                          sched.get("heartbeat_interval"), now)
+        nxt = sched.get("heartbeat_next_in")   # the loop's own clock; first_delay-aware
+        tick = (now + timedelta(seconds=nxt) if isinstance(nxt, (int, float))
+                else _next_tick(sched.get("heartbeat_started_at"),
+                                sched.get("heartbeat_interval"), now))
         if tick is not None:
             hb += f" · next {_hhmm(tick)}"
         if sched.get("heartbeat_topic"):

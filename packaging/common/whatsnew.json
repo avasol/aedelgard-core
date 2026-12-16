@@ -1,12 +1,12 @@
 {
-  "version": "1.28.187-mind",
-  "name": "Compass wing binding, wake-hold & countdown ring, steward restart dedupe & tokenizers pin",
-  "codename": "Compass wing binding, wake-hold & countdown ring, steward restart dedupe & tokenizers pin",
+  "version": "1.28.188-mind",
+  "name": "Steady conversation capture, unified heartbeat clock & Palace overview polish",
+  "codename": "Steady conversation capture, unified heartbeat clock & Palace overview polish",
   "date": "2026-12-16",
-  "summary": "Binds Compass corridors to domain wings for automatic MemPalace wing routing, holds operator messages cleanly around self-wakes with drone-wait and a Tower countdown ring, persists steward/reflection fired slots across restarts, and pins tokenizers below 1.0 for ChromaDB stability.",
+  "summary": "Files live conversation exchanges every 15 finished turns with mutation-proof dedup and MemPalace recall rules, unifies all Tower heartbeat countdowns onto a single clock, and polishes the 3D Palace overview.",
   "lines": [
-    "Binds Compass corridors to optional domain wings (with safe tool-level unbind via wing='none', slug normalization, active-wing chat chips, and automatic wing routing across add_drawer, supersede_drawer, and batch mining) (#76).",
-    "Holds operator messages cleanly around self-wakes, waits for running worker drones before firing a wake, isolates Wake vs Heartbeat gates, and adds a live countdown ring in Tower (#67).",
-    "Persists fired steward and reflection slots across restarts, makes start_rhythm_loops() idempotent, and pins tokenizers>=0.15,<1 so ChromaDB's ONNX embedder stays unbroken by upstream tokenizers 1.0 (#75)."
+    "Adds steady conversation capture every 15 finished turns (plus boot catch-up), mutation-proof exchange dedup across auto-compaction/rollover, clean trim receipts, and MemPalace recall rules in the Palace Protocol (#77).",
+    "Unifies all Tower heartbeat countdowns (top bar, header pill, status board, wake ring, and composer placeholder) onto heartbeat_schedule.next_fire_in() so every surface shows the same second (#78).",
+    "Polishes the 3D Palace overview: arranges large wings side-by-side in the opening camera, places small (<1%) wings in a trailing gallery, cleans wing_* captions, and adds glowing red halos to scar pins and crossings (#79)."
   ]
 }

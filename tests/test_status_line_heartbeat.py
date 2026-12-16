@@ -69,6 +69,7 @@ def test_api_activity_reports_armed_heartbeat_and_wake():
         "interval": 10,
         "started_at": t0,
         "topic": "PALACE_REPAIR",
+        "next_in": None,   # no loop clock on this fake (heartbeat_schedule.next_fire_in)
     }
     assert d["pending_wake"] is True
 
@@ -134,6 +135,10 @@ def test_browser_status_line_shows_live_heartbeat_countdown_and_wake():
         if path == "/":
             return r.fulfill(content_type="text/html", body=html)
         if path == "/api/activity":
+            hb = state["heartbeat"]
+            if hb.get("enabled") and hb.get("started_at"):
+                # The server's own clock (heartbeat_schedule.next_fire_in): seconds left, falling.
+                hb["next_in"] = round(600.0 - (time.time() - hb["started_at"]) % 600.0, 1)
             return r.fulfill(content_type="application/json", body=json.dumps(state))
         if path == "/api/drone":
             return r.fulfill(content_type="application/json",

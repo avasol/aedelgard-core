@@ -937,14 +937,27 @@ from .palace_convo import (  # noqa: F401  (re-exported surface)
 )
 
 
+# Exchange keys claimed by an archive whose mine has not finished yet. The
+# ledger is written only after a mine succeeds, so without this a trim that
+# lands while the periodic capture is still mining would file the same
+# exchanges twice.
+_PENDING_EXCHANGES: set[str] = set()
+
+
 async def archive_conversation(channel_id: str, messages: list[dict],
-                               batch_dir: Path | None = None) -> None:
-    """Archive a full conversation to the palace before it's wiped (`/new`).
+                               batch_dir: Path | None = None, *,
+                               agent: str = "new-clear",
+                               keep_readable: bool = False) -> None:
+    """Archive a conversation's new exchanges to the palace.
 
     Writes a single timestamped .md file per conversation in stock MemPalace
     convo_miner exchange format (``> `` user-turn markers). Uses convos-mode +
     exchange extraction so each user question and its answer stay together in
     one verbatim drawer. Fire-and-forget from callers; failure never raises.
+
+    ``keep_readable`` (the trim receipt): the whole slice is always written to
+    ``<batch_dir>/<name>.md`` so the receipt's path is readable, and only the
+    new exchanges are mined, from ``<batch_dir>/new/``.
     """
     if not messages:
         return
@@ -962,32 +975,39 @@ async def archive_conversation(channel_id: str, messages: list[dict],
         safe_channel = "".join(c if c.isalnum() or c in "-_" else "_" for c in str(channel_id))
         batch_dir = _archive_root() / f"conversation_{safe_channel}_{ts}"
 
-    # Dedup by exchange content hash: overlapping trims, rollovers and 413
-    # retries would otherwise re-mine identical exchanges into fresh drawers.
-    # A caller-supplied batch_dir lives under its own ledger root, so each
-    # archive tree keeps its own seen-set.
-    ledger_root = batch_dir.parent if batch_dir is not None else _archive_root()
-    seen_hashes = set(read_exchange_hash_ledger(ledger_root))
+    # Dedup by exchange key: overlapping trims, rollovers, 413 retries and the
+    # periodic capture would otherwise re-mine identical exchanges into fresh
+    # drawers. A caller-supplied batch_dir lives under its own ledger root, so
+    # each archive tree keeps its own seen-set.
+    ledger_root = batch_dir.parent
+    seen_hashes = set(read_exchange_hash_ledger(ledger_root)) | _PENDING_EXCHANGES
     kept_messages, new_hashes = filter_new_exchanges(messages, seen_hashes)
-    if not kept_messages:
-        log.info(
-            f"Palace conversation archive skipped: no new exchanges "
-            f"(channel={channel_id}, messages={len(messages)})"
-        )
-        return
-
+    mine_dir = batch_dir / "new" if keep_readable else batch_dir
     try:
-        batch_dir.mkdir(parents=True, exist_ok=True)
-        _write_corridor_manifest(batch_dir)
+        if keep_readable:
+            batch_dir.mkdir(parents=True, exist_ok=True)
+            (batch_dir / f"{batch_dir.name}.md").write_text(
+                _format_conversation_transcript(channel_id, list(messages), ts),
+                encoding="utf-8")
+        if not kept_messages:
+            log.info(
+                f"Palace conversation archive skipped: no new exchanges "
+                f"(channel={channel_id}, messages={len(messages)})"
+            )
+            return
+        mine_dir.mkdir(parents=True, exist_ok=True)
+        _write_corridor_manifest(mine_dir)
         transcript = _format_conversation_transcript(channel_id, kept_messages, ts)
-        (batch_dir / f"{batch_dir.name}.md").write_text(
-            transcript, encoding="utf-8"
-        )
+        (mine_dir / f"{batch_dir.name}.md").write_text(transcript, encoding="utf-8")
     except Exception as e:
         log.warning(f"Palace conversation archive write failed: {e}")
         return
 
-    ok = await mine_batch_dir(batch_dir, agent="new-clear", mode="convos", extract="exchange")
+    _PENDING_EXCHANGES.update(new_hashes)
+    try:
+        ok = await mine_batch_dir(mine_dir, agent=agent, mode="convos", extract="exchange")
+    finally:
+        _PENDING_EXCHANGES.difference_update(new_hashes)
     if ok:
         # Recorded only AFTER a successful mine: a failed mine must never
         # suppress the retry that would actually file the exchange.
@@ -995,7 +1015,7 @@ async def archive_conversation(channel_id: str, messages: list[dict],
         log.info(
             f"Palace conversation archive: channel={channel_id} "
             f"messages={len(kept_messages)} new_exchanges={len(new_hashes)} "
-            f"dir={batch_dir}"
+            f"dir={mine_dir}"
         )
 
 

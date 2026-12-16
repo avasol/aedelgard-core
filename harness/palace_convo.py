@@ -22,9 +22,10 @@ Two shapes matter here, and both are verified at the DESTINATION:
     human user turn may carry that marker — everywhere else a leading ``>`` is
     escaped to ``|``.
 
-Only the standard library is imported (`json`, `re`), and nothing here reaches
-back into `harness.palace`, so the import graph stays acyclic:
-``palace`` -> ``palace_convo``.
+Only the standard library is imported at module level (`json`, `re`); the
+exchange key borrows `harness.rollover.exchanges` lazily (stdlib-only too).
+Nothing here reaches back into `harness.palace`, so the import graph stays
+acyclic: ``palace`` -> ``palace_convo``.
 """
 
 from __future__ import annotations
@@ -127,19 +128,64 @@ def _exchange_content_hash(exchange_msgs: list[dict]) -> str:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
+# Synthetic user turns the body writes into a live thread itself: the trim
+# bridge (bridge.inject_bridge) and the /compress seed. Both summarise content
+# that is archived on its own, so an exchange they open is never filed.
+_SYNTHETIC_OPENERS = ("[Context bridge", "[SYSTEM:COMPRESS]")
+
+
+def _is_synthetic_exchange(exchange_msgs: list[dict]) -> bool:
+    """True when the exchange is opened by a body-written summary turn."""
+    if not exchange_msgs or not isinstance(exchange_msgs[0], dict):
+        return False
+    first = exchange_msgs[0]
+    if first.get("role") != "user":
+        return False
+    content = first.get("content")
+    if isinstance(content, list):
+        content = next((b.get("text") or "" for b in content
+                        if isinstance(b, dict) and b.get("type") == "text"), "")
+    return isinstance(content, str) and content.lstrip().startswith(_SYNTHETIC_OPENERS)
+
+
+def _exchange_key(exchange_msgs: list[dict]) -> str:
+    """Stable identity of an exchange: the human's words + the final answer.
+
+    The full rendered body is NOT stable once an exchange has been filed:
+    auto-compaction and /compact rewrite old tool results and images in place,
+    thinking recovery strips blocks, and the rollover carry keeps only these
+    two texts. Keying on them means an exchange filed by the periodic capture
+    is recognised again when a later trim or rollover drops a rewritten copy.
+    Uses the rollover's own text view so a carried exchange keys the same as
+    its original. Falls back to the full-body hash when there is no human turn.
+    """
+    from .rollover import exchanges
+    view = exchanges(exchange_msgs)
+    if len(view) != 1:
+        return _exchange_content_hash(exchange_msgs)
+    human, answer = view[0]
+    digest = hashlib.sha256(f"{human}\0{answer or ''}".encode("utf-8")).hexdigest()
+    return f"x2:{digest}"
+
+
 def filter_new_exchanges(messages: list[dict],
                          seen_hashes: set[str]) -> tuple[list[dict], list[str]]:
     """Drop exchanges already archived, or repeated earlier in this batch.
 
     Returns ``(kept_messages, new_hashes)``. An exchange with an empty hash
     (nothing renderable) is dropped: a hashless drawer can never be deduped.
+    Body-written summary turns (trim bridge, /compress seed) are dropped too.
+    An exchange counts as seen under its stable key or, for ledgers written
+    before the key existed, its full-body hash.
     """
     kept: list[dict] = []
     new_hashes: list[str] = []
     seen = set(seen_hashes or set())
     for exchange in _split_exchanges(messages):
-        digest = _exchange_content_hash(exchange)
-        if not digest or digest in seen:
+        if _is_synthetic_exchange(exchange):
+            continue
+        digest = _exchange_key(exchange)
+        if not digest or digest in seen or _exchange_content_hash(exchange) in seen:
             continue
         seen.add(digest)
         new_hashes.append(digest)
@@ -227,12 +273,30 @@ def _image_placeholder(block: dict) -> str:
     return f"[image omitted — {media}, {kb} KB]"
 
 
+# THE SPILL's handle (harness/spill.py `_marker`). A spilled result is a
+# head + tail cut of tool output whose full text lives in local/spill.sqlite3
+# for 14 days: tool output, not memory, so it is never filed.
+_SPILL_HANDLE = re.compile(r"\[SPILL [0-9a-f]{12}\] ([\d,]+) chars")
+
+
+def _spill_placeholder(text: str) -> str | None:
+    """A one-line stand-in for a spilled tool result, else None."""
+    m = _SPILL_HANDLE.search(text or "")
+    if not m:
+        return None
+    return f"[tool output left out: {m.group(1)} chars, spilled locally, not memory]"
+
+
 def _render_result_content(content) -> str:
     """Render a tool_result's content for the archive: text verbatim, images
-    as a placeholder, anything else str()'d and capped. Never a payload."""
+    as a placeholder, a spilled result as one line, anything else str()'d and
+    capped. Never a payload."""
     if content is None:
         return ""
     if isinstance(content, str):
+        spilled = _spill_placeholder(content)
+        if spilled:
+            return spilled
         if contains_binary_run(content):
             return sanitize_binary_payloads(content)
         return content
@@ -245,6 +309,7 @@ def _render_result_content(content) -> str:
             bt = b.get("type")
             if bt == "text":
                 txt = b.get("text", "")
+                txt = _spill_placeholder(txt) or txt
                 if contains_binary_run(txt):
                     txt = sanitize_binary_payloads(txt)
                 out.append(txt)

@@ -91,7 +91,7 @@
   }
 
   function mmss(s) {
-    s = Math.max(0, Math.round(s));
+    s = Math.max(0, Math.ceil(s));   // rounded up, like every other countdown in the Tower
     return s < 60 ? s + "s" : Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
   }
   function usual() {

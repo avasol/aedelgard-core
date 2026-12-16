@@ -49,6 +49,7 @@ from . import context_ceiling as _context_ceiling  # THE MEASURED CEILING
 from .journal import ConversationJournal
 from .cascade import CascadeLedger
 from .recall_trace import RecallLedger
+from . import convo_capture as _convo_capture
 from .background_turns import is_background_channel, background_refusal_message
 # Trim continuity bridge. Imported DEFENSIVELY: the bridge is a continuity
 # nicety, and its absence must never stop the body from booting. This matters
@@ -1832,8 +1833,8 @@ class MindAgent:
             try:
                 snapshot = list(dropped)  # defensive copy before del
                 batch_dir = palace.plan_archive_dir(tag)
-                asyncio.create_task(
-                    palace.archive_conversation(tag, snapshot, batch_dir=batch_dir))
+                asyncio.create_task(palace.archive_conversation(
+                    tag, snapshot, batch_dir=batch_dir, keep_readable=True))
                 if channel_id is not None:
                     # Rich receipt: recovery by targeted read, not expedition.
                     self._post_recovery_archive_tag[channel_id] = \
@@ -2112,6 +2113,8 @@ class MindAgent:
         try:
             reply = await self._run_haltable(turn_id, self._respond_inner(
                 user_message, channel_id, progress, turn_id, origin=origin))
+            if _convo_capture.due(self.__dict__.setdefault("_capture_counts", {}), channel_id):
+                _convo_capture.capture(channel_id, getattr(self, "conversations", {}).get(channel_id) or [])
             return reply
         finally:
             self._running_turns.discard(turn_id)

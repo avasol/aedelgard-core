@@ -144,12 +144,32 @@ def dump_heartbeat_schedule(scheduler: Any, data: dict[str, Any]) -> None:
         data["heartbeat_end_at_goodnight"] = True
 
 
+def next_fire_in(scheduler: Any, now: float | None = None) -> float | None:
+    """Seconds until the heartbeat really fires, or None when off/unknown.
+
+    The ONE clock every countdown reads: the running loop's own sleep
+    (``_heartbeat_due_at``, set by ``run_heartbeat_loop``), else the persisted
+    ``heartbeat_next_fire_at``. ``started_at + k*interval`` is NOT the fire
+    time: it ignores ``first_delay`` and the drift of each tick's turn.
+    Relative seconds, so a browser on another machine needs no clock sync.
+    0 means due (a gate or the turn may still be running)."""
+    if not getattr(scheduler, "heartbeat_enabled", False):
+        return None
+    now = _time.time() if now is None else now
+    for name in ("_heartbeat_due_at", "heartbeat_next_fire_at"):
+        t = getattr(scheduler, name, None)
+        if isinstance(t, (int, float)):
+            return round(max(0.0, t - now), 1)
+    return None
+
+
 def status_heartbeat_schedule(scheduler: Any) -> dict[str, Any]:
     """Return status fields, tolerating uninitialized ``Scheduler.__new__`` instances."""
     return {
         "heartbeat_first_delay": getattr(scheduler, "heartbeat_first_delay", None),
         "heartbeat_oneshot": bool(getattr(scheduler, "heartbeat_oneshot", False)),
         "heartbeat_next_fire_at": getattr(scheduler, "heartbeat_next_fire_at", None),
+        "heartbeat_next_in": next_fire_in(scheduler),
         "heartbeat_end_at_goodnight": bool(
             getattr(scheduler, "heartbeat_end_at_goodnight", False)
         ),

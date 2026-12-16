@@ -45,9 +45,10 @@ def test_pins_and_trails_are_drawn_and_the_tool_counts_the_scars():
     (on, off, label, note), errors, calls = run(fn, plugins=PLUGIN, api=API)
     assert errors == []
     assert ("GET", "/api/palace/scars") in calls
-    # S004: stem + 2 trail segments; S007: stem. Points: 2 per pin, 1 per placed crossing.
+    # S004: stem + 2 trail segments; S007: stem. Points: glow, star and ring per pin;
+    # glow and point per placed crossing.
     assert on["lines"] - off["lines"] == 4
-    assert on["points"] - off["points"] == 2 * 2 + 2
+    assert on["points"] - off["points"] == 2 * 3 + 2 * 2
     assert "2" in label and "3 crossings pinned" in note and "1 with no drawer" in note
 
 

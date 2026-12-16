@@ -195,9 +195,9 @@ def status(agent, now: float | None = None) -> dict:
             return out
         due = _due(scheduler, now)
         if due:
-            out["next_s"] = int(round(due[1]))   # the Tower polls faster as it nears
+            out["next_s"] = round(due[1], 1)   # the Tower polls faster as it nears
         if due and due[1] <= HOLD_WINDOW_S:
-            out.update(hold=True, phase="due", kind=due[0], seconds=int(round(due[1])))
+            out.update(hold=True, phase="due", kind=due[0], seconds=round(due[1], 1))
     except Exception:
         return {"hold": False, "phase": None, "kind": None, "seconds": None, "drones": 0,
                 "next_s": None, "window_s": HOLD_WINDOW_S}
