@@ -727,12 +727,45 @@ def _prune_stale_chroma_locks(palace_path: str | None = None) -> int:
     from .palace_hnsw_guard import prune_stale_chroma_locks
     return prune_stale_chroma_locks(palace_path or _palace_path())
 
+def _resolve_wing(explicit: str | None = None, batch_dir: Path | None = None) -> str:
+    """Which WING this filing lands in (SPEC_compass_wing_binding.md §2).
+
+    Precedence, first non-empty wins:
+    1. the explicit argument (stripped);
+    2. the `"wing"` recorded in `batch_dir / "_corridor"` — the manifest written
+       at archive time, so a deferred retry or a mid-flight compass switch
+       cannot rewrite where the content actually belonged;
+    3. `compass.active_wing()` — the open corridor's domain wing;
+    4. `DEFAULT_WING`.
+    """
+    from .compass import slug  # one spelling per wing: "Product" == "product"
+    w = slug(str(explicit)) if explicit else ""
+    if w:
+        return w
+    if batch_dir is not None:
+        try:
+            mf = Path(batch_dir) / "_corridor"
+            if mf.exists():
+                w = slug(str(json.loads(mf.read_text(encoding="utf-8")).get("wing") or ""))
+                if w:
+                    return w
+        except Exception:
+            pass  # an unreadable manifest is no manifest — fall through
+    try:
+        from .compass import active_wing
+        w = active_wing()
+    except Exception:
+        w = None
+    return w or DEFAULT_WING
+
+
 async def mine_batch_dir(
     batch_dir: Path,
     agent: str = DEFAULT_WING,
     mode: str | None = None,
     extract: str | None = None,
     stamp_paths: list[str] | None = None,
+    wing: str | None = None,
 ) -> bool:
     """Run `mempalace mine` on a directory (guarded by palace_mine_guard; retries
     or queues on failure; updates LAST_MINE_DIAGNOSIS) and schedule a
@@ -746,7 +779,8 @@ async def mine_batch_dir(
         LAST_MINE_DIAGNOSIS = refused
         log.error(f"Palace mine REFUSED for {Path(batch_dir)}: {refused.human()}")
         return False
-    args = ["mine", str(batch_dir), "--wing", DEFAULT_WING, "--agent", agent]
+    resolved_wing = _resolve_wing(wing, batch_dir=Path(batch_dir))
+    args = ["mine", str(batch_dir), "--wing", resolved_wing, "--agent", agent]
     if mode:
         args += ["--mode", mode]
     if extract:
@@ -784,7 +818,7 @@ async def mine_batch_dir(
         asyncio.ensure_future(_wake_refresh)
         return True
     depth = mine_guard.enqueue_failure(_archive_root(), Path(batch_dir), diag,
-                                       agent=agent, wing=DEFAULT_WING, mode=mode, extract=extract)
+                                       agent=agent, wing=resolved_wing, mode=mode, extract=extract)
     log.warning(f"Palace mine deferred ({diag.human()}) — queued for sweep, depth={depth}")
     return False
 
@@ -792,7 +826,8 @@ async def mine_batch_dir(
 async def _remine_queued(batch_dir: Path, agent: str, wing: str,
                          mode: str | None, extract: str | None) -> bool:
     """Sweeper callback: re-run a queued mine through the same guarded path."""
-    return await mine_batch_dir(batch_dir, agent=agent or "agent-add", mode=mode, extract=extract)
+    return await mine_batch_dir(batch_dir, agent=agent or "agent-add", mode=mode,
+                                extract=extract, wing=wing or None)
 
 
 def start_unmined_sweeper() -> "asyncio.Task":
@@ -809,9 +844,11 @@ def _write_corridor_manifest(batch_dir: Path) -> None:
         from .compass import current
         c = current()
         if c and c.get("slug"):
-            (Path(batch_dir) / "_corridor").write_text(json.dumps(
-                {"slug": c["slug"], "name": c.get("name", c["slug"])}),
-                encoding="utf-8")
+            manifest = {"slug": c["slug"], "name": c.get("name", c["slug"])}
+            if c.get("wing"):
+                manifest["wing"] = c["wing"]
+            (Path(batch_dir) / "_corridor").write_text(
+                json.dumps(manifest), encoding="utf-8")
     except Exception:
         pass
 
@@ -1211,10 +1248,51 @@ def _bind_drawer_meta(col, wing: str, room: str, src_path: str, extra: dict) -> 
                     "drawer written, provenance not bound", src_path, type(e).__name__, e)
 
 
+def _try_fast_draw(palace_path: str, wing: str, room: str, content: str,
+                   src_path: str, **kw) -> bool:
+    """Embed + store ONE drawer in-process, sharing the warm backend.
+
+    ADAPTS TO THE LIBRARY: the dev copy takes origin/confidence/session_id, the
+    frozen body's STOCK copy rejects them. Probe the signature once, then bind
+    mind_version (and provenance, when STOCK) in place — no re-embed.
+    A failure here is a WARNING and a counter — never a silent downgrade.
+    """
+    import inspect as _inspect
+
+    from mempalace import miner as _mp_miner
+    from mempalace import palace as _mp_palace
+
+    col = _mp_palace.get_collection(palace_path)
+    base_kwargs = dict(
+        collection=col,
+        wing=wing,
+        room=room,
+        content=content,
+        source_file=src_path,
+        chunk_index=0,
+        agent="agent-add",
+    )
+    try:
+        supports_lm = "origin" in _inspect.signature(_mp_miner.add_drawer).parameters
+    except (TypeError, ValueError):
+        supports_lm = False
+
+    if supports_lm:
+        _mp_miner.add_drawer(**base_kwargs, origin=kw.get("origin", "observation"),
+                              confidence=kw.get("confidence", 1.0),
+                              session_id=kw.get("session_id"))
+    else:
+        _mp_miner.add_drawer(**base_kwargs)
+    _bind_drawer_meta(col, wing, room, src_path, {
+        "origin": kw.get("origin"), "confidence": kw.get("confidence"),
+        "session_id": kw.get("session_id"), "mind_version": kw.get("mind_version")})
+    return True
+
+
 async def add_drawer(
     content: str,
     topic: str | None = None,
-    wing: str = DEFAULT_WING,
+    wing: str | None = None,
     room: str | None = None,
     origin: str = "observation",
     confidence: float = 1.0,
@@ -1234,6 +1312,12 @@ async def add_drawer(
     global LAST_MINE_DIAGNOSIS, LAST_FAST_DRAW_ERROR, FAST_DRAW_FAILURES
     if not content or not content.strip():
         return "[palace add] empty content — nothing filed."
+
+    # WING ROUTING (SPEC_compass_wing_binding.md §2): an omitted wing inherits
+    # the active Compass corridor's domain wing, then DEFAULT_WING. Resolved
+    # ONCE, here, so the header, the fast draw, the deferral and the fallback
+    # mine all agree on where this drawer belongs.
+    wing = _resolve_wing(wing)
 
     from .threat_scan import first_threat_message as _first_threat
     _threat_msg = _first_threat(content, scope="all")
@@ -1310,51 +1394,14 @@ async def add_drawer(
     try:
         @palace_io.locked
         def _fast_embed() -> bool:
-            """Embed + store one drawer in-process, sharing the warm backend.
-
-            ADAPTS TO THE LIBRARY: the dev copy takes origin/confidence/session_id,
-            the frozen body's STOCK copy rejects them. Probe the signature once,
-            then bind mind_version (and provenance, when STOCK) in place — no re-embed.
-            A failure here is a WARNING and a counter — never a silent downgrade.
-            """
-            import inspect as _inspect
-
-            from mempalace import miner as _mp_miner
-            from mempalace import palace as _mp_palace
-
-            palace_path = _palace_path()
-            col = _mp_palace.get_collection(palace_path)
-            # Room: use the explicit room_slug if given (caller set it), else
-            # "general". The full miner's detect_room needs rooms+project_path
-            # which we don't carry here; room routing is the caller's job.
-            room_for_drawer = room_slug or "general"
-            src_path = str(target_dir / fname)
-            content_text = (target_dir / fname).read_text(encoding="utf-8")
-
-            base_kwargs = dict(
-                collection=col,
-                wing=wing,
-                room=room_for_drawer,
-                content=content_text,
-                source_file=src_path,
-                chunk_index=0,
-                agent="agent-add",
-            )
-            try:
-                supports_lm = "origin" in _inspect.signature(
-                    _mp_miner.add_drawer).parameters
-            except (TypeError, ValueError):
-                supports_lm = False
-
-            if supports_lm:
-                _mp_miner.add_drawer(**base_kwargs, origin=origin,
-                                      confidence=confidence, session_id=session_id)
-            else:
-                _mp_miner.add_drawer(**base_kwargs)
-            _bind_drawer_meta(col, wing, room_for_drawer, src_path, {
-                "origin": origin, "confidence": confidence,
-                "session_id": session_id, "mind_version": mind_version})
-            return True
+            """One drawer, embedded in-process (see _try_fast_draw)."""
+            # Room: the explicit room_slug when given, else "general" — the
+            # full miner's detect_room needs rooms+project_path we don't carry.
+            return _try_fast_draw(
+                _palace_path(), wing, room_slug or "general",
+                (target_dir / fname).read_text(encoding="utf-8"),
+                str(target_dir / fname), origin=origin, confidence=confidence,
+                session_id=session_id, mind_version=mind_version)
 
         fast_ok = await asyncio.wait_for(
             palace_io.to_thread(_fast_embed),
@@ -1383,7 +1430,7 @@ async def add_drawer(
                     LAST_FAST_DRAW_ERROR, FAST_DRAW_FAILURES)
         fast_ok = False
 
-    if not fast_ok and not await mine_batch_dir(batch_dir, agent="agent-add"):
+    if not fast_ok and not await mine_batch_dir(batch_dir, agent="agent-add", wing=wing):
         depth = len(mine_guard.load_queue(_archive_root()))
         return mine_guard.deferred_drawer_message(LAST_MINE_DIAGNOSIS, batch_dir, depth)
     # Verify by substance: exit codes lie — confirm the drawer is actually
@@ -1571,7 +1618,7 @@ async def supersede_drawer(
     old_query: str,
     new_content: str,
     topic: str | None = None,
-    wing: str = DEFAULT_WING,
+    wing: str | None = None,
     room: str | None = None,
     invalidate_kg: tuple | None = None,
     drawer_id: str | None = None,

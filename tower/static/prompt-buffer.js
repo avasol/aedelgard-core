@@ -15,6 +15,17 @@
  * whether a turn is running or has ended. Interrupt (the reins) bypasses the
  * buffer entirely.
  *
+ * HER OWN WAKE (harness/wake_hold.py, GET /api/chat/buffer: wake): from 90s
+ * before a self-wake (heartbeat, live wake) fires until her own turn ends,
+ * Enter holds too, and the lamp says why ("Heartbeat in 74s"). When that hold
+ * clears, the prompts held for it go as one message on their own, unless the
+ * composer has a draft or a send is in flight: then they wait in the tray.
+ * A wake waiting on drones does not hold; the lamp only says what it waits on.
+ * While the body does not answer at all (a restart), Enter keeps the prompt on
+ * this page and hands it to the buffer the moment the body is back, so a
+ * restart-and-wake never eats a message. Every poll is told to the countdown
+ * (signal-wake-ring.js) as an 'ae:harness-clock' event: {wake, down, offline}.
+ *
  * Seams with chat.html (kept small: the template is at its line ceiling):
  *   AeHold.intercept(text, busy)  called by sendMsg; true when the tray took it
  *   AeHold.badge()                a note for the user bubble when held text rode
@@ -26,7 +37,10 @@
  * Every string lands through textContent, never as markup.
  * ────────────────────────────────────────────────────────────────────────── */
 (function(){
-  var state = {turn: {running: false, turn_id: null}, held: [], drones_running: 0};
+  var state = {turn: {running: false, turn_id: null}, held: [], drones_running: 0, wake: null};
+  var wasHush = false;
+  var down = null;          // when the body stopped answering (a restart), or null
+  var offline = [];         // prompts written while it was down, kept on this page
   var riders = [];          // shas the operator chose to insert alongside
   var lastRide = null;      // the riders of the send in flight, for the badge
   var wasRunning = false, completeUntil = 0, timer = null, tray = null, placeholder = null;
@@ -86,11 +100,15 @@
                 (halt.phase === 'failed' && running && d.turn.turn_id !== halt.turn))) halt = null;
     var opened = wasRunning && !running && (d.held || []).length > 0;
     wasRunning = running;
+    var hushNow = !!(d.wake && d.wake.hold);
+    var woke = wasHush && !hushNow;
+    wasHush = hushNow;
     state = d;
+    if(woke && !running) sendWoken();
     var known = {};
     (d.held || []).forEach(function(h){ known[h.sha] = true; });
     riders = riders.filter(function(s){ return known[s]; });
-    hintComposer(running);
+    hintComposer(running || hushNow);
     var sig = JSON.stringify([d, riders, Date.now() < completeUntil, composerShots(), halt]);
     if(sig === painted && !opened) return;
     painted = sig;
@@ -98,11 +116,37 @@
   }
 
   function sync(){
-    return api('/api/chat/buffer').then(apply).catch(function(){});
+    return api('/api/chat/buffer').then(function(d){
+      if(down){ var gone = Date.now() - down; down = null; flushOffline(); tell(d, gone); }
+      apply(d);
+      tell(d);
+    }, function(e){
+      if(e instanceof TypeError && !down) down = Date.now();   // no answer at all, not a refusal
+      tell(state);
+    }).catch(function(){});
+  }
+  function tell(d, back){
+    try {
+      document.dispatchEvent(new CustomEvent('ae:harness-clock', {detail: {
+        wake: (d && d.wake) || null, down: down, offline: offline.length, back: back || null}}));
+    } catch(e) {}
+  }
+  // The body is back: what was written while it was down goes to the buffer,
+  // in order, where the harness stamps it (and seals it for a wake, if one is due).
+  function flushOffline(){
+    var go = offline;
+    offline = [];
+    go.reduce(function(p, o){
+      return p.then(function(){
+        return api('/api/chat/buffer', {text: o.text, images: o.images}).then(apply).catch(function(e){ say(e.message, true); });
+      });
+    }, Promise.resolve());
   }
   function schedule(){
     clearTimeout(timer);
-    var live = state.turn.running || (state.held || []).length || Date.now() < completeUntil;
+    var w = state.wake || {};
+    var live = down || state.turn.running || (state.held || []).length || Date.now() < completeUntil ||
+               w.hold || w.phase || (w.next_s != null && w.next_s <= (w.window_s || 90) + 10);
     timer = setTimeout(function(){
       (document.hidden ? Promise.resolve() : sync()).then(schedule);
     }, live ? 1500 : 5000);
@@ -112,7 +156,8 @@
     var i = input();
     if(!i) return;
     if(placeholder === null) placeholder = i.placeholder;
-    i.placeholder = running ? 'Turn running — Enter holds this thought for later. ⏹ interrupts.' : placeholder;
+    i.placeholder = hush() && !state.turn.running ? hushLine() + ' — Enter holds this until her turn ends.'
+                  : running ? 'Turn running — Enter holds this thought for later. ⏹ interrupts.' : placeholder;
     i.classList.toggle('held-mode', running);
   }
 
@@ -121,16 +166,22 @@
     var running = !!state.turn.running;
     var held = state.held || [];
     var complete = !running && Date.now() < completeUntil;
-    tray.hidden = !(running || held.length || complete);
+    var w = state.wake || {}, hushed = hush() && !running;
+    tray.hidden = !(running || held.length || complete);   // her wake's clock alone: signal-wake-ring.js
     if(tray.hidden) return;
-    tray.setAttribute('data-turn', running ? 'running' : 'ended');
+    tray.setAttribute('data-turn', running || hushed ? 'running' : 'ended');
     tray.textContent = '';
 
     var head = el('header', 'ht-head');
     head.appendChild(el('span', 'ht-lamp'));
     head.appendChild(el('span', 'ht-tag', 'Harness'));
-    head.appendChild(el('span', 'ht-state', running ? 'Turn running' : 'Turn complete'));
-    var sub = running
+    head.appendChild(el('span', 'ht-state', running ? 'Turn running' : hushed ? 'Held · ' + hushLine()
+                                           : w.phase === 'drones' ? w.kind + ' waits on ' + w.drones + ' drone' + (w.drones === 1 ? '' : 's')
+                                           : 'Turn complete'));
+    var sub = hushed
+      ? (held.length ? held.length + ' held · sent as one when her turn ends' : 'Enter holds your message until her turn ends. Nothing is lost.')
+      : (w.phase === 'drones' && !running && !held.length) ? 'It fires once they report. Your messages go through meanwhile.'
+      : running
       ? (held.length ? held.length + ' held · sealed until the turn ends' : 'Enter holds your next thought. Nothing reaches the mind mid-turn.')
       : (held.length ? held.length + ' held prompt' + (held.length === 1 ? '' : 's') + ' written while it ran — your call'
                      : 'Nothing held.');
@@ -171,7 +222,7 @@
 
     if(held.length){
       var stack = el('ol', 'ht-stack');
-      held.forEach(function(h){ stack.appendChild(slip(h, running)); });
+      held.forEach(function(h){ stack.appendChild(slip(h, running || hushed)); });
       tray.appendChild(stack);
     }
     if(riders.length){
@@ -213,7 +264,8 @@
     sha.title = 'sha256 ' + h.sha;
     meta.appendChild(sha);
     meta.appendChild(el('span', null, ' · written ' + h.written +
-      (h.turn_id ? ' · during turn ' + String(h.turn_id).slice(0, 8) + (sealed ? '' : ' (ended)') : ' · between turns') +
+      (h.wake ? ' · held for her ' + String(h.wake).toLowerCase() :
+       h.turn_id ? ' · during turn ' + String(h.turn_id).slice(0, 8) + (sealed ? '' : ' (ended)') : ' · between turns') +
       (h.image_count ? ' · ' + h.image_count + ' image' + (h.image_count === 1 ? '' : 's') : '')));
     if(sealed) meta.appendChild(el('span', 'ht-seal', ' · sealed'));
     main.appendChild(meta);
@@ -311,6 +363,21 @@
     }).catch(function(e){ say(e.message, true); sync(); });
   }
 
+  function hush(){ return !!(state.wake && state.wake.hold); }
+  function hushLine(){
+    var w = state.wake || {};
+    if(w.phase === 'due') return w.kind + ' in ' + Math.max(0, w.seconds) + 's';
+    if(w.phase === 'firing') return w.kind + ' starting';
+    return (w.kind || 'Her') + ' turn running';
+  }
+  // The hold for her own wake has cleared: what was held for it goes as one.
+  function sendWoken(){
+    var go = (state.held || []).filter(function(h){ return h.wake && h.ready; });
+    var i = input();
+    if(!go.length || pageBusy() || (i && i.value.trim())) return;
+    send(go);
+  }
+
   function pageBusy(){ return !!(window.AeSendWire && window.AeSendWire.busy && window.AeSendWire.busy()); }
 
   function interrupt(){
@@ -338,7 +405,16 @@
   // sendMsg's seam. While a turn runs, a prompt is held. After it, held
   // prompts the operator chose to insert ride with this send.
   function intercept(text, busy){
-    if(busy){
+    if(down){
+      var kept = window.AeAttach ? window.AeAttach.take() : [];
+      if(!text && !kept.length) return false;
+      offline.push({text: text, images: kept.map(function(a){ return a.data; })});
+      var j = input();
+      if(j){ j.value = ''; j.dispatchEvent(new Event('input')); }
+      tell(state);
+      return true;
+    }
+    if(busy || hush()){
       var shots = window.AeAttach ? window.AeAttach.take() : [];   // held with the thought, cleared from the composer
       if(!text && !shots.length) return false;
       var i = input();

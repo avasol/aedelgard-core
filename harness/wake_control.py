@@ -6,7 +6,10 @@ code-health line ceiling.
 """
 from __future__ import annotations
 
+import time
 from typing import Any, Callable
+
+from . import wake_hold
 
 WAKE_IDLE_POLL_SECONDS = 1.0
 WAKE_IDLE_MAX_WAIT_SECONDS = 300.0
@@ -125,16 +128,29 @@ async def run_wake_loop(
     log: Any,
 ) -> None:
     """Fire the armed one-shot wake once (crash-safe compare-and-clear)."""
+    # The Tower holds the operator from this clock (harness/wake_hold.py); the
+    # drones already out when the timer starts are the ones the wake waits on.
+    scheduler._wake_due_at = time.time() + grace_seconds
+    drones = wake_hold.drones_out()
     try:
         await sleep_fn(grace_seconds)
         prompt = scheduler.pending_wake
         if not prompt:
             return
         wait_idle = bool(getattr(scheduler, "pending_wake_wait_idle", False))
+        # The gate never does its own idle wait here: the loop's own
+        # ``_wait_for_wake_idle`` below is the wait, and until it returns the
+        # Tower must show "idle_wait" (not holding), never "firing".
+        await wake_hold.gate(scheduler, "Wake", drones, sleep_fn=sleep_fn,
+                             log=log, wait_idle=False, mark_firing=not wait_idle)
+        prompt = scheduler.pending_wake
+        if not prompt:
+            return
         eager_line = scheduler._resolve_wake_eager(prompt)
         log.info("One-shot wake FIRING.")
         if wait_idle:
             await scheduler._wait_for_wake_idle()
+            wake_hold.set_gate(scheduler, "Wake", "firing")
         if eager_line:
             try:
                 landed = await scheduler._deliver(
@@ -165,3 +181,6 @@ async def run_wake_loop(
         log.info("Wake loop cancelled (pending_wake left armed).")
     except Exception as e:
         log.exception(f"Wake loop error (left armed for retry): {e}")
+    finally:
+        scheduler._wake_due_at = None
+        wake_hold.gate_done(scheduler, "Wake")   # never wipe another kind's gate

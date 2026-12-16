@@ -1,7 +1,9 @@
 """THE HELD THOUGHT'S ROUTES: the prompt buffer the Tower's harness tray shows.
 
     GET  /api/chat/buffer              the turn's state (running or ended), the
-                                       held stack, and drones still at work
+                                       held stack, drones still at work, and
+                                       ``wake``: her own wake's hold
+                                       (harness/wake_hold.py status)
     POST /api/chat/buffer              {"text", "images"?} hold a prompt (and the
                                        composer's screenshots) against the turn
                                        running now (none running: held as ready)
@@ -31,6 +33,7 @@ from pathlib import Path
 from flask import jsonify, request
 
 from harness import prompt_buffer as pb
+from harness import wake_hold
 
 
 def _drones_running() -> int:
@@ -47,9 +50,11 @@ def register_buffer(app, agent, data_root: Path | str) -> None:
 
     def _state():
         turn_id = pb.running_turn(agent)
+        wake = wake_hold.status(agent)
         return {"turn": {"running": bool(turn_id), "turn_id": turn_id},
-                "held": buf.items(agent),
-                "drones_running": _drones_running()}
+                "held": buf.items(agent, hushed=wake["hold"]),
+                "drones_running": _drones_running(),
+                "wake": wake}
 
     @app.get("/api/chat/buffer")
     def buffer_state():
@@ -58,8 +63,15 @@ def register_buffer(app, agent, data_root: Path | str) -> None:
     @app.post("/api/chat/buffer")
     def buffer_hold():
         data = request.get_json(silent=True) or {}
+        turn_id, wake = pb.running_turn(agent), None
+        hush = wake_hold.status(agent)
+        if not turn_id and hush["hold"]:
+            # Held for her own wake: bound to its turn when one runs, and sealed
+            # while the hold lasts (harness/wake_hold.py).
+            own = wake_hold.self_turn(agent)
+            turn_id, wake = (own[0] if own else None), (hush["kind"] or "Wake")
         try:
-            item = buf.hold(data.get("text") or "", pb.running_turn(agent), images=data.get("images"))
+            item = buf.hold(data.get("text") or "", turn_id, images=data.get("images"), wake=wake)
         except pb.HoldRefused as e:
             return jsonify({"error": str(e)}), 400
         return jsonify({"held": item["sha"], **_state()})
@@ -93,7 +105,8 @@ def register_buffer(app, agent, data_root: Path | str) -> None:
                 attached = max(0, int(data.get("attached") or 0))
             except (TypeError, ValueError):
                 attached = 0
-            taken = buf.take([str(s) for s in shas], agent, attached=attached)
+            taken = buf.take([str(s) for s in shas], agent, attached=attached,
+                             hushed=wake_hold.status(agent)["hold"])
         except pb.HoldRefused as e:
             return jsonify({"error": str(e)}), 409
         return jsonify({"message": pb.compose(taken, str(data.get("message") or "")),

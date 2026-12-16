@@ -203,10 +203,13 @@ def register_compass(app):
         name = (data.get("name") or "").strip()
         try:
             if name:
-                c = compass.set_compass(name, (data.get("bearing") or "").strip(),
-                                        set_by="user")
+                c = compass.set_compass(
+                    name, (data.get("bearing") or "").strip(), set_by="user",
+                    wing=(data.get("wing") if "wing" in data else None),
+                )
                 _compass_push({"type": "heading_switch", "name": c["name"],
-                               "slug": c.get("slug",""), "set_by": "user"})
+                               "slug": c.get("slug",""), "set_by": "user",
+                               "wing": c.get("wing")})
                 return jsonify({"current": c})
             c = compass.clear_compass(data.get("reason") or "", set_by="user")
             if c:

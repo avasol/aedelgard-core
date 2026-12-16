@@ -596,6 +596,17 @@ def mark_delivered(job_id):
         _waiting.discard(job_id)
 
 
+def pending_ids():
+    """Ids of drone jobs still out: running, or done with a marker not yet delivered.
+
+    Each lock is taken for a set copy only, never across a wait."""
+    with _running_lock:
+        ids = set(_running)
+    with _waiting_lock:
+        ids |= _waiting
+    return frozenset(ids)
+
+
 def activity_snapshot():
     """The cheap, memory-only activity signal for /api/activity.
 

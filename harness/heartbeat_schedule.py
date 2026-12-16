@@ -8,7 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import time as _time
+import logging
 from typing import Any
+
+from . import wake_hold
+
+_NULL_LOG = logging.getLogger("aedelgard.heartbeat")
 
 MIN_FIRST_DELAY = 1
 MAX_FIRST_DELAY = 240
@@ -390,11 +395,23 @@ async def run_heartbeat_loop(
     _register_loop_task(scheduler, gen)
     try:
         while getattr(scheduler, "heartbeat_enabled", False) and heartbeat_gen(scheduler) == gen:
-            await sleep(next_heartbeat_sleep_seconds(scheduler))
+            drones = wake_hold.drones_out()   # out when this timer started
+            pause = next_heartbeat_sleep_seconds(scheduler)
+            due_at = scheduler._heartbeat_due_at = _time.time() + pause   # the real clock, for the Tower
+            try:
+                await sleep(pause)
+            finally:
+                if getattr(scheduler, "_heartbeat_due_at", None) == due_at:
+                    scheduler._heartbeat_due_at = None
             if not getattr(scheduler, "heartbeat_enabled", False):
                 break
             if heartbeat_gen(scheduler) != gen:
                 break  # superseded while we slept — retire quietly
+            await wake_hold.gate(scheduler, "Heartbeat", drones, sleep_fn=sleep,
+                                 log=log or _NULL_LOG)
+            if not getattr(scheduler, "heartbeat_enabled", False) or heartbeat_gen(scheduler) != gen:
+                wake_hold.gate_done(scheduler, "Heartbeat")
+                break  # disabled or re-armed while the tick waited
             prompt = scheduler.heartbeat_prompt or default_prompt
             was_oneshot = consume_heartbeat_before_fire(scheduler)
             if log is not None:
@@ -405,6 +422,7 @@ async def run_heartbeat_loop(
                 await scheduler._send_agent_message(prompt=prompt, channel_id="heartbeat")
             finally:
                 scheduler._heartbeat_in_flight = max(0, heartbeat_in_flight(scheduler) - 1)
+                wake_hold.gate_done(scheduler, "Heartbeat")
             if was_oneshot or heartbeat_gen(scheduler) != gen:
                 break
     except asyncio.CancelledError:
@@ -413,6 +431,17 @@ async def run_heartbeat_loop(
     except Exception as e:  # a broken tick must never kill the arm silently
         if log is not None:
             log.exception(f"Heartbeat loop error: {e}")
+    finally:
+        # A loop that leaves mid-gate must not leave the Tower holding: clear a
+        # heartbeat gate unless a newer generation already owns it.
+        gates = getattr(scheduler, "_wake_gates", None)
+        if isinstance(gates, dict) and "Heartbeat" in gates:
+            owns_gate = True
+        else:
+            g = getattr(scheduler, "_wake_gate", None)
+            owns_gate = isinstance(g, dict) and g.get("kind") == "Heartbeat"
+        if owns_gate and heartbeat_gen(scheduler) == gen:
+            wake_hold.gate_done(scheduler, "Heartbeat")
 
 
 def goodnight_prompt(scheduler: Any, note: str = "") -> str:

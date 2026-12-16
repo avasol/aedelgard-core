@@ -354,7 +354,7 @@ TOOL_DEFINITIONS = [
                 },
                 "wing": {
                     "type": "string",
-                    "description": "Wing to file under (default 'agent').",
+                    "description": "Wing to file under. Omit to inherit the active Compass corridor's wing (or 'agent' when no corridor is open).",
                 },
                 "origin": {
                     "type": "string",
@@ -577,6 +577,10 @@ TOOL_DEFINITIONS = [
                     "type": "string",
                     "description": "A few sentences of orientation: what this focus is, what matters, what done looks like. You may re-author it as instructions accumulate.",
                 },
+                "wing": {
+                    "type": "string",
+                    "description": "Optional domain wing to bind this heading to (MemPalace's durable namespace, e.g. 'product', 'personal'). While bound, drawers and mined batches route to this wing automatically. Omit (or leave empty) to keep any existing binding; pass 'none' to unbind.",
+                },
             },
             "required": ["name"],
         },
@@ -735,6 +739,7 @@ TOOL_DEFINITIONS = [
     },
     *(lambda: (__import__("harness.notarize", fromlist=["NOTARIZE_TOOL_DEFINITION"]).NOTARIZE_TOOL_DEFINITION,))(),
 ]
+TOOLS = TOOL_DEFINITIONS  # public alias: the advertised tool schemas
 
 # Key-gated abilities (SPEC_abilities.md §5, §6). Kept OUT of TOOL_DEFINITIONS
 # so the base tool list is unchanged when no key is held; visible_tool_definitions
@@ -1083,6 +1088,15 @@ def _thread_close(inputs: dict, conversation: str | None) -> str:
             "The next reflection may open a fresh one.")
 
 
+def _compass_wing_arg(raw):
+    """compass_set's wing: models send "" for optional fields, so empty means
+    KEEP the binding (None); only an explicit 'none' unbinds ("")."""
+    w = (raw or "").strip() if isinstance(raw, str) else ""
+    if not w:
+        return None
+    return "" if w.lower() == "none" else w
+
+
 async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
                               working_dir: str = None, conversation: str = None,
                                on_recall=None):
@@ -1204,18 +1218,22 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
         from . import compass, palace
         try:
             c = compass.set_compass(inputs["name"], inputs.get("bearing", ""),
-                                    set_by="mind")
+                                    set_by="mind", wing=_compass_wing_arg(inputs.get("wing")))
         except ValueError as e:
             return f"[compass] {e}"
+        _wing = c.get("wing")
         # Legibility guardrail: every corridor op leaves a decision drawer.
         asyncio.ensure_future(palace.add_drawer(
             content=(f"COMPASS SET → `{c['name']}` (corridor `{c['slug']}` "
                      f"opened {c['opened_at']}, set_by={c['set_by']}). "
-                     f"Bearing: {c.get('bearing') or '(none)'}"),
+                     + (f"Domain wing: `{_wing}`. " if _wing else "")
+                     + f"Bearing: {c.get('bearing') or '(none)'}"),
             topic=f"compass-{c['slug']}", origin="decision"))
-        return (f"🧭 Compass set: `{c['name']}` (corridor `{c['slug']}` open). "
-                "Drawers filed from now on are stamped with it. Announce this "
-                "re-aim in your reply — the mind steers audibly.")
+        return (f"🧭 Compass set: `{c['name']}` (corridor `{c['slug']}` open"
+                + (f", domain wing `{_wing}`" if _wing else "") + "). "
+                "Drawers filed from now on are stamped with it"
+                + (" and routed to that wing." if _wing else ".")
+                + " Announce this re-aim in your reply — the mind steers audibly.")
     elif name == "compass_clear":
         from . import compass, palace
         c = compass.clear_compass(inputs.get("reason", ""), set_by="mind")
@@ -1233,7 +1251,7 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
     elif name == "palace_add_drawer":
         from . import palace, palace_io
         _kw = dict(content=inputs["content"], topic=inputs.get("topic"),
-                   wing=inputs.get("wing", "agent"), room=inputs.get("room"),
+                   wing=inputs.get("wing"), room=inputs.get("room"),
                    origin=inputs.get("origin", "observation"),
                    confidence=inputs.get("confidence", 1.0))
         return await (palace.add_drawer(**_kw) if asyncio.iscoroutinefunction(palace.add_drawer)
