@@ -6,7 +6,7 @@
  * Livery tokens only, so every skin repaints it.
  * ────────────────────────────────────────────────────────────────────────── */
 .held-tray{--ht-c:var(--amber);--ht-rgb:var(--amber-rgb);position:relative;box-sizing:border-box;
-  width:calc(100% - 36px);max-width:calc(var(--col-max,896px) - 2 * var(--col-pad,22px));margin:0 auto 10px;
+  width:calc(100% - 36px);max-width:calc(var(--col-max,1160px) - 2 * var(--col-pad,22px));margin:0 auto 10px;
   padding:9px 12px 10px 22px;background:var(--surface-3);border:1px dashed rgba(var(--ht-rgb),.45);border-radius:4px;
   font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ink-dim);
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.25),0 8px 24px -18px rgba(var(--ht-rgb),.6);

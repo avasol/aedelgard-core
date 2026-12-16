@@ -34,7 +34,7 @@
     var s = document.createElement("style");
     s.textContent =
       "#wakeRing{--wr-c:var(--amber,#e0a53a);--wr-rgb:var(--amber-rgb,224,165,58);display:flex;align-items:center;gap:12px;" +
-      "box-sizing:border-box;width:calc(100% - 36px);max-width:calc(var(--col-max,896px) - 2 * var(--col-pad,22px));" +
+      "box-sizing:border-box;width:calc(100% - 36px);max-width:calc(var(--col-max,1160px) - 2 * var(--col-pad,22px));" +
       "margin:0 auto 8px;padding:6px 12px;border:1px solid rgba(var(--wr-rgb),.35);border-radius:4px;" +
       "background:var(--surface-3,#171b22);font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ink-dim,#9aa3b2)}" +
       "#wakeRing[hidden]{display:none}" +

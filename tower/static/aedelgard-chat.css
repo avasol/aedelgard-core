@@ -17,14 +17,14 @@
      is baked into this shared sheet. The semantic status trio (ok/warn/bad) is
      owned by the livery layer (aedelgard-uniform.css): where this sheet speaks of
      status it defers to those tokens and, with no livery worn, to the accent. */
-  :root{--amber:#e8b878;--amber-rgb:232,184,120;--on-amber:#211c14;--ink:#cdc4b5;--ink-rgb:245,235,220;--ink-strong:#f1ece2;--ink-bright:#e4ddd0;--ink-dim:#b5ab9b;--muted:#8a8170;--faint:#857c6d;--bg:#0a0908;--panel:#100e0b;--surface-1:#0d0c0a;--surface-2:#161310;--surface-3:#14110d;--line:rgba(245,235,220,.08);--col-max:896px;--col-pad:22px;--card-gap:22px;--card-pad:18px;--card-radius:12px;--body-lh:1.8}
+  :root{--amber:#e8b878;--amber-rgb:232,184,120;--on-amber:#211c14;--ink:#cdc4b5;--ink-rgb:245,235,220;--ink-strong:#f1ece2;--ink-bright:#e4ddd0;--ink-dim:#b5ab9b;--muted:#8a8170;--faint:#857c6d;--bg:#0a0908;--panel:#100e0b;--surface-1:#0d0c0a;--surface-2:#161310;--surface-3:#14110d;--line:rgba(245,235,220,.08);--col-max:1160px;--col-pad:22px;--card-gap:22px;--card-pad:18px;--card-radius:12px;--body-lh:1.8}
   html,body{height:100%}
   body{background:var(--bg);color:var(--ink);font-family:'Schibsted Grotesk',sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;height:100vh;overflow:hidden}
 
 
   /* ── chat ── */
   .scroll{flex:1;overflow-y:auto;padding:26px 0 12px}
-  .thread{max-width:var(--col-max,896px);margin:0 auto;padding:0 var(--col-pad,22px)}
+  .thread{max-width:var(--col-max,1160px);margin:0 auto;padding:0 var(--col-pad,22px)}
   .msg{position:relative;box-sizing:border-box;display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;column-gap:8px;row-gap:8px;width:100%;margin:0 0 var(--card-gap,22px);padding:var(--card-pad,18px);border:1px solid rgba(var(--ink-rgb),.09);border-radius:var(--card-radius,12px);background:rgba(var(--ink-rgb),.022);overflow-wrap:anywhere}
   .av{width:15px;height:15px;border-radius:0;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:11px;margin:0;background:none}
   .msg .role-badge{grid-column:1;grid-row:1;justify-self:start;display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:3px 8px;border-radius:6px;border:1px solid transparent;font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.05em;line-height:1.2;white-space:nowrap;user-select:none} .msg.user .role-badge{background:var(--amber);color:var(--on-amber);border-color:rgba(var(--amber-rgb),.85)} .msg.assistant .role-badge{background:rgba(var(--amber-rgb),.12);color:var(--amber);border-color:rgba(var(--amber-rgb),.32)} .msg.system .role-badge{background:rgba(var(--ink-rgb),.08);color:var(--ink-dim);border-color:rgba(var(--ink-rgb),.2)} .msg .role-badge .av{display:inline-flex;align-items:center} .msg .body{grid-column:1/-1;grid-row:2;overflow-wrap:anywhere}
@@ -44,8 +44,8 @@
   @keyframes blink{50%{opacity:0}}
 
   /* ── composer ── */
-  .composer{border-top:1px solid var(--line);background:var(--surface-1);padding:14px 18px 18px;flex-shrink:0}
-  .cwrap{flex:1;min-width:0;min-height:52px;max-width:calc(var(--col-max,896px) - 2 * var(--col-pad,22px));margin:0 auto;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--line);border-radius:13px;padding:8px 8px 8px 16px;box-sizing:border-box} .cwrap>#input{flex:1 1 0;min-width:0;background:transparent;border:none;outline:none;resize:none;color:var(--ink-strong);font-family:'Schibsted Grotesk',sans-serif;font-size:15.5px;line-height:1.5;height:40px;min-height:40px;overflow-y:hidden;padding:8px 0;box-sizing:border-box}
+  .composer{border-top:1px solid var(--line);background:var(--surface-1);padding:14px var(--col-pad,22px) 18px;flex-shrink:0}
+  .cwrap{flex:1;min-width:0;min-height:52px;max-width:calc(var(--col-max,1160px) - 2 * var(--col-pad,22px));margin:0 auto;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--line);border-radius:13px;padding:8px 8px 8px 16px;box-sizing:border-box} .cwrap>#input{flex:1 1 0;min-width:0;background:transparent;border:none;outline:none;resize:none;color:var(--ink-strong);font-family:'Schibsted Grotesk',sans-serif;font-size:15.5px;line-height:1.5;height:40px;min-height:40px;overflow-y:hidden;padding:8px 0;box-sizing:border-box}
   .cwrap textarea{flex:1;min-width:0;background:transparent;border:none;outline:none;resize:none;color:var(--ink-strong);font-family:'Schibsted Grotesk',sans-serif;font-size:15.5px;line-height:1.5;padding:8px 0}
   .send{flex-shrink:0;width:38px;height:38px;border:none;border-radius:9px;background:var(--amber);color:var(--on-amber);cursor:pointer;font-size:17px;display:flex;align-items:center;justify-content:center;transition:.15s}
   /* F3.4 (docs/SPEC_convoy9.md): empty input keeps Send DISABLED, DIMMED,
@@ -53,8 +53,8 @@
      and made the button read as dead rather than waiting. The .55 alpha is
      the dimming; the hue stays the accent. */
   .send:disabled{background:rgba(var(--amber-rgb),.55);color:var(--faint);cursor:not-allowed}
-  .crow{max-width:calc(var(--col-max,896px) - 2 * var(--col-pad,22px));margin:0 auto;display:flex;align-items:center;gap:10px}
-.hint{max-width:calc(var(--col-max,896px) - 2 * var(--col-pad,22px));margin-left:auto;margin-right:auto;font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--faint);text-align:center}
+  .crow{max-width:calc(var(--col-max,1160px) - 2 * var(--col-pad,22px));margin:0 auto;display:flex;align-items:center;gap:10px}
+.hint{max-width:calc(var(--col-max,1160px) - 2 * var(--col-pad,22px));margin-left:auto;margin-right:auto;font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--faint);text-align:center}
 
   .empty{max-width:560px;margin:8vh auto 0;text-align:center;padding:0 24px}
   .empty h1{font-size:25px;font-weight:600;color:var(--ink-strong);letter-spacing:-0.02em}

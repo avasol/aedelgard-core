@@ -18,6 +18,7 @@
 - `v1.28.186-mind` — Source-Commit: 2c0125244f5dc87009307e306dbb48f755adc5a4
 - `v1.28.187-mind` — Source-Commit: c4d0f1adc9d1479cb52e5f7d46b3f328672295cc
 - `v1.28.188-mind` — Source-Commit: 91a2a510799dbca31ebbf976efb3120acb74a132
+- `v1.28.189-mind` — Source-Commit: 6ebdc9ef6cecda7f3fc4d965b25baaeca4b4afef
 - **Exporter:** [`scripts/export_public.py`](scripts/export_public.py) — deterministic `git archive` export with `export-ignore` rules and a pre-export hygiene scan.
 
 ## How this codebase is built
@@ -32,3 +33,4 @@ Aedelgard is built using Aedelgard itself ("dogfooding"):
 - **Why code comments cite `SPEC_*.md` files that are not in this repo:** Internal working specs, operational ledgers, and release-signing runbooks are excluded from the public export via `.gitattributes`. The authoritative public contracts live in `tests/`, [`docs/TERMINOLOGY.md`](docs/TERMINOLOGY.md), [`docs/THREE_BODIES.md`](docs/THREE_BODIES.md), [`docs/VERSIONS.md`](docs/VERSIONS.md), and the separately published [Aedelgard Mind Format](https://github.com/avasol/aedelgard-mind-format) (CC BY 4.0).
 - **Why `galadriel` appears in starter templates and skins:** `config/soul_templates/galadriel.md` and `tower/edge_widget/skins/galadriel/` are built-in starter templates and UI skins shipped with the product.
 - **Licensing of nested components:** Root [`LICENSE`](LICENSE) and [`tower/edge_widget/LICENSE`](tower/edge_widget/LICENSE) are MIT (`Copyright (c) 2026 Millenion AB`). Third-party dependencies and notices (including `pystray` LGPL-3.0) are documented in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- **Ideas adapted from MemPalace:** the recall rules in the Palace Protocol (question-driven recall, short queries, quote drawers verbatim, an empty search is not absence, conflicts go to the knowledge graph's current fact) are adapted in our own words from MemPalace's recall protocol (`skills/mempalace-recall/SKILL.md`, MIT, by Milla Jovovich, Ben Sigman and the MemPalace contributors). The steady conversation capture (`harness/convo_capture.py`) follows the cadence of MemPalace's own hooks (`mempalace/hooks_cli.py`: every 15 human messages, plus a catch-up at session end). Neither is imported as a skill: they live in the body's own code, readable by its person.
