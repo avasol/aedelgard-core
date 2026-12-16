@@ -41,9 +41,9 @@ def _check(**kw):
 def test_all_ready(tmp_path):
     r = _check(palace_path=str(tmp_path), scheduler=_Sched(_Loop()), tool_defs=[{}] * 42)
     assert r["ready"] is True
-    assert [c["name"] for c in r["checks"]] == ["memory", "dreams", "tools", "disk"]
+    assert [c["name"] for c in r["checks"]] == ["memory", "scheduler", "tools", "disk"]
     assert all(c["ok"] for c in r["checks"])
-    assert r["summary"] == "memory, dreams, tools and disk ready"
+    assert r["summary"] == "memory, scheduler, tools and disk ready"
     tools = r["checks"][2]
     assert tools["detail"] == "42 tools"
 
@@ -73,7 +73,7 @@ def test_no_tools_and_multiple_failures():
     assert r["ready"] is False
     assert r["checks"][2]["detail"] == "no tools"
     assert r["summary"].startswith("not ready: memory (")
-    assert "dreams (rhythms not running)" in r["summary"]
+    assert "scheduler (rhythms not running)" in r["summary"]
     assert r["summary"].endswith("tools (no tools)")
 
 
@@ -109,7 +109,7 @@ def test_api_readiness(tmp_path, monkeypatch):
     d = resp.get_json()
     assert set(d) >= {"ready", "checks", "summary"}
     names = [c["name"] for c in d["checks"]]
-    assert names == ["memory", "dreams", "tools", "disk"]
+    assert names == ["memory", "scheduler", "tools", "disk"]
     assert d["checks"][1]["ok"] is False  # no scheduler in this tower
     assert d["ready"] is False
 

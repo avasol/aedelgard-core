@@ -25,6 +25,11 @@
       "go": {
         "label": "Open Memory",
         "click": "aspMemory"
+      },
+      "when": {
+        "has_any": [
+          "steward_dreamer"
+        ]
       }
     },
     {

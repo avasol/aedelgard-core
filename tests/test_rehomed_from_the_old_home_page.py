@@ -144,7 +144,7 @@ FILES = {"config": [{"name": "SOUL.md", "size": 2048, "modified": "2026-11-20 09
 SCHED = {"heartbeat_enabled": True, "heartbeat_interval": 20, "valid_intervals": [5, 10, 20, 30]}
 
 
-def _shell(fn, scripts, api):
+def _shell(fn, scripts, api, steward_dreamer=False):
     base = {
         "/api/history": {"history": history()}, "/api/model": MODEL, "/api/drone": DRONE,
         "/api/drone/tide": {"at_work": 0, "stalled": 0, "groups": []},
@@ -162,7 +162,8 @@ def _shell(fn, scripts, api):
         page.wait_for_selector("#sigLead[data-state]")
         return fn(page)
     return open_page("chat.html", "/", wrapped, viewport=(1360, 950), api=base,
-                     ctx={"body_version": "t", "shell_version": "", "signal_scripts": ["signal-bar.js"] + scripts})
+                     ctx={"body_version": "t", "shell_version": "", "signal_scripts": ["signal-bar.js"] + scripts,
+                          "steward_dreamer": steward_dreamer})
 
 
 def test_the_mind_page_lists_the_minds_files_and_opens_one_read_only():
@@ -195,7 +196,8 @@ def test_the_mind_page_lists_the_minds_files_and_opens_one_read_only():
     assert editable == 0 and posts == [] and not overflow            # read only: nothing to type in, nothing sent
 
 
-def test_the_heartbeat_is_switched_and_paced_under_steward_and_dreamer():
+def test_the_heartbeat_is_switched_and_paced_under_memory():
+    """Steward & Dreamer switched off (the default): Memory's Heartbeat door holds the heartbeat alone."""
     posts, state = [], dict(SCHED)
 
     def sched(args, method="GET"):
@@ -212,6 +214,7 @@ def test_the_heartbeat_is_switched_and_paced_under_steward_and_dreamer():
                 state.update(heartbeat_enabled=body["enabled"], heartbeat_interval=body["interval"])
         page.on("request", on_request)
         page.locator("#triadTabs [data-pillar='memory']").click()
+        page.locator("#mayaSidebar [data-door='rhythms']").click()
         page.wait_for_selector("#rhHeartbeatSwitch")
         before = (page.locator("#rhHeartbeatSwitch").get_attribute("aria-checked"),
                   page.locator("#rhHeartbeatEvery").input_value(),
@@ -220,16 +223,19 @@ def test_the_heartbeat_is_switched_and_paced_under_steward_and_dreamer():
         page.wait_for_function("document.getElementById('rhHeartbeatEvery').value === '30' && !document.getElementById('rhHeartbeatEvery').disabled")
         page.locator("#rhHeartbeatSwitch").click()
         page.wait_for_selector("#rhHeartbeatSwitch[aria-checked='false']")
-        return before, page.locator("#rh-heartbeat").inner_text()
+        return (before, page.locator("#rh-heartbeat").inner_text(),
+                page.locator("#mayaSidebar [data-door='rhythms']").inner_text(),
+                page.locator("#mayaViewRhythms").inner_text())
     rhythms = {"rhythms": [{"key": "steward", "name": "Steward", "enabled": True, "times": "10:00/16:00 CET",
                             "explain": {}, "spend": {}}]}
-    (before, text), errors, _ = _shell(
+    (before, text, door, view), errors, _ = _shell(
         fn, ["signal-rhythms.js"],
         {"/api/scheduler/rhythms": rhythms, "/api/scheduler": sched, "/api/scheduler/heartbeat": beat})
     assert errors == []
     assert before == ("true", "20", ["5", "10", "20", "30"])
     assert posts == [{"enabled": True, "interval": 30}, {"enabled": False, "interval": 30}]
     assert "Off" in text
+    assert door == "Heartbeat" and "Steward" not in view and "Dreamer" not in view
 
 
 def test_a_body_without_a_scheduler_shows_no_heartbeat_card():
@@ -241,5 +247,6 @@ def test_a_body_without_a_scheduler_shows_no_heartbeat_card():
     rhythms = {"rhythms": [{"key": "steward", "name": "Steward", "enabled": True, "times": "10:00/16:00 CET",
                             "explain": {}, "spend": {}}]}
     count, errors, _ = _shell(fn, ["signal-rhythms.js"],
-                              {"/api/scheduler/rhythms": rhythms, "/api/scheduler": {"error": "Scheduler not available"}})
+                              {"/api/scheduler/rhythms": rhythms, "/api/scheduler": {"error": "Scheduler not available"}},
+                              steward_dreamer=True)
     assert errors == [] and count == 0

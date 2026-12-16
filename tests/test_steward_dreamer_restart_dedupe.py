@@ -10,6 +10,12 @@ from types import SimpleNamespace
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _steward_dreamer_switched_on(monkeypatch):
+    """These tests exercise Steward & Dreamer, which are off unless switched on."""
+    monkeypatch.setenv("AEDELGARD_STEWARD_DREAMER", "1")
+
+
 def _make_agent(tmp_path: Path):
     cfg = tmp_path / "config"
     mem = tmp_path / "memory"

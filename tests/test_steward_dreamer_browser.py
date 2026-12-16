@@ -78,7 +78,8 @@ def test_settings_door_toggles_steward_and_dreamer_with_sanctity():
         after_text = page.locator("#rhythmsCard").inner_text()
         return initial_text, after_text
 
-    (initial_text, after_text), errors, calls = open_page(fn, api=api, viewport=(1360, 950))
+    (initial_text, after_text), errors, calls = open_page(fn, api=api, viewport=(1360, 950),
+                                                         ctx={"steward_dreamer": True})
     assert errors == [], errors
     assert ("POST", "/api/scheduler/rhythms") in calls
     assert "Steward" in initial_text and "Dreamer" in initial_text

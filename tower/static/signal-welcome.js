@@ -270,7 +270,9 @@
       [["Soul", "Identity & Soul, then Choose a soul."],
        ["Steward & Dreamer", "under Memory, with their models, their spend and the heartbeat."],
        ["Look", "the cog, then Settings & help."],
-       ["Aedelgard key", "the cog, last item."]].forEach(function (row) {
+       ["Aedelgard key", "the cog, last item."]].filter(function (row) {
+        return row[0] !== "Steward & Dreamer" || !!document.querySelector("[data-steward-dreamer=on]");
+      }).forEach(function (row) {
         var li = h("li"); li.appendChild(h("b", "", row[0] + ": ")); li.appendChild(document.createTextNode(row[1]));
         list.appendChild(li);
       });

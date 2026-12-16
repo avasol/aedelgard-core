@@ -45,7 +45,8 @@ def test_extension_tools_are_offered_to_the_mind(tmp_path):
     assert names.count("say") == 1
 
 
-def test_no_extensions_tools_list_unchanged(tmp_path):
+def test_no_extensions_tools_list_unchanged(tmp_path, monkeypatch):
+    monkeypatch.setenv("AEDELGARD_STEWARD_DREAMER", "1")  # else thread_close is hidden too
     rt.reload(tmp_path, body=WIN)
     # Key-gated core abilities (council, images) are not extensions: they show
     # when the environment holds a key, so leave them out of the comparison.

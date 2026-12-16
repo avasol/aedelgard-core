@@ -105,7 +105,8 @@ def test_memory_opens_on_steward_and_dreamer_and_both_can_be_set():
         return first, after, active, marks, palace_frames
 
     out, errors, calls = open_page(fn, api=_api(client, panel, posts), viewport=(1360, 950),
-                                   ctx={"signal_scripts": ["signal-bar.js", "signal-rhythms.js"]})
+                                   ctx={"signal_scripts": ["signal-bar.js", "signal-rhythms.js"],
+                                        "steward_dreamer": True})
     first, after, active, marks, palace_frames = out
     assert errors == [], errors
     assert active == "rhythms" and palace_frames == 0

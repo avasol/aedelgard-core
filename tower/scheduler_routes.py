@@ -37,8 +37,27 @@ def _data_root(scheduler):
     return Path(scheduler.agent.memory.memory_dir).parent
 
 
+# Routes that only serve Steward & Dreamer. With the master switch off
+# (harness/steward_dreamer.switched_on) they answer 404, like any absent door.
+SWITCHED_ROUTES = ("/api/scheduler/rhythms", "/api/dreams", "/api/recall/dreams")
+
+
 def register_scheduler_routes(app: Flask, scheduler) -> None:
     """Register the scheduler's rhythm switchboard on ``app``."""
+
+    @app.before_request
+    def steward_dreamer_switched_off():
+        from harness.steward_dreamer import switched_on
+        if request.path in SWITCHED_ROUTES and not switched_on():
+            return jsonify({"error": "Steward & Dreamer are switched off on this body.",
+                            "steward_dreamer": False}), 404
+        return None
+
+    @app.context_processor
+    def steward_dreamer_flag():
+        """Pages hide every trace of Steward & Dreamer while the switch is off."""
+        from harness.steward_dreamer import switched_on
+        return {"steward_dreamer": switched_on()}
 
     @app.get("/api/scheduler/rhythms")
     def api_scheduler_rhythms_panel():

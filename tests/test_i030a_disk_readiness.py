@@ -90,7 +90,7 @@ def _disk(r):
 
 def test_disk_is_a_fourth_check_and_sits_last():
     r = _check()
-    assert [c["name"] for c in r["checks"]] == ["memory", "dreams", "tools", "disk"]
+    assert [c["name"] for c in r["checks"]] == ["memory", "scheduler", "tools", "disk"]
 
 
 def test_a_healthy_disk_is_ok_and_names_its_own_numbers(tmp_path):
@@ -200,7 +200,7 @@ def test_the_real_filesystem_is_actually_measured(tmp_path):
 
 def test_summary_names_every_check_when_all_are_well(tmp_path):
     r = _check(palace_path=str(tmp_path))
-    assert r["summary"] == "memory, dreams, tools and disk ready"
+    assert r["summary"] == "memory, scheduler, tools and disk ready"
     assert r["ready"] is True
 
 

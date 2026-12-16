@@ -1,11 +1,11 @@
 {
-  "version": "1.28.189-mind",
-  "name": "Wider Tower conversation column & readable Markdown tables",
-  "codename": "Wider Tower conversation column & readable Markdown tables",
+  "version": "1.28.190-mind",
+  "name": "Steward & Dreamer switched off behind one env flag",
+  "codename": "Steward & Dreamer switched off behind one env flag",
   "date": "2026-12-16",
-  "summary": "Widens the Tower /chat conversation column and composer from 896px to 1160px on desktop and stops wide hashes or URLs in Markdown tables from crushing short label columns mid-word.",
+  "summary": "Switches Steward and Dreamer off and out of sight by default behind AEDELGARD_STEWARD_DREAMER=1 without deleting any code, simplifying Memory to Heartbeat and removing autonomous rhythm routes and UI.",
   "lines": [
-    "Widens the Tower /chat conversation column (--col-max) and composer from 896px to 1160px across all built-in liveries and companion sheets, aligning .composer horizontal padding to --col-pad (#80).",
-    "Fixes Markdown table cell wrapping in /chat (.msg .body th/td use overflow-wrap: break-word with word-break: normal, while nested code uses overflow-wrap: anywhere) so long SHAs and URLs wrap cleanly without crushing adjacent label columns (#80)."
+    "Switches Steward and Dreamer loops, routes (/api/scheduler/rhythms, /api/dreams, /api/recall/dreams -> 404), thread_close tool, and all Dreams/Rhythms UI surfaces off unless AEDELGARD_STEWARD_DREAMER=1 is set (#81).",
+    "Simplifies Memory's rhythm door to Heartbeat (heartbeat card only) and opens Memory directly on the Palace while keeping all Steward & Dreamer code intact behind the switch (#81)."
   ]
 }

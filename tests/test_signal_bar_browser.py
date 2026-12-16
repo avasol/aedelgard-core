@@ -366,7 +366,8 @@ def _open_shell(fn, viewport=(1280, 900)):
     def wrapped(page):
         page.wait_for_selector("#sigLead[data-state]")
         return fn(page)
-    return open_page("chat.html", "/", wrapped, ctx={"body_version": "t", "shell_version": "", "signal_scripts": SHELL_SCRIPTS},
+    return open_page("chat.html", "/", wrapped, ctx={"body_version": "t", "shell_version": "", "signal_scripts": SHELL_SCRIPTS,
+                                                    "steward_dreamer": True},
                      api=api, viewport=viewport, init_script=INIT)
 
 

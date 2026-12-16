@@ -612,7 +612,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     <button type="button" data-door="your_mind" data-pillar="mind">Identity &amp; Soul</button>
     <button type="button" data-door="prompt_studio" data-pillar="mind">Prompt Studio</button>
     <button type="button" data-door="connections" data-pillar="mind">Brain &amp; Drone</button>
-    <button type="button" data-door="rhythms" data-pillar="memory" hidden>Steward &amp; Dreamer</button>
+    <button type="button" data-door="rhythms" data-pillar="memory"{% if steward_dreamer %} data-steward-dreamer="on"{% endif %} hidden>{% if steward_dreamer %}Steward &amp; Dreamer{% else %}Heartbeat{% endif %}</button>
     <button type="button" data-door="palace" data-pillar="memory" hidden>Palace</button>
     <button type="button" data-door="memory" data-pillar="memory" hidden>Timeline &amp; Recall</button>
     <button type="button" data-door="backup" data-pillar="memory" hidden>Vault &amp; Backups</button>
@@ -666,7 +666,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         <button type="button" class="tb-btn" id="quitBody" title="Stop the body without the tray. Use this if the menu-bar icon is missing — then relaunch from Applications.">⏻ Quit Aedelgard</button>
       </div>
     </div>
-    <div class="ephemeral" id="statusLine" role="status"><span class="sl-dot" id="slDot"></span><span id="slOnline">…</span><span aria-hidden="true">·</span><span id="slHost" title="conversation, memory, and dreams live on this disk — nothing leaves this machine except what you send to your chosen brain."></span><span aria-hidden="true">·</span><span id="slReady">checking…</span><span aria-hidden="true">·</span><span id="slWhose"></span><button type="button" id="slMore" aria-label="Open the status report" title="Open the status report">›</button></div>
+    <div class="ephemeral" id="statusLine" role="status"><span class="sl-dot" id="slDot"></span><span id="slOnline">…</span><span aria-hidden="true">·</span><span id="slHost" title="conversation{% if steward_dreamer %}, memory, and dreams{% else %} and memory{% endif %} live on this disk — nothing leaves this machine except what you send to your chosen brain."></span><span aria-hidden="true">·</span><span id="slReady">checking…</span><span aria-hidden="true">·</span><span id="slWhose"></span><button type="button" id="slMore" aria-label="Open the status report" title="Open the status report">›</button></div>
 
     <!-- The unfold: on the body there is no locked state — the mind is yours. -->
     <div class="ae-menu" id="aeMenu" role="menu" aria-label="Aedelgard">
@@ -676,7 +676,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       <div class="ae-mrunes" title="導 · करुणा · 誠 · 冒 · 助 · विवेक">導 · करुणा · 誠 · 冒 · 助 · विवेक</div>
     </div>
     <!-- The cog holds setup and config only. These openers are never shown: the panels (and the Memory door) are wired to them, and each opens from its own page now. -->
-    <div id="aeOpeners" hidden><div class="ae-item" id="aspChat"><div class="ae-ico">❯</div><div class="ae-it"><b>Converse</b><span>speak with your mind — woven into memory</span></div></div><div class="ae-item" id="aspMemory"><div class="ae-ico">▦</div><div class="ae-it"><b>Memory</b><span>inspect, search, and export what your mind keeps</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspMedia" onclick="window.location.href='/media'"><div class="ae-ico">▣</div><div class="ae-it"><b>Media</b><span>everything your mind made or was given, by day</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspSoul"><div class="ae-ico">❋</div><div class="ae-it"><b>Soul</b><span>see who your mind is — and choose its schools</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspSkills"><div class="ae-ico">⚒</div><div class="ae-it"><b>Skills</b><span>procedural playbooks — and the constitution beneath them</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspScars"><div class="ae-ico">&#129657;</div><div class="ae-it"><b>Scars</b><span>gates earned by failure - and the skills they drafted, awaiting your blessing</span></div><span class="ae-soon live" id="scarBadge">live</span></div><div class="ae-item" id="aspDreams"><div class="ae-ico">🌙</div><div class="ae-it"><b>Dreams</b><span id="dreamSub">the mind turns ideas over between conversations</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspWorkspace" onclick="var d=document.querySelector('#mayaSidebar [data-door=mission]');if(d)d.click();"><div class="ae-ico">*</div><div class="ae-it"><b>Mission &amp; Workspace</b><span>mission, decision and agreement workspace</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspPromptStudio" onclick="var d=document.querySelector('#mayaSidebar [data-door=prompt_studio]');if(d)d.click();"><div class="ae-ico">+</div><div class="ae-it"><b>Prompt Studio</b><span>inspect and toggle prompt layers</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspFeedback"><div class="ae-ico">✉</div><div class="ae-it"><b>Feedback</b><span>report an issue, want, or thought to Aedelgard</span></div></div><div class="ae-item" id="aspStatus"><div class="ae-ico">⌖</div><div class="ae-it"><b>Status</b><span>the body testifies — brain, context, ledger, rhythms</span></div><span class="ae-soon live">live</span></div></div>
+    <div id="aeOpeners" hidden><div class="ae-item" id="aspChat"><div class="ae-ico">❯</div><div class="ae-it"><b>Converse</b><span>speak with your mind — woven into memory</span></div></div><div class="ae-item" id="aspMemory"><div class="ae-ico">▦</div><div class="ae-it"><b>Memory</b><span>inspect, search, and export what your mind keeps</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspMedia" onclick="window.location.href='/media'"><div class="ae-ico">▣</div><div class="ae-it"><b>Media</b><span>everything your mind made or was given, by day</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspSoul"><div class="ae-ico">❋</div><div class="ae-it"><b>Soul</b><span>see who your mind is — and choose its schools</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspSkills"><div class="ae-ico">⚒</div><div class="ae-it"><b>Skills</b><span>procedural playbooks — and the constitution beneath them</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspScars"><div class="ae-ico">&#129657;</div><div class="ae-it"><b>Scars</b><span>gates earned by failure - and the skills they drafted, awaiting your blessing</span></div><span class="ae-soon live" id="scarBadge">live</span></div>{% if steward_dreamer %}<div class="ae-item" id="aspDreams"><div class="ae-ico">🌙</div><div class="ae-it"><b>Dreams</b><span id="dreamSub">the mind turns ideas over between conversations</span></div><span class="ae-soon live">live</span></div>{% endif %}<div class="ae-item" id="aspWorkspace" onclick="var d=document.querySelector('#mayaSidebar [data-door=mission]');if(d)d.click();"><div class="ae-ico">*</div><div class="ae-it"><b>Mission &amp; Workspace</b><span>mission, decision and agreement workspace</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspPromptStudio" onclick="var d=document.querySelector('#mayaSidebar [data-door=prompt_studio]');if(d)d.click();"><div class="ae-ico">+</div><div class="ae-it"><b>Prompt Studio</b><span>inspect and toggle prompt layers</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspFeedback"><div class="ae-ico">✉</div><div class="ae-it"><b>Feedback</b><span>report an issue, want, or thought to Aedelgard</span></div></div><div class="ae-item" id="aspStatus"><div class="ae-ico">⌖</div><div class="ae-it"><b>Status</b><span>the body testifies — brain, context, ledger, rhythms</span></div><span class="ae-soon live">live</span></div></div>
   </div>
 
   <div class="stage" id="stage">
@@ -3588,7 +3588,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
   })();
 
   // ── dreams: only the count — the screen tempts; the mind reveals ──
-  fetch('/api/dreams').then(function(r){return r.json();}).then(function(d){
+  if(document.getElementById('dreamSub')) fetch('/api/dreams').then(function(r){return r.json();}).then(function(d){
     if(d&&d.count){ var el=document.getElementById('dreamSub');
       if(el) el.textContent='the mind has turned over '+d.count+' quiet thread'+(d.count===1?'':'s')+' — ask it about them'; }
   }).catch(function(){});
@@ -4461,7 +4461,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
 </div>
 
 <!-- Dreams panel: the schedule, the count — never the content. -->
-<div class="mem-ovl" id="dreamOvl">
+{% if steward_dreamer %}<div class="mem-ovl" id="dreamOvl">
   <div class="mem-box">
     <div class="mem-head">
       <b>Dreams</b>
@@ -4474,7 +4474,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       <div class="mem-row"><button class="mem-btn ok" id="dreamAsk">ask the mind about its dreams</button></div>
     </div>
   </div>
-</div>
+</div>{% endif %}
 
 <!-- THE ORACLE MODAL — /supreme (v0.25.16) -->
 <div class="oracle-ovl" id="oracleOvl">

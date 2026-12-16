@@ -100,7 +100,8 @@ def _open(fn, *, viewport=(1360, 950), cloud_key=False, spoken=False, panel=PANE
         page.wait_for_selector("#sigLead[data-state]")
         return fn(page)
     out, errors, _ = open_page("chat.html", "/", wrapped, api=api, viewport=viewport, init_script=INIT,
-                               ctx={"body_version": "t", "shell_version": "", "signal_scripts": SCRIPTS})
+                               ctx={"body_version": "t", "shell_version": "", "signal_scripts": SCRIPTS,
+                                    "steward_dreamer": True})
     return out, errors, root, client, posts
 
 

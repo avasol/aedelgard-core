@@ -18,6 +18,12 @@ AEDELGARD_REFLECTION seed the defaults on first boot; afterwards
 config/scheduler_state.json is the truth, and `apply_rhythms()` flips either
 one live.
 
+THE SWITCH (2026-12-16): both rhythms are OFF, and out of sight, unless
+AEDELGARD_STEWARD_DREAMER=1. Off means no loop starts, no tick runs, no model
+is called, and the Tower shows neither of them. The code, the persisted
+toggles and models, ambient_state.json and the palace are left exactly as they
+are, so turning the switch back on restores them as they were.
+
 Nothing here imports `harness.scheduler` at module-import time — the Scheduler
 object is passed in as `scheduler`, so the two modules never form a cycle.
 """
@@ -62,6 +68,7 @@ SLOT_GRACE_SEC = 600
 STEWARD_ENV = "AEDELGARD_STEWARD"
 DREAMER_ENV = "AEDELGARD_REFLECTION"
 FALSY = ("0", "false", "off", "no")
+SWITCH_ENV = "AEDELGARD_STEWARD_DREAMER"
 
 
 def env_flag(name: str, default: bool = True) -> bool:
@@ -70,6 +77,21 @@ def env_flag(name: str, default: bool = True) -> bool:
     if raw is None:
         return default
     return raw.strip().lower() not in FALSY
+
+
+def switched_on() -> bool:
+    """The one switch over both rhythms (SWITCH_ENV). OFF unless set truthy."""
+    return env_flag(SWITCH_ENV, False)
+
+
+# The Dreamer's own tool: not advertised, and refused if called, while switched off.
+SWITCHED_TOOLS = frozenset({"thread_close"})
+OFF_NOTE = "Steward & Dreamer are switched off on this body; there is no dream thread to set down."
+
+
+def hide_switched_tools(defs) -> list:
+    """`defs` as a new list, without the Dreamer's tool while switched off."""
+    return list(defs) if switched_on() else [t for t in defs if t.get("name") not in SWITCHED_TOOLS]
 
 
 def coerce_flag(value, fallback: bool) -> bool:
@@ -111,8 +133,11 @@ def rhythm_status(scheduler, now_cet: datetime) -> dict:
     """The Steward/Dreamer slice of `Scheduler.get_status()`.
 
     Two rhythms with two toggles and two disjoint schedules. A rhythm that is
-    switched OFF reports no next slot (nothing will fire).
+    switched OFF reports no next slot (nothing will fire). With the master
+    switch off, the two rhythms are not reported at all.
     """
+    if not switched_on():
+        return {"steward_dreamer": False}
     steward_on = bool(getattr(scheduler, "steward_enabled", True))
     dreamer_on = bool(getattr(scheduler, "dreamer_enabled", True))
     steward_next = next_slot_at(STEWARD_TIMES, now_cet) if steward_on else None
@@ -126,6 +151,8 @@ def rhythm_status(scheduler, now_cet: datetime) -> dict:
         "dreamer_next_at": dreamer_next.isoformat() if dreamer_next else None,
         "steward_model": getattr(scheduler, "steward_model", None),
         "dreamer_model": getattr(scheduler, "dreamer_model", None),
+        # Kept for older Tower panes / scripts that still read the old key.
+        "reflection_times": "11:00/14:00/17:00/20:00 CET (workdays, silent — palace only)",
     }
 
 
@@ -163,7 +190,12 @@ def apply_rhythms(scheduler, steward_enabled: bool | None = None,
     switched OFF is NOT cancelled mid-tick — the loop notices the flag on its
     next iteration, so an in-flight housekeeping turn is never guillotined
     (same discipline as set_heartbeat).
+
+    With the master switch off nothing changes: the persisted choices wait.
     """
+    if not switched_on():
+        log.info("Rhythms not set: Steward & Dreamer are switched off.")
+        return
     if steward_enabled is not None:
         scheduler.steward_enabled = bool(steward_enabled)
     if dreamer_enabled is not None:
@@ -271,7 +303,11 @@ def start_rhythm_loops(scheduler):
     start() — a restart seam, or a Tower toggle racing the boot — never spawns a
     second wake. The loops themselves re-read their toggle every iteration, so a
     rhythm switched ON later via `set_rhythms()` (or the Tower) starts without help.
+    With the master switch off, neither loop is started.
     """
+    if not switched_on():
+        log.info(f"Steward & Dreamer switched off ({SWITCH_ENV} not set): no loops started.")
+        return
     for attr, enabled, factory, label in (
         ("_steward_task", getattr(scheduler, "steward_enabled", True),
          scheduler._steward_loop, "Steward rhythm started (housekeeping, silent)."),
@@ -295,6 +331,8 @@ def ensure_rhythm_loops(scheduler):
     its toggle each iteration and idles out. Safe to call from inside the event
     loop or from a Flask thread (via the captured loop).
     """
+    if not switched_on():
+        return
     try:
         current = asyncio.current_task()
         running = asyncio.get_running_loop()
@@ -647,6 +685,8 @@ async def steward_routine(scheduler):
     The response is never sent to Discord; only the palace side effects (and
     the housekeeping itself) matter.
     """
+    if not switched_on():
+        return
     log.info("Steward routine starting (silent housekeeping)...")
 
     await scheduler._send_agent_silent(
@@ -667,6 +707,8 @@ async def reflection_routine(scheduler):
     to the Steward (STEWARD_TIMES). What remains here is thought — the thread of
     attention that compounds between conversations.
     """
+    if not switched_on():
+        return
     log.info("Reflection routine starting (silent, off duty)...")
 
     # Continuity of attention — the "dreams": surface the rolling thread so this
