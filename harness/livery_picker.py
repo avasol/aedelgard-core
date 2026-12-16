@@ -65,7 +65,7 @@ class LiveryPickerStore:
             "--warn": "#e8c987", "--warn-rgb": "232,201,135",
             "--bad": "#d98a8a", "--bad-rgb": "217,138,138",
             "--ink-rgb": "245,235,220", "--line": "rgba(245,235,220,.08)",
-            "--col-max": "896px",
+            "--col-max": "1160px",
         },
         # cool night sky, pale ink, a lavender-silver accent
         "starlight-silver": {
@@ -78,7 +78,7 @@ class LiveryPickerStore:
             "--warn": "#c8c4f0", "--warn-rgb": "200,196,240",
             "--bad": "#e09ab0", "--bad-rgb": "224,154,176",
             "--ink-rgb": "232,230,245", "--line": "rgba(232,230,245,.09)",
-            "--col-max": "896px",
+            "--col-max": "1160px",
         },
         # deep woodland, soft green ink, a moss accent
         "forest-moss": {
@@ -91,7 +91,7 @@ class LiveryPickerStore:
             "--warn": "#d4cf92", "--warn-rgb": "212,207,146",
             "--bad": "#df9a8e", "--bad-rgb": "223,154,142",
             "--ink-rgb": "225,240,225", "--line": "rgba(225,240,225,.09)",
-            "--col-max": "896px",
+            "--col-max": "1160px",
         },
     }
 

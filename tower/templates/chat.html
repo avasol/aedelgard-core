@@ -573,9 +573,10 @@
 .rung.on{color:var(--ok)}
 .forge-list{margin-top:12px;overflow-y:auto;max-height:calc(100vh - 320px)}
 .helm-btn{width:100%;margin-top:10px;box-sizing:border-box}
-.msg .body table{border-collapse:collapse;margin:10px 0;font-size:.92em}
-.msg .body th,.msg .body td{border:1px solid rgba(var(--ink-rgb),.14);padding:5px 10px;
+.msg .body table{width:100%;border-collapse:collapse;margin:10px 0;font-size:.92em}
+.msg .body th,.msg .body td{border:1px solid rgba(var(--ink-rgb),.14);padding:5px 10px;overflow-wrap:break-word;word-break:normal;
   text-align:left;vertical-align:top}
+.msg .body td code,.msg .body th code{overflow-wrap:anywhere}
 .msg .body th{color:var(--amber);font-weight:600;background:rgba(var(--ink-rgb),.04)}
 .msg .body tr:nth-child(even) td{background:rgba(var(--ink-rgb),.025)}
 #thread a{text-decoration:underline;text-underline-offset:2px}

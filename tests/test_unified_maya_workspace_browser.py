@@ -228,7 +228,7 @@ def test_chat_true_two_column_maya_layout_and_in_place_canvas_in_chromium():
             assert geom["kb"]["x"] >= geom["sb"]["width"] - 1, f".keybar overlaps #mayaSidebar: {geom['kb']} vs {geom['sb']}"
             assert geom["st"]["x"] >= geom["sb"]["width"] - 1, f"#stage overlaps #mayaSidebar: {geom['st']} vs {geom['sb']}"
             assert geom["canopy"]["x"] >= geom["sb"]["width"] - 1, f"#headingCanopy overlaps #mayaSidebar: {geom['canopy']} vs {geom['sb']}"
-            assert 848 <= geom["msg"]["width"] <= 856
+            assert 1112 <= geom["msg"]["width"] <= 1120
             assert abs(geom["msg"]["leftInMain"] - geom["msg"]["rightInMain"]) <= 2
 
             # 2. Switch to Mission door in-place inside the main canvas (under Mind pillar)

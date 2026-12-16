@@ -152,7 +152,7 @@ def test_sheet_declares_layout_and_spacing_token_scale():
     assert m, "missing :root block in aedelgard-chat.css"
     root_vars = m.group(1)
     expected = {
-        "--col-max": "896px",
+        "--col-max": "1160px",
         "--col-pad": "22px",
         "--card-gap": "22px",
         "--card-pad": "18px",
@@ -233,21 +233,26 @@ def test_layout_centered_852px_column_at_1120_and_1280_viewports():
         });
         return {vw, sbWidth, cpWidth: cp.width, ccWidth: cc.width, crow: {left: crow.left, right: crow.right, width: crow.width}, cards};
     }"""
-    for vw, vh in ((1120, 1404), (1280, 900)):
+    for vw, vh in ((1120, 1404), (1280, 900), (1600, 900)):
         data, errors = _run(lambda p: p.evaluate(probe_js), width=vw, height=vh)
         assert errors == [], errors
         sb_w = data["sbWidth"]
         assert data["cpWidth"] == 0, f"cachepanel should be 0px wide on default load at {vw}px, got {data['cpWidth']}"
         assert abs(data["ccWidth"] - (vw - sb_w)) <= 2, f"chatcol should span main column ({vw - sb_w}px), got {data['ccWidth']}"
+        expected_w = min(1160, data["ccWidth"]) - 44
         for c in data["cards"]:
-            assert 848 <= c["width"] <= 856, f"card width at {vw}px should be ~852px, got {c['width']}"
+            assert abs(c["width"] - expected_w) <= 6, (
+                f"card width at {vw}px should be ~{expected_w}px, got {c['width']}"
+            )
             left_gutter = c["left"] - sb_w
             right_gutter = vw - c["right"]
             assert abs(left_gutter - right_gutter) <= 2, (
                 f"card not centered in main column at {vw}px: left={left_gutter}, right={right_gutter}"
             )
         crow = data["crow"]
-        assert 848 <= crow["width"] <= 856, f"composer .crow width at {vw}px should be ~852px, got {crow['width']}"
+        assert abs(crow["width"] - expected_w) <= 6, (
+            f"composer .crow width at {vw}px should be ~{expected_w}px, got {crow['width']}"
+        )
         assert abs((crow["left"] - sb_w) - (vw - crow["right"])) <= 2, (
             f"composer .crow not centered in main column at {vw}px: left={crow['left'] - sb_w}, right={vw - crow['right']}"
         )
