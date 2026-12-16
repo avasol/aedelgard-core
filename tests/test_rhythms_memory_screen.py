@@ -39,6 +39,12 @@ CATALOGUE = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _steward_dreamer_switched_on(monkeypatch):
+    """These tests exercise Steward & Dreamer, which are off unless switched on."""
+    monkeypatch.setenv("AEDELGARD_STEWARD_DREAMER", "1")
+
+
 def _agent(tmp_path: Path, provider_name="anthropic", model="claude-fable-5-2"):
     cfg, mem = tmp_path / "config", tmp_path / "memory"
     cfg.mkdir(exist_ok=True)

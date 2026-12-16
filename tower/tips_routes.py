@@ -27,13 +27,16 @@ def register_tips(app, agent) -> None:
         return Path(mem).resolve().parent if isinstance(mem, (str, Path)) else dotenv().resolve().parent
 
     def facts() -> set:
-        """The key slots this body holds, plus "aedk" when it has an Aedelgard key."""
+        """The key slots this body holds, plus "aedk" when it has an Aedelgard key,
+        plus "steward_dreamer" while those two rhythms are switched on."""
+        from harness.steward_dreamer import switched_on
+        rhythms = {"steward_dreamer"} if switched_on() else set()
         try:
             st = keychain.state(dotenv(), data_root())
         except (ValueError, OSError):
-            return set()
+            return rhythms
         held = {k["slot"] for k in st["brains"] + st["capabilities"] if k["has_key"]}
-        return held | ({"aedk"} if st["aedk"]["present"] else set())
+        return held | rhythms | ({"aedk"} if st["aedk"]["present"] else set())
 
     @app.route("/api/tips/next", methods=["GET"])
     def api_tips_next():

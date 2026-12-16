@@ -339,7 +339,8 @@ def _build_agreement(data_root: Path, scheduler: Any, agent: Any = None) -> dict
             checks = []
 
     # Ensure we have 4 checks with correct names
-    expected_names = ["memory", "dreams", "tools", "disk"]
+    from harness.readiness import _rhythms_name
+    expected_names = ["memory", _rhythms_name(), "tools", "disk"]
     completion_checks = []
     for name in expected_names:
         entry = next((c for c in checks if c.get("name") == name), None)

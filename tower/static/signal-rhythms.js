@@ -253,7 +253,8 @@
     sel.addEventListener("change", function () { send(on); });
     head.appendChild(names); head.appendChild(sw);
     c.appendChild(head);
-    c.appendChild(h("p", "rh-foot", "A check-in the mind starts by itself at this interval, apart from the Steward and the Dreamer. " +
+    c.appendChild(h("p", "rh-foot", "A check-in the mind starts by itself at this interval" +
+      (stewardDreamer() ? ", apart from the Steward and the Dreamer. " : ". ") +
       "The goodnight at 21:00 switches it off."));
     c.appendChild(sel);
     slot.appendChild(c);
@@ -301,10 +302,24 @@
       .then(function (d) { draw(host, d); });
   }
 
+  // Steward & Dreamer switched off (chat.html's rhythms door carries no data-steward-dreamer):
+  // this door shows the heartbeat alone.
+  function stewardDreamer() {
+    return !!document.querySelector("[data-steward-dreamer=on]");
+  }
+
   function mount(host) {
     if (!host) return;
     if (!document.getElementById("aeRhythmsCss")) {
       var st = h("style"); st.id = "aeRhythmsCss"; st.textContent = CSS; document.head.appendChild(st);
+    }
+    if (!stewardDreamer()) {
+      host.appendChild(h("h2", "mwc-title", "Heartbeat"));
+      var only = h("div", "rh"); only.id = "aeRhythmsView"; host.appendChild(only);
+      var beat = h("div"); only.appendChild(beat);
+      fetch("/api/scheduler").then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (s) { heartbeatCard(beat, s); }).catch(function () {});
+      return;
     }
     host.appendChild(h("h2", "mwc-title", "Steward & Dreamer"));
     var root = h("div", "rh"); root.id = "aeRhythmsView";

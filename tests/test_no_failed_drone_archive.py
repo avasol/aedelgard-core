@@ -19,11 +19,13 @@ def _git(*args: str, cwd: Path = ROOT) -> subprocess.CompletedProcess:
 
 
 def test_no_new_failed_drone_archive_commits_on_branch():
-    log = _git("log", "--format=%h %s").stdout.splitlines()
+    # Full hashes: git lengthens %h as the repository grows (7 -> 8 chars on CI
+    # on 2026-12-16), which once let the grandfathered pair stop matching.
+    log = _git("log", "--format=%H %s").stdout.splitlines()
     bad = [
         line for line in log
         if _FAILED.match(line.split(" ", 1)[1] if " " in line else "")
-        and line.split(" ", 1)[0] not in GRANDFATHERED
+        and not line.startswith(tuple(GRANDFATHERED))
     ]
     assert bad == [], f"failed drone archive commit(s) on this branch: {bad}"
 

@@ -160,7 +160,10 @@
     if (!sidebar || !canvas) return;
 
     // The pillar's own default door, opened in-place when a pillar is chosen.
-    var PILLAR_DEFAULT_DOOR = { mind: "workspace", memory: "rhythms", knowledge: "skills" };
+    // Steward & Dreamer switched off (chat.html's rhythms door carries no data-steward-dreamer):
+    // that door holds only the heartbeat, so Memory opens on the Palace.
+    var STEWARD_DREAMER = !!document.querySelector("[data-steward-dreamer=on]");
+    var PILLAR_DEFAULT_DOOR = { mind: "workspace", memory: STEWARD_DREAMER ? "rhythms" : "palace", knowledge: "skills" };
 
     function setDoorActive(door) {
       sidebar.querySelectorAll("[data-door]").forEach(function (b) {
@@ -549,7 +552,7 @@
       // change one rhythm and re-draws from the body's own answer. The dream
       // threads themselves are never shown here: what the Dreamer turns over is
       // shared only in conversation.
-      var rc = card(w, "Autonomous Rhythms"); rc.id = "rhythmsCard";
+      var rc = card(w, "Autonomous Rhythms"); rc.id = "rhythmsCard"; rc.hidden = !STEWARD_DREAMER;
       rc.appendChild(h("p", "mwc-note", "Steward keeps the body's silent housekeeping; Dreamer turns ideas over in quiet threads. They run on separate scheduled ticks. Dream content is never shown here — it is shared only in conversation."));
       var rBody = h("div", "mwc-stack"); rc.appendChild(rBody);
       function drawRhythms(st) {
@@ -582,7 +585,7 @@
         });
         if (!rhythms.length) rBody.appendChild(h("p", "mwc-note", "The body did not report its rhythms."));
       }
-      getJSON("/api/scheduler").then(drawRhythms)
+      if (STEWARD_DREAMER) getJSON("/api/scheduler").then(drawRhythms)
         .catch(function () { rBody.textContent = "The body did not answer."; });
       var help = card(w, "Help"), hRow = h("div", "mwc-row"); help.appendChild(hRow);
       [["Send feedback", "feedback"], ["Body status", "status"]].forEach(function (b) {

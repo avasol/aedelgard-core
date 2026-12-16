@@ -111,7 +111,8 @@ def test_api_recall_serves_one_turn():
     assert client.post("/api/recall?turn=t1").status_code == 405
 
 
-def test_api_recall_dreams_is_reflection_only_ids_only():
+def test_api_recall_dreams_is_reflection_only_ids_only(monkeypatch):
+    monkeypatch.setenv("AEDELGARD_STEWARD_DREAMER", "1")
     agent, client = _client()
     agent.recall.record(turn="t1", channel="tower", query="kettle", hits=HITS)
     agent.recall.record(turn="r1", channel="reflection", query="a private thought", hits=HITS)

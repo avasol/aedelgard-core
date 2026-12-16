@@ -18,7 +18,8 @@ from _tower_page import open_page
 
 STEWARD = {"channel": "steward", "name": "Steward", "turn_id": "turn-steward"}
 DREAMER = {"channel": "reflection", "name": "Dreamer", "turn_id": "turn-dreamer"}
-SCRIPTS = {"signal_scripts": ["signal-bar.js", "signal-rhythms.js", "signal-background.js"]}
+SCRIPTS = {"signal_scripts": ["signal-bar.js", "signal-rhythms.js", "signal-background.js"],
+           "steward_dreamer": True}
 
 
 def _api(state):

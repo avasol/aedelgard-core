@@ -17,6 +17,7 @@ from .file_edit import (
     edit_file as _edit_file,
 )
 from . import line_endings as _line_endings
+from . import steward_dreamer as _sd  # thread_close is the Dreamer's (off unless switched on)
 from .tool_coerce import coerce_tool_inputs
 
 log = logging.getLogger("aedelgard.tools")
@@ -923,9 +924,9 @@ def visible_tool_definitions() -> list:
     palace tools are not advertised at all, so the agent cannot reach for memory
     it has been told to forget."""
     if palace_disabled():
-        defs = [t for t in TOOL_DEFINITIONS if t["name"] not in _PALACE_TOOL_NAMES]
+        defs = [t for t in _sd.hide_switched_tools(TOOL_DEFINITIONS) if t["name"] not in _PALACE_TOOL_NAMES]
     else:
-        defs = list(TOOL_DEFINITIONS)
+        defs = _sd.hide_switched_tools(TOOL_DEFINITIONS)
     # Key-gated abilities: no key, no tool (not advertised at all). Evaluated
     # on every call so a key set at runtime takes effect immediately.
     try:
@@ -1247,7 +1248,7 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
         return (f"🧭 Compass cleared — corridor `{c['slug']}` closed and kept "
                 "as history. Drifting is allowed. Announce this in your reply.")
     elif name == "thread_close":
-        return _thread_close(inputs, conversation)
+        return _thread_close(inputs, conversation) if _sd.switched_on() else _sd.OFF_NOTE
     elif name == "palace_add_drawer":
         from . import palace, palace_io
         _kw = dict(content=inputs["content"], topic=inputs.get("topic"),

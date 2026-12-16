@@ -77,8 +77,11 @@ def register_palace(app, agent, scheduler):
     def palace_page():
         # Plug-ins are discovered, never listed: dropping tower/static/palace-<name>.js
         # in is the whole installation (docs/SPEC_palace_convoy.md §0).
+        # The Dreams arcs stay out while Steward & Dreamer are switched off.
+        from harness.steward_dreamer import switched_on
+        hidden = {"palace-3d.js"} | (set() if switched_on() else {"palace-dreams.js"})
         plugins = sorted(p.name for p in Path(app.static_folder).glob("palace-*.js")
-                         if p.name != "palace-3d.js")
+                         if p.name not in hidden)
         return render_template("palace.html", plugins=plugins)
 
     def _palace_map_call(fn, *args, vectors=False, **kw):

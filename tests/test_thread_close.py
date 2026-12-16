@@ -25,6 +25,12 @@ from harness import tools  # noqa: E402
 from harness.ambient import AmbientState  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _steward_dreamer_switched_on(monkeypatch):
+    """These tests exercise Steward & Dreamer, which are off unless switched on."""
+    monkeypatch.setenv("AEDELGARD_STEWARD_DREAMER", "1")
+
+
 def _names():
     return {t["name"] for t in tools.TOOL_DEFINITIONS}
 

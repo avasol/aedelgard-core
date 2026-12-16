@@ -506,7 +506,7 @@
     var files = section("mind-files", "doc", "Files");
 
     [identity, prompt, skills, lessons, files].forEach(function (s) { root.appendChild(s.el); });
-    root.appendChild(moved);
+    if (document.querySelector("[data-steward-dreamer=on]")) root.appendChild(moved);
     host.appendChild(root);
 
     getJSON("/api/next-ui/live").then(function (d) { drawIdentity(identity, d); }).catch(function () { silent(identity); });

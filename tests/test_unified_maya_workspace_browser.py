@@ -250,7 +250,7 @@ def test_chat_true_two_column_maya_layout_and_in_place_canvas_in_chromium():
             titles = page.evaluate("[...document.querySelectorAll('#mayaViewYourMind .mi-title')].map(e => e.textContent)")
             assert titles == ["Identity & voice", "Prompt", "Skills", "Lessons", "Files"], titles
             assert "Who your mind is, how it speaks" in page.locator("#mind-identity").inner_text()
-            assert "under Memory" in page.locator("#mind-moved").inner_text()
+            assert page.locator("#mind-moved").count() == 0   # Steward & Dreamer switched off: no pointer to them
 
             # The Mind page's Prompt Studio button opens Prompt Studio in-place
             page.locator("#mayaWorkspaceCanvas [data-open-view='viewPromptStudio']").click()

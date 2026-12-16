@@ -24,6 +24,12 @@ from harness import steward_dreamer, tools  # noqa: E402
 from harness.ambient import AmbientState  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _steward_dreamer_switched_on(monkeypatch):
+    """These tests exercise Steward & Dreamer, which are off unless switched on."""
+    monkeypatch.setenv("AEDELGARD_STEWARD_DREAMER", "1")
+
+
 @pytest.fixture
 def cfg(tmp_path, monkeypatch):
     monkeypatch.setenv("AEDELGARD_CONFIG_DIR", str(tmp_path))

@@ -573,8 +573,10 @@ def _register_extra_routes(app: Flask, data_root_path: Path) -> None:
         (docs/SPEC_signal_convoy.md section 0): chat.html and app.py are both
         at their line ceilings and need not be touched."""
         try:
+            from harness.steward_dreamer import switched_on
+            hidden = {"signal-bar.js"} | (set() if switched_on() else {"signal-background.js"})
             rest = sorted(p.name for p in Path(app.static_folder).glob("signal-*.js")
-                          if p.name != "signal-bar.js")
+                          if p.name not in hidden)
         except Exception:
             rest = []
         return {"signal_scripts": ["signal-bar.js"] + rest}

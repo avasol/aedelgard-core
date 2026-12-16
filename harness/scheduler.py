@@ -356,8 +356,6 @@ class Scheduler:
             # Steward (housekeeping) and Dreamer (off-duty reflection) are two
             # rhythms with two toggles and two disjoint schedules.
             **rhythm_status(self, now_cet),
-            # Kept for older Tower panes / scripts that still read the old key.
-            "reflection_times": "11:00/14:00/17:00/20:00 CET (workdays, silent — palace only)",
             "server_time_cet": now_cet.strftime("%Y-%m-%d %H:%M:%S %Z"),
             "is_workday": now_cet.weekday() < 5,
         }

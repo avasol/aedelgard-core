@@ -93,7 +93,8 @@ def test_principles_manifest_comment_survives_toggle(tmp_path):
 
 # ── /api/dreams — schedule and count, never content ──────────────────────
 
-def test_dreams_carries_schedule_fields(tmp_path):
+def test_dreams_carries_schedule_fields(tmp_path, monkeypatch):
+    monkeypatch.setenv("AEDELGARD_STEWARD_DREAMER", "1")
     c, cfg = _client(tmp_path)
     (cfg / "ambient_state.json").write_text(json.dumps(
         {"history": [1, 2], "current_thread": {"t": "x"}}), encoding="utf-8")

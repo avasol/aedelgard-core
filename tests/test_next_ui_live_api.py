@@ -153,7 +153,7 @@ def test_live_workspace_state_reads_compass_readiness_options_and_waymarks(tmp_p
 
     agr = live["agreement"]
     check_names = [c["name"] for c in agr["completion_checks"]]
-    assert check_names == ["memory", "dreams", "tools", "disk"]
+    assert check_names == ["memory", "scheduler", "tools", "disk"]
     assert "Brain:" in agr["execution"]["summary"]
 
     stepper = live["stepper"]

@@ -80,7 +80,7 @@ def _api(state):
     }
 
 
-SCRIPTS = {"signal_scripts": ["signal-bar.js", "signal-mind.js", "signal-rhythms.js"]}
+SCRIPTS = {"signal_scripts": ["signal-bar.js", "signal-mind.js", "signal-rhythms.js"], "steward_dreamer": True}
 
 
 def _open(fn, state, posts):

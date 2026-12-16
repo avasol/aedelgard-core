@@ -365,16 +365,24 @@ def _memory(palace_path, palace_off: bool) -> dict:
     return _entry("memory", True, f"palace readable ({n} drawers)")
 
 
+def _rhythms_name() -> str:
+    """'dreams' while Steward & Dreamer are switched on; otherwise the check is
+    named for what it measures, the scheduler (heartbeat, wakes, crons)."""
+    from .steward_dreamer import switched_on
+    return "dreams" if switched_on() else "scheduler"
+
+
 def _dreams(scheduler) -> dict:
+    name = _rhythms_name()
     # A missing scheduler is a legitimate "not running", not a failure.
     if scheduler is None:
-        return _entry("dreams", False, "rhythms not running")
+        return _entry(name, False, "rhythms not running")
     try:
         loop = scheduler._loop
         ok = loop is not None and bool(loop.is_running())
     except Exception:
-        return _entry("dreams", False, "check failed")
-    return _entry("dreams", ok, "rhythms running" if ok else "rhythms not running")
+        return _entry(name, False, "check failed")
+    return _entry(name, ok, "rhythms running" if ok else "rhythms not running")
 
 
 def _tools(tool_defs) -> dict:
@@ -426,11 +434,12 @@ def check(palace_path, palace_off: bool = False, scheduler=None,
     except Exception:
         # Belt-and-braces: the individual checks already guard themselves, but
         # the status line must be able to trust this call unconditionally.
-        checks = [_entry(n, False, "check failed") for n in _NAMES]
+        checks = [_entry(_rhythms_name() if n == "dreams" else n, False, "check failed")
+                  for n in _NAMES]
     failing = [c for c in checks if not c["ok"]]
     ready = not failing
     if ready:
-        summary = "memory, dreams, tools and disk ready"
+        summary = ", ".join(c["name"] for c in checks[:-1]) + " and disk ready"
     else:
         summary = "not ready: " + ", ".join(
             f'{c["name"]} ({c["detail"]})' for c in failing)
