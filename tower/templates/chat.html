@@ -1221,17 +1221,15 @@ body.maya-shell #missionModeLink{display:none !important}</style>
   var _hbWatchState = null;
   var _hbWatchTimer = null;
   function _fmtHbWatch(secs){
-    secs = Math.max(0, Math.round(secs));
+    secs = Math.max(0, Math.ceil(secs));
     var m = Math.floor(secs / 60), s = secs % 60;
     return m + ':' + (s < 10 ? '0' : '') + s;
   }
   function _hbWatchLabel(hb){
     if(!hb || !hb.enabled) return null;
-    if(hb.started_at && hb.interval > 0){
-      var intervalMs = hb.interval * 60 * 1000;
-      var elapsed = Math.max(0, Date.now() - hb.started_at * 1000);
-      var rem = (intervalMs - (elapsed % intervalMs)) / 1000;
-      return 'Watching ' + String.fromCharCode(8212) + ' next check in ' + _fmtHbWatch(rem);
+    if(hb.next_in != null){   // the loop's own clock (heartbeat_schedule.next_fire_in), counted from receipt
+      var rem = hb.next_in - (Date.now() - (hb._at || Date.now())) / 1000;
+      return 'Watching ' + String.fromCharCode(8212) + (rem > 0 ? ' next check in ' + _fmtHbWatch(rem) : ' checking now');
     }
     return 'Watching';
   }
@@ -1239,11 +1237,11 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     var na = (d && d.next_action) || null;
     var st = na ? na.state : null;
     var idle = (st === 'ready' || st === 'completed') && !(d && d.brain_busy);
-    var hb = d && d.heartbeat;
+    var hb = d && d.heartbeat; if(hb) hb._at = Date.now();
     var watching = !!(idle && ((hb && hb.enabled) || (d && d.pending_wake)));
     var sl = document.getElementById('slWhose');
     if(sl) sl.classList.toggle('watching', watching);
-    if(idle && hb && hb.enabled && hb.started_at && hb.interval > 0){
+    if(idle && hb && hb.enabled && hb.next_in != null){
       _hbWatchState = d;
       if(!_hbWatchTimer){
         _hbWatchTimer = setInterval(function(){
@@ -3249,12 +3247,11 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     var countEl  = document.getElementById('hbCountdown');
     if(!pill || !countEl) return;
 
-    var intervalMs = 0;   // heartbeat_interval in ms
     var nextFireAt = 0;   // epoch ms of the next expected tick
     var tickTimer  = null;
 
     function fmt(secs){
-      secs = Math.max(0, Math.round(secs));
+      secs = Math.max(0, Math.ceil(secs));
       var m = Math.floor(secs / 60), s = secs % 60;
       return m + ':' + (s < 10 ? '0' : '') + s;
     }
@@ -3270,13 +3267,9 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       countEl.textContent = fmt(remaining);
     }
 
-    function startCountdown(startedAt, intervalMin){
+    function startCountdown(nextIn){   // seconds, from the loop's own clock
       if(tickTimer) clearInterval(tickTimer);
-      intervalMs = intervalMin * 60 * 1000;
-      var startedMs = startedAt * 1000;
-      var elapsed   = Date.now() - startedMs;
-      var remaining = intervalMs - (elapsed % intervalMs);
-      nextFireAt = Date.now() + remaining;
+      nextFireAt = Date.now() + nextIn * 1000;
       tick();
       tickTimer = setInterval(tick, 1000);
     }
@@ -3285,9 +3278,9 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       fetch('/api/scheduler')
         .then(function(r){ return r.json(); })
         .then(function(d){
-          if(d.heartbeat_enabled && d.heartbeat_started_at && d.heartbeat_interval){
+          if(d.heartbeat_enabled && d.heartbeat_next_in != null){
             pill.style.display = '';
-            startCountdown(d.heartbeat_started_at, d.heartbeat_interval);
+            startCountdown(d.heartbeat_next_in);
           } else {
             pill.style.display = 'none';
             if(tickTimer){ clearInterval(tickTimer); tickTimer=null; }

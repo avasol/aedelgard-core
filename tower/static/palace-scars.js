@@ -50,6 +50,7 @@
       if (origin) {
         var head = above(origin, lift(origin));
         draw.line(origin.pos, head, RED, 0.8 * a);
+        draw.point(head, RED, 0.6 * a, chosen === s.id ? 16 : 12, 3, null);     // the glow round it
         draw.point(head, RED, a, chosen === s.id ? 3.4 : 2.6, 0,
           { tip: s.id + " · " + (s.text || "a retired scar"), onPick: function () { choose(s.id); } });
         draw.point(head, RED, 0.6 * a, chosen === s.id ? 5 : 3.8, 1, null);
@@ -60,6 +61,7 @@
         if (!n) return;
         var at = above(n, lift(n) * 0.35);
         if (prev) draw.line(prev, at, RED, (chosen === s.id ? 0.6 : 0.3) * a);
+        draw.point(at, RED, 0.3 * a, 5, 3, null);
         draw.point(at, RED, 0.9 * a, 1.8, c.denied ? 0 : 1,
           { tip: s.id + " crossed " + c.day + (c.corridor ? " · " + c.corridor : "") + " · fired " + c.fires + "×",
             onPick: function () { choose(s.id); } });
