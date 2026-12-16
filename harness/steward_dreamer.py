@@ -193,14 +193,47 @@ def init_rhythms(scheduler):
     scheduler._fired_stewards = set()
 
 
+def coerce_fired(value) -> set[str]:
+    """Persisted fired-slot keys as a set[str]; anything malformed yields set().
+
+    A key is a non-empty string (`YYYY-MM-DD:HHMM`); blank/non-string items are
+    dropped, as are non-list containers (None, dicts, scalars, bare strings).
+    Never raises: an older or hand-edited state file must not stop the boot.
+    """
+    if value is None or isinstance(value, (str, bytes, bytearray, dict)):
+        return set()
+    try:
+        items = list(value)
+    except Exception:
+        return set()
+    keys: set[str] = set()
+    for item in items:
+        if isinstance(item, str):
+            key = item.strip()
+            if key:
+                keys.add(key)
+    return keys
+
+
+def sorted_fired(value) -> list[str]:
+    """The deterministic (sorted) persisted form of a fired-slot set."""
+    return sorted(coerce_fired(value))
+
+
 def load_rhythm_toggles(scheduler, data: dict):
-    """Restore persisted toggles: a real bool wins, ABSENT/garbage keeps the default."""
+    """Restore persisted toggles: a real bool wins, ABSENT/garbage keeps the default.
+
+    The fired-slot sets come back too, so a restart inside a slot's grace window
+    does not replay a Steward/Dreamer tick that already fired (see `slot_key`).
+    """
     scheduler.steward_enabled = coerce_flag(
         data.get("steward_enabled"), getattr(scheduler, "steward_enabled", True))
     scheduler.dreamer_enabled = coerce_flag(
         data.get("dreamer_enabled"), getattr(scheduler, "dreamer_enabled", True))
     scheduler.steward_model = coerce_model(data.get("steward_model"))
     scheduler.dreamer_model = coerce_model(data.get("dreamer_model"))
+    scheduler._fired_stewards = coerce_fired(data.get("fired_stewards"))
+    scheduler._fired_reflections = coerce_fired(data.get("fired_reflections"))
     publish_models(scheduler)
 
 
@@ -211,21 +244,48 @@ def rhythm_toggles(scheduler) -> dict:
         "dreamer_enabled": bool(getattr(scheduler, "dreamer_enabled", True)),
         "steward_model": getattr(scheduler, "steward_model", None),
         "dreamer_model": getattr(scheduler, "dreamer_model", None),
+        "fired_stewards": sorted_fired(getattr(scheduler, "_fired_stewards", ())),
+        "fired_reflections": sorted_fired(getattr(scheduler, "_fired_reflections", ())),
     }
+
+
+def save_rhythm_state(scheduler):
+    """Persist the fired-slot claim BEFORE the routine awaits (restart-safe).
+
+    Guarded with `callable(getattr(...))` so minimal test doubles without
+    `_save_state` keep working, and never lets a disk hiccup kill a rhythm.
+    """
+    save = getattr(scheduler, "_save_state", None)
+    if not callable(save):
+        return
+    try:
+        save()
+    except Exception as e:
+        log.warning(f"Could not persist rhythm state: {e}")
 
 
 def start_rhythm_loops(scheduler):
     """Spawn each ENABLED silent rhythm's loop (called once from Scheduler.start).
 
-    The loops themselves re-read their toggle every iteration, so a rhythm
-    switched ON later via `set_rhythms()` (or the Tower) starts without help.
+    Idempotent: a rhythm whose task is already alive is left alone, so a second
+    start() — a restart seam, or a Tower toggle racing the boot — never spawns a
+    second wake. The loops themselves re-read their toggle every iteration, so a
+    rhythm switched ON later via `set_rhythms()` (or the Tower) starts without help.
     """
-    if scheduler.steward_enabled:
-        scheduler._steward_task = asyncio.ensure_future(scheduler._steward_loop())
-        log.info("Steward rhythm started (housekeeping, silent).")
-    if scheduler.dreamer_enabled:
-        scheduler._reflection_task = asyncio.ensure_future(scheduler._reflection_loop())
-        log.info("Dreamer rhythm started (off-duty reflection, silent).")
+    for attr, enabled, factory, label in (
+        ("_steward_task", getattr(scheduler, "steward_enabled", True),
+         scheduler._steward_loop, "Steward rhythm started (housekeeping, silent)."),
+        ("_reflection_task", getattr(scheduler, "dreamer_enabled", True),
+         scheduler._reflection_loop, "Dreamer rhythm started (off-duty reflection, silent)."),
+    ):
+        if not enabled:
+            continue
+        existing = getattr(scheduler, attr, None)
+        is_done = getattr(existing, "done", None)
+        if existing is not None and callable(is_done) and not is_done():
+            continue  # already looping — never spawn a duplicate wake
+        setattr(scheduler, attr, asyncio.ensure_future(factory()))
+        log.info(label)
 
 
 def ensure_rhythm_loops(scheduler):
@@ -310,6 +370,12 @@ async def steward_loop(scheduler):
                 if (now >= target_dt
                         and (now - target_dt).total_seconds() < SLOT_GRACE_SEC):
                     scheduler._fired_stewards.add(key)
+                    scheduler._fired_stewards = trim_fired(
+                        scheduler._fired_stewards, today_str)
+                    # Claim the slot on disk BEFORE the turn runs: a restart
+                    # mid-turn (or within the grace) then reloads this key and
+                    # does not fire the same slot a second time.
+                    save_rhythm_state(scheduler)
                     log.info(f"Steward [{key}]: firing (silent housekeeping)")
                     await scheduler._steward_routine()
 
@@ -356,6 +422,12 @@ async def dreamer_loop(scheduler):
                 if (now >= target_dt
                         and (now - target_dt).total_seconds() < SLOT_GRACE_SEC):
                     scheduler._fired_reflections.add(key)
+                    scheduler._fired_reflections = trim_fired(
+                        scheduler._fired_reflections, today_str)
+                    # Claim the slot on disk BEFORE the turn runs: a restart
+                    # mid-turn (or within the grace) then reloads this key and
+                    # does not fire the same slot a second time.
+                    save_rhythm_state(scheduler)
                     log.info(f"Reflection [{key}]: firing (silent)")
                     await scheduler._reflection_routine()
 

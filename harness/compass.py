@@ -159,6 +159,19 @@ def current() -> dict | None:
     return None
 
 
+def active_wing() -> str | None:
+    """The active corridor's DOMAIN WING (normalized), or None when unbound.
+
+    This is the wing that drawers and mined batches route to automatically
+    (SPEC_compass_wing_binding.md) — None means "no binding": callers fall
+    through to their own default.
+    """
+    c = current()
+    if not c:
+        return None
+    return slug(c.get("wing") or "") or None
+
+
 def history(last_n: int = 10) -> list[dict]:
     """Most recent corridors, newest first (open one included)."""
     return list(reversed(_load()))[:max(1, last_n)]
@@ -173,15 +186,22 @@ def _kg(fn: str, *args) -> None:
         log.warning("compass KG mirror %s failed: %s", fn, e)
 
 
-def set_compass(name: str, bearing: str = "", set_by: str = "mind") -> dict:
+def set_compass(name: str, bearing: str = "", set_by: str = "mind",
+                wing: str | None = None) -> dict:
     """Open a corridor (closing the current one, if any). Returns the corridor.
 
     set_by: "mind" | "user" | "migration" — recorded for the deference clause:
     the mind must not silently override a user-set heading.
+
+    wing: DOMAIN WING BINDING (SPEC_compass_wing_binding.md) — the durable
+    MemPalace wing this heading files into. Normalized via slug(); omitted (or
+    None) keeps the legacy schema untouched, an explicitly empty wing CLEARS an
+    existing binding, and a same-heading update with a wing re-binds it.
     """
     name = (name or "").strip()
     if not name:
         raise ValueError("a corridor needs a name")
+    wing_slug = slug(wing) if wing is not None else None
     corridors = _load(strict=True)  # never wipe a corrupt registry
     prev = None
     for c in reversed(corridors):
@@ -195,6 +215,12 @@ def set_compass(name: str, bearing: str = "", set_by: str = "mind") -> dict:
             if bearing:
                 prev["bearing"] = bearing
                 prev["bearing_updated_at"] = now
+            if wing is not None:
+                if wing_slug:
+                    prev["wing"] = wing_slug
+                else:  # explicitly empty: unbind the domain wing
+                    prev.pop("wing", None)
+                prev["wing_updated_at"] = now
             _save(corridors)
             return prev
         prev["closed_at"] = now
@@ -208,6 +234,8 @@ def set_compass(name: str, bearing: str = "", set_by: str = "mind") -> dict:
         "set_by": set_by,
         "closed_at": None,
     }
+    if wing_slug:  # omitted/empty wing keeps the 100% backwards-compatible shape
+        corridor["wing"] = wing_slug
     corridors.append(corridor)
     _save(corridors)
     _kg("kg_add", "mind", "steers_by", name)
@@ -371,6 +399,15 @@ def banner_text() -> str | None:
                       "(pass `corridor=\"<slug>\"` to search them directly)."]
     if c.get("bearing"):
         lines += ["", f"**Bearing:** {c['bearing']}"]
+    wing = slug(c.get("wing") or "")
+    if wing:
+        lines += [
+            "",
+            f"**Domain wing:** `{wing}` — drawers and mined batches route here "
+            "automatically while this corridor is open (pass "
+            "`follow_tunnels=True` with `corridor=` to cross matching rooms in "
+            "other wings).",
+        ]
     if c.get("set_by") == "user":
         lines += ["", "This heading was set by the user explicitly — do not "
                       "re-aim it yourself without asking first."]

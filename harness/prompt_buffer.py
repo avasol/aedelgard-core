@@ -128,7 +128,9 @@ class PromptBuffer:
 
     # ── the operator's acts ──
     def hold(self, text: str, turn_id: str | None, now: float | None = None,
-             images: list[str] | None = None) -> dict:
+             images: list[str] | None = None, wake: str | None = None) -> dict:
+        """Hold one prompt. ``wake`` names the self-wake it was held for
+        (harness/wake_hold.py): such a prompt stays sealed while that hold lasts."""
         text = (text or "").strip()
         images = _images(images)
         if not text and not images:
@@ -144,6 +146,8 @@ class PromptBuffer:
                     "turn_id": turn_id, "ts": ts}
             if images:
                 item["images"] = images
+            if wake:
+                item["wake"] = str(wake)
             self._items.append(item)
             self._save()
         return dict(item)
@@ -190,12 +194,15 @@ class PromptBuffer:
         return n
 
     # ── reading ──
-    def items(self, agent=None) -> list[dict]:
-        """The stack in the order written, each with its readiness."""
+    def items(self, agent=None, hushed: bool = False) -> list[dict]:
+        """The stack in the order written, each with its readiness.
+
+        ``hushed``: a self-wake hold is on, so prompts held for it stay sealed."""
         with self._lock:
             items = [dict(i) for i in self._items]
         for pos, item in enumerate(items, 1):
-            held_open = turn_is_running(agent, item.get("turn_id"))
+            held_open = (turn_is_running(agent, item.get("turn_id"))
+                         or bool(hushed and item.get("wake")))
             item["position"] = pos
             item["ready"] = not held_open
             item["short"] = item["sha"][:12]
@@ -206,7 +213,8 @@ class PromptBuffer:
             item["image_count"] = len(item.pop("images", None) or [])
         return items
 
-    def take(self, shas: Iterable[str], agent=None, attached: int = 0) -> list[dict]:
+    def take(self, shas: Iterable[str], agent=None, attached: int = 0,
+             hushed: bool = False) -> list[dict]:
         """Remove and return the named prompts, in the order written.
 
         Refuses, removing nothing, if any is unknown or its turn still runs:
@@ -222,7 +230,8 @@ class PromptBuffer:
             missing = [s for s in wanted if s not in by_sha]
             if missing:
                 raise HoldRefused("A held prompt is gone (already sent or discarded).")
-            still = [s for s in wanted if turn_is_running(agent, by_sha[s].get("turn_id"))]
+            still = [s for s in wanted if turn_is_running(agent, by_sha[s].get("turn_id"))
+                     or (hushed and by_sha[s].get("wake"))]
             if still:
                 raise HoldRefused("The turn these were written during is still running. "
                                   "They open when it ends.")
@@ -257,13 +266,20 @@ def compose(held: list[dict], current: str = "") -> str:
     current = (current or "").strip()
     n = len(held)
     noun = "prompt" if n == 1 else f"{n} prompts"
-    lines = [
-        f"[Harness · prompt buffer] The operator wrote the held {noun} below "
-        "while your previous turn was still running, before they saw its result. "
-        "Read them as earlier thoughts, not as reactions to your last reply: some "
-        "may already be answered or overtaken by it. The operator has seen your "
-        "result and chose to send them.",
-    ]
+    woke = sorted({str(i["wake"]) for i in held if i.get("wake")})
+    if woke:
+        opener = (f"[Harness · prompt buffer] The operator wrote the held {noun} below "
+                  f"while your own {' / '.join(w.lower() for w in woke)} turn was due "
+                  "or running. The harness held them so the two turns would not "
+                  "collide, and sends them now that it has ended. They were written "
+                  "before your last result: some may already be answered by it.")
+    else:
+        opener = (f"[Harness · prompt buffer] The operator wrote the held {noun} below "
+                  "while your previous turn was still running, before they saw its result. "
+                  "Read them as earlier thoughts, not as reactions to your last reply: some "
+                  "may already be answered or overtaken by it. The operator has seen your "
+                  "result and chose to send them.")
+    lines = [opener]
     for pos, item in enumerate(held, 1):
         turn = (item.get("turn_id") or "")[:8] or "none"
         shots = len(item.get("images") or [])

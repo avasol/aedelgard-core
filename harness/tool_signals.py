@@ -122,7 +122,12 @@ def signal_of(name, tool_input) -> dict:
     if act:
         place = {k: tool_input[k] for k in ("wing", "room") if isinstance(tool_input.get(k), str) and tool_input[k]}
         if act == "add":
-            place.setdefault("wing", "agent")
+            if "wing" not in place:  # omitted: palace.add_drawer files to the heading's wing
+                try:
+                    from .compass import active_wing
+                    place["wing"] = active_wing() or "agent"
+                except Exception:
+                    place["wing"] = "agent"
         return {"palace": {"act": act, **place}}
     return {}
 

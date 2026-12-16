@@ -11,6 +11,10 @@ discord.py>=2.5.0
 Flask>=3.0.0
 python-dotenv>=1.0.0
 mempalace==3.12.0  # PINNED EXACT: upstream MemPalace, unpatched (the vendor overlay is gone). A palace upgrade is one-way, so bump deliberately, after the upgrade test on a palace copy; harness/palace_engine.py refuses newer palaces on older bodies.
+# PINNED below 1.0 (2026-12-16): mempalace 3.12.0 declares open tokenizers>=0.15;
+# tokenizers 1.0.0 removed Tokenizer.enable_truncation, breaking chromadb 1.5.9's
+# ONNXMiniLM_L6_V2 embedder. Lift only when chromadb supports tokenizers 1.x.
+tokenizers>=0.15,<1
 
 # IANA tz database for zoneinfo on Windows (no system tz db) — body packaging
 tzdata
