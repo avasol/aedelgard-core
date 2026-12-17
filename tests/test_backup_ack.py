@@ -21,6 +21,8 @@ def scenario(tmp_path, monkeypatch):
     monkeypatch.setattr(ms, 'seal_mind_file', seal)
     calls = []
     def upload(method, path, **kw):
+        if path == '/v1/sync/mind/presign':
+            return SimpleNamespace(status_code=404, text='not found')
         calls.append(method)
         meta.update(sha256=kw['headers']['X-Mind-SHA256'], size=4)
         if len(calls) == 1:

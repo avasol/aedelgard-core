@@ -81,6 +81,7 @@ from pathlib import Path
 
 from . import palace_engine as _palace_engine
 from . import palace_io as _palace_io
+from . import mind_sync_presign as _presign
 
 # Kept as `MAGIC` for back-compat with older imports (tests) — readers still
 # accept it. New writes are always AEDMIND2.
@@ -1068,12 +1069,7 @@ class MindSyncClient:
                     "vault_updated_at": meta.get("updated_at") or meta.get("uploaded_at")})
                 raise VaultAhead(_ahead_words(meta))
         elif meta.get("exists"):
-            r = self._request("GET", "/v1/sync/mind")
-            if r.status_code == 200:
-                vault_blob = r.content
-            elif r.status_code != 404:
-                raise RuntimeError(
-                    f"vault check HTTP {r.status_code}: {r.text[:200]}")
+            vault_blob = _presign.fetch_vault_blob(self, strict=True)
         if vault_blob is not None and not force:
             vault_id = None
             try:
@@ -1092,25 +1088,21 @@ class MindSyncClient:
                     "local_mind_id": local_id, "vault_mind_id": vault_id,
                     "vault_updated_at": meta.get("updated_at")})
                 raise VaultOccupied(_occupied_words(meta, known_lineage=bool(vault_id)))
+        # The optimistic-lock base: the seal this push supersedes (force: none).
+        base_sha256 = None if force else (meta.get("sha256") or None)
         if force and meta.get("exists"):
             # For a force-push, fetch + save the old vault as a local rescue copy
             # (only if we haven't already fetched it during a legacy lineage check).
             if vault_blob is None:
-                r = self._request("GET", "/v1/sync/mind")
-                if r.status_code == 200:
-                    vault_blob = r.content
+                vault_blob = _presign.fetch_vault_blob(self)
             if vault_blob is not None:
                 rescue = Path(data_root) / "vault_rescue"
                 rescue.mkdir(parents=True, exist_ok=True)
                 stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
                 (rescue / f"vault_{stamp}.sealed").write_bytes(vault_blob)
-        # STREAMING PUSH (2026-10-03). A busy mind seals to multi-GB: building
-        # the zip in a BytesIO, sealing it into a second bytes object, then
-        # handing that bytes to httpx held the mind in RAM three times over
-        # (zip + seal + request body) and swapped the event loop out mid-turn.
-        # Now each stage is a file on a temp disk and the wire body is a
-        # re-iterable file stream: the plaintext zip is unlinked the moment it
-        # is sealed, and RAM stays O(chunk_size) end to end.
+        # STREAMING PUSH (2026-10-03): each stage is a file on a temp disk and
+        # the wire body is a re-iterable file stream, so a multi-GB mind never
+        # sits in RAM three times over and RAM stays O(chunk_size) end to end.
         with tempfile.TemporaryDirectory(prefix="mindsync_push_") as _tmp:
             scratch = Path(_tmp)
             zip_path = scratch / "mind.zip"
@@ -1129,6 +1121,16 @@ class MindSyncClient:
                         "sha256": sha, "sealed_bytes": sealed_bytes,
                         "mind_id": local_id, "forced": bool(force and vault_blob)}):
                     raise OSError("could not record durable pending push")
+                # PHASE 1 PRESIGNED SYNC: straight to S3 under a broker-issued
+                # URL, then the broker commits. None = no presign route here
+                # (404/405), so the legacy POST/PUT below carries these bytes.
+                out = _presign.presigned_upload(
+                    self, sealed_path, sha=sha, sealed_bytes=sealed_bytes,
+                    mind_id=local_id, base_sha256=base_sha256,
+                    forced=bool(force and vault_blob), data_root=data_root,
+                    legacy_broker=bool(meta.get("legacy_broker")))
+                if out is not None:
+                    return out
                 body = _FileStream(sealed_path)
                 # The vault key never travels: the ciphertext is sealed under
                 # the LOCAL secret, the broker only ever sees the aedk at
@@ -1191,7 +1193,7 @@ class MindSyncClient:
         except RuntimeError as e:
             if "404" not in str(e):
                 raise
-            return {"exists": False}
+            return {"exists": False, "legacy_broker": True}
 
     def _download_sealed(self, progress=None) -> bytes | None:
         """GET the sealed mind, streamed, reporting (done, total) bytes.
@@ -1210,18 +1212,16 @@ class MindSyncClient:
                         continue
                     if r.status_code == 404:
                         return None
+                    location = _presign.redirect_location(r)
+                    if location:
+                        # Presigned object behind a 307: follow it WITHOUT the
+                        # broker token, and stream it with the same progress bar.
+                        r.read()
+                        return _presign.fetch_redirect(location, progress)
                     if r.status_code != 200:
                         r.read()
                         raise RuntimeError(f"pull HTTP {r.status_code}: {r.text[:200]}")
-                    total = int(r.headers.get("content-length") or 0)
-                    buf = bytearray()
-                    if progress:
-                        progress("downloading", 0, total)
-                    for chunk in r.iter_bytes(chunk_size=1 << 20):
-                        buf.extend(chunk)
-                        if progress:
-                            progress("downloading", len(buf), total)
-                    return bytes(buf)
+                    return _presign.stream_body(r, progress)
         raise RuntimeError("pull: session could not be re-minted")
 
     def pull(self, data_root: Path, progress=None) -> dict:
