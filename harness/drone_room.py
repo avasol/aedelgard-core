@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from datetime import datetime, timezone
 
 from . import drone_brief, drone_setup, line_endings, provider_table
 
@@ -686,8 +687,20 @@ _SYSTEM_PROMPT = (
 def _ledger(home_dir, record):
     path = os.path.join(str(home_dir), "ledger.jsonl")
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    record = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), **record}
     with open(path, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(record) + "\n")
+
+
+def _call_row(job_id, step, usage, usd):
+    """One ``call`` ledger row: the tokens a single drone model call billed."""
+    usage = usage or {}
+    details = usage.get("prompt_tokens_details") or {}
+    return {"event": "call", "job_id": job_id, "step": step,
+            "input": usage.get("prompt_tokens") or 0,
+            "cached": details.get("cached_tokens") or 0,
+            "output": usage.get("completion_tokens") or 0,
+            "usd": round(usd, 6)}
 
 
 def _clip(text, limit=600):
@@ -1122,8 +1135,9 @@ def run_job(job, chat, runner, home_dir, price=None, retry_wait=None,
             steps += 1
 
             usage = reply.get("usage") or {}
-            if price is not None:
-                usd += price(usage)
+            step_usd = price(usage) if price is not None else 0.0
+            usd += step_usd
+            _ledger(home_dir, _call_row(job_id, steps, usage, step_usd))
             message = _reply_message(reply)
             messages.append(message)
             tool_calls = message.get("tool_calls") or []

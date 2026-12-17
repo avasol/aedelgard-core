@@ -7,6 +7,7 @@
          "dreamer_enabled": false}            either or both, independently
         {"steward_model": "claude-haiku-5-5"} the model a rhythm's ticks run on
         {"dreamer_model": null}               back to the brain's own model
+        {"heartbeat_model": "claude-haiku-5-5"} same, for the heartbeat tick
 
     GET /api/scheduler/rhythms
         the whole Steward & Dreamer screen (harness/rhythms_panel.py): what each
@@ -30,7 +31,7 @@ from pathlib import Path
 from flask import Flask, jsonify, request
 
 RHYTHM_KEYS = ("steward_enabled", "dreamer_enabled")
-MODEL_KEYS = ("steward_model", "dreamer_model")
+MODEL_KEYS = ("steward_model", "dreamer_model", "heartbeat_model")
 
 
 def _data_root(scheduler):

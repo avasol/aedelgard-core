@@ -69,7 +69,8 @@ def test_key_survives_auto_compaction_and_spill_and_carry():
 
     # Auto-compaction rewrites the old tool result in place.
     compacted = [dict(m) for m in original]
-    compaction.maybe_auto_compact(compacted, budget=10, fresh_messages=0, min_chars=100)
+    compaction.maybe_auto_compact(compacted, budget=10, fresh_messages=0, min_chars=100,
+                                   min_saved_tokens=0)
     assert "[AUTO-COMPACTED" in str(compacted[2]["content"])
     assert palace_convo.filter_new_exchanges(compacted, set(keys)) == ([], [])
 

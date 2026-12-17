@@ -374,6 +374,7 @@ def run_footwork(
             usage = response.get("usage", {}) or {}
             step_cost = _extract_usage_cost(response, price)
             usd += step_cost
+            dr._ledger(home_dir, dr._call_row(job_id, steps + 1, usage, step_cost))
             if usd >= max_usd:
                 stop_reason = "budget"
                 break
