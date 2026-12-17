@@ -162,7 +162,7 @@ def test_triad_shell_pillars_zero_frame_switching_and_quiet_gear_in_chromium():
             for token in ("Mind", "Memory", "Knowledge", "SOUL.md", "Constitution"):
                 assert token.lower() in ps_text.lower(), f"Expected {token!r} in Triad Prompt Studio"   # eyebrows are upper-cased by CSS
 
-            # 4. Pillar 2: Memory -> filters left rail to [rhythms, palace, memory, backup], opens rhythms first,
+            # 4. Pillar 2: Memory -> filters left rail to [rhythms, shelves, palace, memory, backup], opens rhythms first,
             #    and clicking Palace mounts /palace?embed=1 in-place
             page.locator("#triadTabs [data-pillar='memory']").click()
             page.wait_for_selector("#mayaSidebar button[data-door='rhythms']", state="visible", timeout=5000)
@@ -171,7 +171,7 @@ def test_triad_shell_pillars_zero_frame_switching_and_quiet_gear_in_chromium():
                     .filter(b => !b.hidden && getComputedStyle(b).display !== 'none')
                     .map(b => b.getAttribute('data-door'))"""
             )
-            assert visible_memory == ["rhythms", "palace", "memory", "backup"]
+            assert visible_memory == ["rhythms", "shelves", "palace", "memory", "backup"]
             assert page.url == "http://body.test/chat"
             page.locator("#mayaSidebar [data-door='palace']").click()
             page.wait_for_selector("#mayaWorkspaceCanvas iframe.maya-embed-frame", state="visible", timeout=5000)

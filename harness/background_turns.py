@@ -24,11 +24,20 @@ BACKGROUND = {"steward": "Steward", "reflection": "Dreamer"}
 
 
 def is_background_channel(channel) -> bool:
-    """True only for a named silent rhythm: the Steward or the Dreamer turn.
+    """True only for a named silent rhythm (the Steward or the Dreamer turn) or
+    a ticked practice (``practice:...``, harness/practices.py).
 
     An empty, unknown or non-string channel is NOT background: when in doubt a
     turn is the conversation."""
-    return isinstance(channel, str) and channel in BACKGROUND
+    return isinstance(channel, str) and (channel in BACKGROUND or channel.startswith("practice:"))
+
+
+def background_name(channel) -> str:
+    """The name a background turn is shown under: 'Steward', 'Dreamer'."""
+    if channel in BACKGROUND:
+        return BACKGROUND[channel]
+    from .practices import shelf_name
+    return shelf_name(channel)
 
 
 def background_refusal_message(channel, tier, command) -> str:
@@ -106,8 +115,8 @@ def split(agent) -> tuple[bool, list[dict]]:
         channels = getattr(agent, "_running_channels", None)
         if not isinstance(channels, dict):
             channels = {}
-        background = [{"channel": channels[t], "name": BACKGROUND[channels[t]], "turn_id": t}
-                      for t in list(running) if channels.get(t) in BACKGROUND]
+        background = [{"channel": channels[t], "name": background_name(channels[t]), "turn_id": t}
+                      for t in list(running) if is_background_channel(channels.get(t))]
         background.sort(key=lambda b: (b["name"], b["turn_id"]))
         return len(background) < len(running), background
     except Exception:

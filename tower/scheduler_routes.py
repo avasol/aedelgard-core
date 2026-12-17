@@ -53,6 +53,9 @@ def register_scheduler_routes(app: Flask, scheduler) -> None:
                             "steward_dreamer": False}), 404
         return None
 
+    from tower.practices_routes import register_practices_routes
+    register_practices_routes(app, scheduler)  # SHELVES: read, tick and run practices
+
     @app.context_processor
     def steward_dreamer_flag():
         """Pages hide every trace of Steward & Dreamer while the switch is off."""

@@ -1,0 +1,10 @@
+{
+  "name": "aedelgard-shelves",
+  "version": "1.0.0",
+  "title": "Shelves",
+  "description": "The Steward's and the Dreamer's shelves: practices you read, tick and bound. Each practice is a Markdown file in practices/<shelf>/ with its own flags (times, days, tier, model, spend cap, where results go). Nothing runs until you tick it.",
+  "author": "Aedelgard",
+  "kind": "declarative",
+  "body_min": "1.28.190",
+  "contributes": {}
+}

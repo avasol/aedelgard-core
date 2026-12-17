@@ -1,11 +1,11 @@
 {
-  "version": "1.28.191-mind",
-  "name": "Presigned S3 cloud sync client (Path B2 Phase 1)",
-  "codename": "Presigned S3 cloud sync client (Path B2 Phase 1)",
+  "version": "1.28.192-mind",
+  "name": "Shelves and practices (ticked, bounded Steward & Dreamer)",
+  "codename": "Shelves and practices (ticked, bounded Steward & Dreamer)",
   "date": "2026-12-17",
-  "summary": "Adds presigned S3 upload and 307 redirect download support to mind_sync while keeping full backward compatibility with streaming broker uploads and downloads.",
+  "summary": "Introduces Shelves and hash-bound, ticked practices so Steward and Dreamer return as opt-in, spend-capped, green-tier practices with thread-safe in-flight locking.",
   "lines": [
-    "Uploads AEDMIND2 mind backups via a 3-step presigned S3 flow (POST /v1/sync/presign-put -> direct S3 PUT -> POST /v1/sync/commit) when advertised by the broker, falling back seamlessly to streaming PUT on older brokers (#83).",
-    "Follows 307 presigned S3 redirects on mind backup downloads while keeping existing streaming 200 downloads working unchanged (#83)."
+    "Ships the built-in aedelgard-shelves extension with three unticked practices (Check the books, Free play, Draw an architecture) plus the Shelves panel in Tower (#82).",
+    "Enforces SHA-256 hash-bound consent (re-tick required on any edit), monthly spend caps, green-tier unattended routing, and a thread-safe per-practice in-flight lock returning HTTP 409 on concurrent runs (#82)."
   ]
 }

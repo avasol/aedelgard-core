@@ -623,20 +623,21 @@ def reflection_prompt(thread_block: str = "") -> str:
     )
 
 
-async def send_agent_silent(scheduler, prompt: str, channel_id: str) -> str:
+async def send_agent_silent(scheduler, prompt: str, channel_id: str, shape=KEEP) -> str:
     """Run a prompt for its side effects (palace filing) only.
 
     The response text is never sent to Discord, but it IS returned to the
     caller so a routine could parse a structured trailer out of it if
     needed. Used by the Steward and Dreamer ticks: the agent's bookkeeping
-    persists, but nothing is spoken.
+    persists, but nothing is spoken. A practice (harness/practices.py) passes
+    its own ``shape``; a rhythm rides the one its channel names.
     """
     from . import memory as _memory
     from .agent import watchdog_progress
     from .scheduler import _agent_deadline
 
     # This turn alone rides the rhythm's prompt shape (the Steward's persona).
-    shaped = _memory.PROMPT_SHAPE.set(prompt_shape(channel_id))
+    shaped = _memory.PROMPT_SHAPE.set(prompt_shape(channel_id) if shape is KEEP else shape)
     try:
         clock = {"t": None}
 

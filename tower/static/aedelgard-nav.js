@@ -77,6 +77,7 @@
     manifest: '<path d="M9.5 7h10M9.5 12h10M9.5 17h10M5 7h.01M5 12h.01M5 17h.01"/>',
     palace: '<circle cx="6" cy="7" r="1.6"/><circle cx="18" cy="6" r="1.6"/><circle cx="12" cy="17.5" r="1.6"/><path d="M7.6 6.9l8.8-.8M6.9 8.4l4.3 7.6M17.2 7.4l-4.4 8.6"/>',
     evidence: '<path d="M12 3.5l7 2.8v5.2c0 4.3-3 7.4-7 9-4-1.6-7-4.7-7-9V6.3z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+    shelves: '<path d="M4 6h16M4 12h16M4 18h16"/><path d="M7 6v-2M10 6v-2M14 12v-2.5M17 12v-2.5M8 18v-2"/>',
     memory: '<ellipse cx="12" cy="6.5" rx="7" ry="2.5"/><path d="M5 6.5v11c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-11M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
     mind: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/>',
     connections: '<path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1"/>',
@@ -120,7 +121,7 @@
   const DOOR_ICONS = {
     workspace: "chat", mission: "workspace", your_mind: "mind", prompt_studio: "spark",
     connections: "connections", palace: "palace", memory: "memory", backup: "backup",
-    skills: "manifest", scars: "scar", media: "media", evidence: "evidence", rhythms: "rhythms",
+    skills: "manifest", scars: "scar", media: "media", evidence: "evidence", rhythms: "rhythms", shelves: "shelves",
     settings_help: "settings", status: "pulse",
   };
 
@@ -625,6 +626,11 @@
       } else if (door === "rhythms" && window.AeRhythmsMount) {
         showCanvas('<div class="mwc-wrap" id="mayaViewRhythms"></div>');   // signal-rhythms.js draws it in the shell
         window.AeRhythmsMount(document.getElementById("mayaViewRhythms"));
+      } else if (door === "shelves") {
+        showCanvas('<div class="mwc-wrap" id="mayaViewShelves"></div>');   // signal-shelves.js draws it in the shell
+        var shelves = document.getElementById("mayaViewShelves");
+        if (window.AeShelvesMount) window.AeShelvesMount(shelves);
+        else shelves.appendChild(h("p", "mwc-note", "The shelves did not load. Reload Aedelgard to try again."));
       } else if (door === "palace") {
         showCanvas('<div class="mwc-wrap" id="mayaViewPalace"><iframe class="maya-embed-frame" src="/palace?embed=1" title="Memory Palace"></iframe></div>');
       } else if (door === "memory") {
