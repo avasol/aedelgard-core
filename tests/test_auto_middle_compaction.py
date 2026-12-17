@@ -205,3 +205,30 @@ def test_compact_conversation_keeps_spilled_stubs_and_files_nothing(monkeypatch)
     assert len(calls) == 1
     assert not hasattr(compaction, "_archive_to_palace")
     assert "archive_queued" not in out
+
+
+def test_maybe_auto_compact_skips_when_saving_is_too_small():
+    """A rewrite breaks the cached prefix, so it must buy something: under
+    min_saved_tokens the history is left exactly as it was."""
+    msgs = _build_thread(num_old_tool_turns=1, num_recent_turns=12)
+    snapshot = str(msgs)
+    res = compaction.maybe_auto_compact(msgs, budget=1, min_saved_tokens=10_000_000)
+    assert res is None
+    assert str(msgs) == snapshot
+
+
+def test_maybe_auto_compact_for_trim_reports_real_before_and_after(caplog):
+    """The trim helper used to hand in a constant estimator, so every log line
+    read "tokens X -> X". The logged after must be the real, smaller figure."""
+    import logging
+    import re
+    msgs = _build_thread(num_old_tool_turns=4, num_recent_turns=12)
+    est = lambda m: max(1, len(str(m.get("content", ""))) // 4)
+    sizes = [est(m) for m in msgs]
+    total = sum(sizes)
+    with caplog.at_level(logging.INFO, logger="aedelgard.compaction"):
+        _, new_total = compaction.maybe_auto_compact_for_trim(msgs, sizes, total, total, est)
+    line = next(r.getMessage() for r in caplog.records if "Auto-compact:" in r.getMessage())
+    before, after = map(int, re.search(r"tokens (\d+) -> (\d+)", line).groups())
+    assert before == total
+    assert after == new_total < before

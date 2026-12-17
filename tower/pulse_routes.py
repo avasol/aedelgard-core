@@ -55,6 +55,12 @@ EVENT_INTERVAL = 15.0
 APPROVALS_PATH = "/api/approvals?include_closed=1"
 APPROVALS_INTERVAL = 1.0
 
+# Jev's trail rides beside the counted sources too, slowly: a verdict given in a
+# heartbeat, a drone or another channel reaches the page's activity rail
+# (signal-rail.js) without a reload. The light read skips the calibration.
+ADJUDICATOR_PATH = "/api/adjudicator?light=1"
+ADJUDICATOR_INTERVAL = 30.0
+
 # The tide carries the moment it was read; the stream must not speak for it.
 # So does the call in hand (harness/tool_signals.py): a wait or a palace act, read in-process.
 VOLATILE = {"tide": ("now",), "now": ("at",)}
@@ -123,7 +129,8 @@ def register_pulse(app) -> None:
                for name, (path, every) in SOURCES.items()}
     sources["event"] = (lambda: _newest_event(app), EVENT_INTERVAL)
     sources["now"] = (tool_signals.current, 1.0)
-    live = {"approvals": (lambda: _approvals_snapshot(app), APPROVALS_INTERVAL)}
+    live = {"approvals": (lambda: _approvals_snapshot(app), APPROVALS_INTERVAL),
+            "adjudicator": (_endpoint_reader(app, ADJUDICATOR_PATH), ADJUDICATOR_INTERVAL)}
     app.pulse = _LockedPulse(sources, live=live)
 
     @app.get("/api/pulse")

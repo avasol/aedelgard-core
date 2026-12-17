@@ -1,6 +1,6 @@
-"""Three-tier turn routing (docs/SPEC_sol62_gemini4_tier_routing.md §2.3).
+"""Tier turn routing (docs/SPEC_sol62_gemini4_tier_routing.md §2.3).
 
-Every turn the runtime serves belongs to one of three tiers:
+Every turn the runtime serves belongs to one of four tiers:
 
 ``interactive``
     A human is on the other end — the agent's own brain, at full depth.
@@ -10,6 +10,10 @@ Every turn the runtime serves belongs to one of three tiers:
 ``reflection``
     A slow nightly ponder (reflection / dream / goodnight). Depth matters more
     than price, so a deeper model is the right default.
+``wake``
+    A one-shot self-wake the mind set for itself (harness/wake_control.py).
+    No human is waiting on it, so it may run on a cheaper model; unset, it
+    stays on the agent's own brain like an interactive turn.
 
 This module is pure: it reads a mapping (``os.environ`` by default) and the
 attributes of the caller's ``agent`` — it never writes either. In particular it
@@ -19,7 +23,7 @@ unset the route is exactly the agent's own ``(model, _thinking_param())``, so a
 deployment that never sets them behaves byte-identically to before.
 
 Tier env vars (per tier, ``TIER`` = ``INTERACTIVE`` / ``HEARTBEAT`` /
-``REFLECTION``):
+``REFLECTION`` / ``WAKE``):
 
 - ``AGENT_<TIER>_MODEL`` — model to use for that tier.
 - ``AGENT_<TIER>_THINKING_LEVEL`` — ``off`` / ``low`` / ``medium`` / ``high`` /
@@ -50,7 +54,7 @@ __all__ = [
 
 # ── Tiers ────────────────────────────────────────────────────────────────────
 
-TIERS = ("interactive", "heartbeat", "reflection")
+TIERS = ("interactive", "heartbeat", "reflection", "wake")
 
 # Origins / channels that name a tier outright.
 _REFLECTION_LABELS = frozenset({"reflection", "dream", "goodnight"})
@@ -91,7 +95,7 @@ def _prompt_text(user_message) -> str:
 
 
 def classify_tier(origin, channel_id, user_message) -> str:
-    """Which tier this turn belongs to: ``heartbeat`` / ``reflection`` / ``interactive``.
+    """Which tier this turn belongs to: ``heartbeat`` / ``reflection`` / ``wake`` / ``interactive``.
 
     Heartbeat wins over reflection: a heartbeat tick that arrives on the
     reflection channel is still a heartbeat (the narrower classification), and a
@@ -106,6 +110,8 @@ def classify_tier(origin, channel_id, user_message) -> str:
     if (origin in _REFLECTION_LABELS or channel in _REFLECTION_LABELS
             or head.startswith(_REFLECTION_MARKERS)):
         return "reflection"
+    if origin == "wake" or channel == "wake":
+        return "wake"
     return "interactive"
 
 
@@ -267,8 +273,9 @@ def primary_accepts_model(provider, model_id) -> bool:
     return provider_accepts_model(provider, model_id)
 
 
-# The two silent rhythms' channels (harness/steward_dreamer.py).
-_RHYTHM_CHANNELS = frozenset({"steward", "reflection"})
+# The channels a rhythm may run on its own model: the two silent rhythms
+# (harness/steward_dreamer.py) plus the heartbeat tick.
+_RHYTHM_CHANNELS = frozenset({"steward", "reflection", "heartbeat"})
 
 
 def rhythm_model(agent, channel_id) -> str | None:

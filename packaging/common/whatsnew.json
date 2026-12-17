@@ -1,11 +1,11 @@
 {
-  "version": "1.28.192-mind",
-  "name": "Shelves and practices (ticked, bounded Steward & Dreamer)",
-  "codename": "Shelves and practices (ticked, bounded Steward & Dreamer)",
+  "version": "1.28.193-mind",
+  "name": "Token economy & sidebar activity rail",
+  "codename": "Token economy & sidebar activity rail",
   "date": "2026-12-17",
-  "summary": "Introduces Shelves and hash-bound, ticked practices so Steward and Dreamer return as opt-in, spend-capped, green-tier practices with thread-safe in-flight locking.",
+  "summary": "Cuts prompt, compaction, and rhythm token waste across four seams and adds the live sidebar activity rail in Tower.",
   "lines": [
-    "Ships the built-in aedelgard-shelves extension with three unticked practices (Check the books, Free play, Draw an architecture) plus the Shelves panel in Tower (#82).",
-    "Enforces SHA-256 hash-bound consent (re-tick required on any edit), monthly spend caps, green-tier unattended routing, and a thread-safe per-practice in-flight lock returning HTTP 409 on concurrent runs (#82)."
+    "Adds honest auto-compact token accounting with a 1,000-token minimum savings guard, wake tier routing, turn_model ledger attribution, Waybread prompt_anatomy caching fallback, and configurable heartbeat rhythm routing (#84).",
+    "Adds the live sidebar activity rail in Tower showing heartbeat countdowns, adjudicator pulse, and background practice state (#60)."
   ]
 }

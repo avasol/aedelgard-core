@@ -46,6 +46,7 @@ from .memory import MemoryManager
 from . import volatile_tail  # THE VOLATILE TAIL (docs/SPEC_volatile_tail.md)
 from . import cache_ttl  # THE LONG TIDE (docs/SPEC_cache_ttl.md)
 from . import context_ceiling as _context_ceiling  # THE MEASURED CEILING
+from . import prompt_anatomy  # canonical caching mode (cache_mode_for)
 from .journal import ConversationJournal
 from .cascade import CascadeLedger
 from .recall_trace import RecallLedger
@@ -214,6 +215,19 @@ def _run_model_discovery(api_key: str = "") -> None:
                     _DISCOVERED_CONTEXT_WINDOWS.setdefault(mid, ctx)
                 if mid and isinstance(m.get("caching"), str):
                     _DISCOVERED_CACHING[mid] = m["caching"]
+                elif mid:
+                    # Aedelsten omitted caching: derive the canonical mode so
+                    # implicit-caching brains still get the cached spill budget.
+                    try:
+                        _mode = prompt_anatomy.cache_mode_for(
+                            provider=m.get("provider", "") or "", model=mid
+                        ).get("mode", "")
+                        _DISCOVERED_CACHING[mid] = {
+                            "implicit": "automatic",
+                            "explicit": "explicit",
+                        }.get(_mode, "none")
+                    except Exception:
+                        log.debug("caching derive failed for %s", mid, exc_info=True)
     except Exception as exc:
         log.warning(f"Model discovery (aedelsten) failed: {exc}")
     log.info(f"Model discovery: {len(_DISCOVERED_CONTEXT_WINDOWS)} models loaded.")
@@ -2020,7 +2034,8 @@ class MindAgent:
                 corridor = None
             cost_ledger.record(
                 self.memory.memory_dir,
-                tier_routing.rhythm_model(self, channel_id) or self.model,
+                self.__dict__.pop("_turn_model", None)
+                or tier_routing.rhythm_model(self, channel_id) or self.model,
                 self._serving_vendor()[0],
                 self.last_usage,
                 channel=channel_id,
@@ -2672,6 +2687,8 @@ class MindAgent:
                 self._prefix_fp = prefix_fingerprint.fingerprint(system_blocks)
             except Exception:
                 self._prefix_fp = None
+            # The ledger prices the model that ran, which a tier may have changed.
+            self._turn_model = turn_model
             self._log_usage(response, channel_id=channel_id)
             from .response_status import current_status, strip as status_strip
             await _emit_progress(progress, type="response_status", status=current_status(self),
@@ -3279,8 +3296,25 @@ class MindAgent:
             if tool_name != "spill_read" and isinstance(result, str):
                 from . import spill
                 data_root = Path(self.memory.memory_dir).parent
-                caching = _DISCOVERED_CACHING.get(
-                    (getattr(self, "model", "") or "").lower())
+                model_lower = (getattr(self, "model", "") or "").lower()
+                caching = _DISCOVERED_CACHING.get(model_lower)
+                if caching is None and model_lower:
+                    # Not in _DISCOVERED_CACHING (e.g. offline boot, discovery
+                    # not run, or new model absent from Aedelsten): derive the
+                    # canonical mode via prompt_anatomy so implicit-caching
+                    # brains keep the 15,000-char cached spill threshold.
+                    try:
+                        _mode = prompt_anatomy.cache_mode_for(
+                            provider=(getattr(self, "provider", "")
+                                      or getattr(self, "_provider_name", "") or ""),
+                            model=model_lower,
+                        ).get("mode", "")
+                        caching = {
+                            "implicit": "automatic",
+                            "explicit": "explicit",
+                        }.get(_mode, "none")
+                    except Exception:
+                        log.debug("caching derive failed", exc_info=True)
                 result = spill.maybe_spill(
                     data_root, result, tool=tool_name, turn=turn_id,
                     channel=channel_id,

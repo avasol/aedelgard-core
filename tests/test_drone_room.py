@@ -255,6 +255,16 @@ def test_refused_before_copy(tmp_path):
         dr.run_job(_job(tmp_path / "x", task="  "), _script(), _pytest_runner, tmp_path / "drone")
 
 
+def test_ledger_rows_carry_time_and_per_call_tokens(tmp_path):
+    chat = _script([_call("list_dir", {})], [_call("finish", {"summary": "x"})])
+    dr.run_job(_job(tmp_path), chat, _pytest_runner, tmp_path / "drone", price=lambda u: 0.001)
+    rows = [json.loads(l) for l in (tmp_path / "drone" / "ledger.jsonl").read_text().splitlines()]
+    assert all(r.get("ts") for r in rows)
+    calls = [r for r in rows if r["event"] == "call"]
+    assert [c["step"] for c in calls] == [1, 2]
+    assert calls[0]["input"] == 100 and calls[0]["output"] == 10 and calls[0]["usd"] == 0.001
+
+
 def test_ledger_never_holds_keys(tmp_path):
     chat = _script([_call("finish", {"summary": "x"})])
     dr.run_job(_job(tmp_path), chat, _pytest_runner, tmp_path / "drone")

@@ -37,6 +37,10 @@ TOOL_RESULT_FRESH_MESSAGES = 20
 AUTO_COMPACT_TRIGGER_RATIO = 0.85
 # Minimum characters for a tool_result block to be eligible for auto-compaction.
 AUTO_COMPACT_MIN_RESULT_CHARS = 3000
+# A rewrite breaks the cached prefix from the first changed message on, so
+# auto-compaction only commits when it saves at least this many estimated
+# tokens (or strips an old image). Below that it leaves history untouched.
+AUTO_COMPACT_MIN_SAVED_TOKENS = 1000
 # Fresh messages tail that is never touched by auto-compaction.
 AUTO_COMPACT_FRESH_MESSAGES = TOOL_RESULT_FRESH_MESSAGES
 
@@ -313,6 +317,7 @@ def maybe_auto_compact(
     trigger_ratio: float = AUTO_COMPACT_TRIGGER_RATIO,
     fresh_messages: int = AUTO_COMPACT_FRESH_MESSAGES,
     min_chars: int = AUTO_COMPACT_MIN_RESULT_CHARS,
+    min_saved_tokens: int = AUTO_COMPACT_MIN_SAVED_TOKENS,
 ) -> dict | None:
     """Pure-stdlib local automatic middle compaction.
 
@@ -325,8 +330,11 @@ def maybe_auto_compact(
     if summarize returns empty or >900 chars), and replacing older base64 image blocks with
     {'type': 'text', 'text': '[image omitted by auto-compaction]'}.
 
-    If compacted_blocks == 0 and images_removed == 0 return None; else mutate messages[:] in place,
-    log INFO, and return {'tokens_before', 'tokens_after', 'compacted_blocks', 'images_removed'}.
+    If compacted_blocks == 0 and images_removed == 0 return None. The rewrite is planned first and
+    measured; when it strips no image and saves fewer than min_saved_tokens it is dropped (return
+    None, messages untouched, cache stays warm). Otherwise mutate messages in place, log INFO with
+    the real before and after estimates, and return {'tokens_before', 'tokens_after',
+    'compacted_blocks', 'images_removed'}.
     Never raises.
     """
     try:
@@ -355,75 +363,87 @@ def maybe_auto_compact(
 
         compacted_blocks = 0
         images_removed = 0
+        # Planned rewrites, index -> new content. Nothing is mutated until the
+        # saving is known: a rewrite breaks the cached prefix from the first
+        # changed message on, so it must buy something.
+        rewrites: dict[int, list] = {}
 
         # Process each message
         for i, msg in enumerate(messages):
             strip_images_here = i < image_retain_from
             summarize_here = i < summarize_before
+            content = msg.get("content")
+            if not isinstance(content, list):
+                continue
 
-            if msg.get("role") == "user" and isinstance(msg.get("content"), list):
-                new_content = []
-                for block in msg["content"]:
-                    if (
-                        strip_images_here
-                        and isinstance(block, dict)
-                        and block.get("type") == "image"
-                        and isinstance(block.get("source"), dict)
-                        and block["source"].get("type") == "base64"
-                    ):
-                        new_content.append({
-                            "type": "text",
-                            "text": "[image omitted by auto-compaction]",
-                        })
-                        images_removed += 1
-                        continue
+            new_content = []
+            for block in content:
+                if (
+                    strip_images_here
+                    and msg.get("role") == "user"
+                    and isinstance(block, dict)
+                    and block.get("type") == "image"
+                    and isinstance(block.get("source"), dict)
+                    and block["source"].get("type") == "base64"
+                ):
+                    new_content.append({
+                        "type": "text",
+                        "text": "[image omitted by auto-compaction]",
+                    })
+                    images_removed += 1
+                elif (
+                    summarize_here
+                    and isinstance(block, dict)
+                    and block.get("type") == "tool_result"
+                    and isinstance(block.get("content"), str)
+                    and len(block["content"]) >= min_chars
+                    and not block["content"].startswith("[SUMMARIZED]")
+                    and not block["content"].startswith("[AUTO-COMPACTED")
+                    and not _is_spilled(block["content"])
+                ):
+                    result_text = block["content"]
+                    # Use harness.summarize.summarize with max_sentences=3
+                    summary = summarize.summarize(result_text, max_sentences=3)
+                    # Bounded head fallback: if summarize returns empty or >900 chars, use first 600 chars
+                    if not summary or len(summary) > 900:
+                        summary = result_text[:600]
+                    sum_len = len(summary)
+                    orig_len = len(result_text)
+                    new_content.append({
+                        "type": "tool_result",
+                        "tool_use_id": block.get("tool_use_id", "unknown"),
+                        "content": f"[AUTO-COMPACTED {orig_len} chars -> {sum_len} chars; summary only, original not in journal] {summary}",
+                    })
+                    compacted_blocks += 1
+                else:
                     new_content.append(block)
 
-                if new_content != msg["content"]:
-                    msg["content"] = new_content
-
-            # Handle tool_result blocks in any message (typically assistant->user tool_result pairs)
-            if isinstance(msg.get("content"), list):
-                new_content = []
-                for block in msg["content"]:
-                    if (
-                        summarize_here
-                        and isinstance(block, dict)
-                        and block.get("type") == "tool_result"
-                        and isinstance(block.get("content"), str)
-                        and len(block["content"]) >= min_chars
-                        and not block["content"].startswith("[SUMMARIZED]")
-                        and not block["content"].startswith("[AUTO-COMPACTED")
-                        and not _is_spilled(block["content"])
-                    ):
-                        result_text = block["content"]
-                        # Use harness.summarize.summarize with max_sentences=3
-                        summary = summarize.summarize(result_text, max_sentences=3)
-                        # Bounded head fallback: if summarize returns empty or >900 chars, use first 600 chars
-                        if not summary or len(summary) > 900:
-                            summary = result_text[:600]
-                        sum_len = len(summary)
-                        orig_len = len(result_text)
-                        new_content.append({
-                            "type": "tool_result",
-                            "tool_use_id": block.get("tool_use_id", "unknown"),
-                            "content": f"[AUTO-COMPACTED {orig_len} chars -> {sum_len} chars; summary only, original not in journal] {summary}",
-                        })
-                        compacted_blocks += 1
-                    else:
-                        new_content.append(block)
-
-                if new_content != msg["content"]:
-                    msg["content"] = new_content
+            if new_content != content:
+                rewrites[i] = new_content
 
         if compacted_blocks == 0 and images_removed == 0:
             return None
 
-        # Recalculate tokens after
+        # Measure the history as it WOULD be, before touching it.
+        planned = [{**m, "content": rewrites[i]} if i in rewrites else m
+                   for i, m in enumerate(messages)]
         if estimate_tokens_fn is not None:
-            tokens_after = estimate_tokens_fn(messages)
+            tokens_after = estimate_tokens_fn(planned)
         else:
-            tokens_after = sum(len(str(m.get("content", ""))) // 4 for m in messages)
+            tokens_after = sum(len(str(m.get("content", ""))) // 4 for m in planned)
+
+        saved = tokens_before - tokens_after
+        if images_removed == 0 and saved < min_saved_tokens:
+            # Rewriting would cost a cold cache for (next to) nothing.
+            log.info(
+                f"Auto-compact skipped: {compacted_blocks} tool_result block(s) would save "
+                f"~{saved} tokens ({tokens_before} -> {tokens_after}), under {min_saved_tokens}; "
+                "history left as is so the cache stays warm"
+            )
+            return None
+
+        for i, new_content in rewrites.items():
+            messages[i]["content"] = new_content
 
         log.info(
             f"Auto-compact: {compacted_blocks} tool_result block(s), {images_removed} image(s) removed; "
@@ -456,7 +476,9 @@ def maybe_auto_compact_for_trim(
     res = maybe_auto_compact(
         messages,
         budget=budget,
-        estimate_tokens_fn=lambda _m: total,
+        # A real estimate both ways: a constant here made every log line read
+        # "tokens X -> X" and hid what the rewrite actually saved.
+        estimate_tokens_fn=lambda ms: total if ms is messages else sum(estimate_msg_fn(m) for m in ms),
     )
     if res is None:
         return sizes, total

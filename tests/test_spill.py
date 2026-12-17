@@ -236,3 +236,62 @@ def test_shape_uses_cached_threshold_from_aedelsten(tmp_path, monkeypatch):
     assert "SPILL" in a._shape_tool_result("run_shell", text, "t1", "tower")
     a.model = "llama3.2:3b"  # not in the catalogue: the default
     assert "SPILL" in a._shape_tool_result("run_shell", text, "t1", "tower")
+
+
+def test_shape_falls_back_to_prompt_anatomy_for_implicit_caching(tmp_path, monkeypatch):
+    """When _DISCOVERED_CACHING has no entry (e.g. Aedelsten returned caching=None
+    or discovery hasn't run), _shape_tool_result derives caching from
+    prompt_anatomy so implicit-caching brains like gemini-4-neon use the
+    15,000-char cached threshold instead of spilling at 4,500."""
+    from harness import agent as ag
+    monkeypatch.setattr(ag, "_DISCOVERED_CACHING", {})
+    a = _agent(tmp_path)
+    text = _big(12000)
+
+    a.model = "gemini-4-neon"
+    assert a._shape_tool_result("run_shell", text, "t1", "tower") == text
+
+    a.model = "gpt-6.3-astra"
+    assert a._shape_tool_result("run_shell", text, "t1", "tower") == text
+
+    # Populated catalogue for an unrelated model must NOT block per-model fallback.
+    ag._DISCOVERED_CACHING["unrelated-model"] = "none"
+    a.model = "gemini-4-neon"
+    assert a._shape_tool_result("run_shell", text, "t1", "tower") == text
+
+    # Explicit _DISCOVERED_CACHING override for this model must still win.
+    ag._DISCOVERED_CACHING["gemini-4-neon"] = "none"
+    assert "SPILL" in a._shape_tool_result("run_shell", text, "t1", "tower")
+
+    # Non-implicit model still falls back to the 4,500-char default.
+    a.model = "llama3.2:3b"
+    assert "SPILL" in a._shape_tool_result("run_shell", text, "t1", "tower")
+
+
+def test_model_discovery_derives_caching_when_aedelsten_omits_it(monkeypatch):
+    """_run_model_discovery derives caching via prompt_anatomy when an Aedelsten
+    row has caching=None, while keeping an explicit caching string verbatim."""
+    import io, json
+    from harness import agent as ag
+
+    payload = json.dumps({
+        "models": [
+            {"id": "gemini-4-neon", "provider": "google", "context_window": 1048576, "caching": None},
+            {"id": "custom-uncached", "provider": "google", "context_window": 128000, "caching": "none"},
+        ]
+    }).encode()
+
+    class _Resp(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(ag, "_DISCOVERY_DONE", False)
+    monkeypatch.setattr(ag, "_DISCOVERED_CACHING", {})
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **kw: _Resp(payload))
+
+    ag._run_model_discovery()
+
+    assert ag._DISCOVERED_CACHING.get("gemini-4-neon") == "automatic"
+    assert ag._DISCOVERED_CACHING.get("custom-uncached") == "none"

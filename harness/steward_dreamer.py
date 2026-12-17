@@ -151,6 +151,7 @@ def rhythm_status(scheduler, now_cet: datetime) -> dict:
         "dreamer_next_at": dreamer_next.isoformat() if dreamer_next else None,
         "steward_model": getattr(scheduler, "steward_model", None),
         "dreamer_model": getattr(scheduler, "dreamer_model", None),
+        "heartbeat_model": getattr(scheduler, "heartbeat_model", None),
         # Kept for older Tower panes / scripts that still read the old key.
         "reflection_times": "11:00/14:00/17:00/20:00 CET (workdays, silent — palace only)",
     }
@@ -170,7 +171,8 @@ def publish_models(scheduler):
     The turn router (harness/tier_routing.rhythm_model) reads them from there.
     """
     chosen = {"steward": getattr(scheduler, "steward_model", None),
-              "reflection": getattr(scheduler, "dreamer_model", None)}
+              "reflection": getattr(scheduler, "dreamer_model", None),
+              "heartbeat": getattr(scheduler, "heartbeat_model", None)}
     try:
         scheduler.agent.rhythm_models = {k: v for k, v in chosen.items() if v}
     except Exception as e:
@@ -179,11 +181,13 @@ def publish_models(scheduler):
 
 def apply_rhythms(scheduler, steward_enabled: bool | None = None,
                   dreamer_enabled: bool | None = None,
-                  steward_model=KEEP, dreamer_model=KEEP):
+                  steward_model=KEEP, dreamer_model=KEEP,
+                  heartbeat_model=KEEP):
     """Flip the Steward and/or Dreamer toggle and persist it (thread-safe).
 
-    `steward_model` / `dreamer_model` choose the model a rhythm's ticks run on:
-    a model id, or None for the brain's own. Omitted, the choice is untouched.
+    `steward_model` / `dreamer_model` / `heartbeat_model` choose the model a
+    rhythm's ticks run on: a model id, or None for the brain's own. Omitted, the
+    choice is untouched.
 
     Either argument may be omitted (None = leave that rhythm as it is). A
     rhythm switched ON starts its loop if it is not already running; a rhythm
@@ -204,6 +208,8 @@ def apply_rhythms(scheduler, steward_enabled: bool | None = None,
         scheduler.steward_model = coerce_model(steward_model)
     if dreamer_model is not KEEP:
         scheduler.dreamer_model = coerce_model(dreamer_model)
+    if heartbeat_model is not KEEP:
+        scheduler.heartbeat_model = coerce_model(heartbeat_model)
     publish_models(scheduler)
     scheduler._save_state()
     log.info(f"Rhythms set: steward={scheduler.steward_enabled}, "
@@ -219,7 +225,8 @@ def init_rhythms(scheduler):
     """
     scheduler.steward_enabled = env_flag(STEWARD_ENV, True)
     scheduler.dreamer_enabled = env_flag(DREAMER_ENV, True)
-    scheduler.steward_model = scheduler.dreamer_model = None  # the brain's own
+    # The brain's own model until the state file or the Tower says otherwise.
+    scheduler.steward_model = scheduler.dreamer_model = scheduler.heartbeat_model = None
     # Each (date, slot) key fires once per day; the two rhythms keep separate sets.
     scheduler._fired_reflections = set()
     scheduler._fired_stewards = set()
@@ -264,6 +271,7 @@ def load_rhythm_toggles(scheduler, data: dict):
         data.get("dreamer_enabled"), getattr(scheduler, "dreamer_enabled", True))
     scheduler.steward_model = coerce_model(data.get("steward_model"))
     scheduler.dreamer_model = coerce_model(data.get("dreamer_model"))
+    scheduler.heartbeat_model = coerce_model(data.get("heartbeat_model"))
     scheduler._fired_stewards = coerce_fired(data.get("fired_stewards"))
     scheduler._fired_reflections = coerce_fired(data.get("fired_reflections"))
     publish_models(scheduler)
@@ -276,6 +284,7 @@ def rhythm_toggles(scheduler) -> dict:
         "dreamer_enabled": bool(getattr(scheduler, "dreamer_enabled", True)),
         "steward_model": getattr(scheduler, "steward_model", None),
         "dreamer_model": getattr(scheduler, "dreamer_model", None),
+        "heartbeat_model": getattr(scheduler, "heartbeat_model", None),
         "fired_stewards": sorted_fired(getattr(scheduler, "_fired_stewards", ())),
         "fired_reflections": sorted_fired(getattr(scheduler, "_fired_reflections", ())),
     }

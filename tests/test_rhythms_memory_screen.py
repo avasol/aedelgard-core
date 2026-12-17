@@ -269,3 +269,32 @@ def test_the_two_briefs_keep_their_offices_apart():
     assert "[SYSTEM:STEWARD]" in steward and "thread_close" not in steward
     assert "[SYSTEM:REFLECTION]" in dreamer and "thread_close" in dreamer
     assert "bookkeeper" in steward.lower() and "off duty" in dreamer.lower()
+
+
+def test_heartbeat_model_persists_and_routes_via_tower_api(tmp_path):
+    """heartbeat_model can be chosen, cleared, and persisted through /api/scheduler/rhythms,
+    published onto agent.rhythm_models['heartbeat'], and refused when cross-vendor."""
+    client, sched, agent, _ = _client(tmp_path)
+
+    r = client.post("/api/scheduler/rhythms", json={"heartbeat_model": "claude-haiku-5-5"})
+    assert r.status_code == 200
+    assert r.get_json()["heartbeat_model"] == "claude-haiku-5-5"
+    assert agent.rhythm_models.get("heartbeat") == "claude-haiku-5-5"
+
+    # Persists across a fresh scheduler reading the same state file.
+    from harness.scheduler import Scheduler
+    sched2 = Scheduler(agent=agent, memory_dir=str(tmp_path / "memory"),
+                       config_dir=str(tmp_path / "config"))
+    assert sched2.get_status()["heartbeat_model"] == "claude-haiku-5-5"
+    assert agent.rhythm_models.get("heartbeat") == "claude-haiku-5-5"
+
+    # Cross-vendor model is refused with 400 and leaves the stored choice intact.
+    bad = client.post("/api/scheduler/rhythms", json={"heartbeat_model": "gemini-4-neon"})
+    assert bad.status_code == 400
+    assert sched.get_status()["heartbeat_model"] == "claude-haiku-5-5"
+
+    # Null clears back to the brain's own model.
+    cleared = client.post("/api/scheduler/rhythms", json={"heartbeat_model": None})
+    assert cleared.status_code == 200
+    assert cleared.get_json()["heartbeat_model"] is None
+    assert "heartbeat" not in agent.rhythm_models

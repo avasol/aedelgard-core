@@ -173,3 +173,25 @@ def test_supreme_model_override_prefers_supreme_then_reflection_within_vendor():
         "AGENT_REFLECTION_MODEL": "gemini-4-carbon",
     }) is None
     assert tr.supreme_model_override("gemini", env={}) is None
+
+
+def test_rhythm_model_supports_heartbeat_and_outranks_env():
+    """heartbeat is a first-class rhythm channel: agent.rhythm_models['heartbeat']
+    outranks AGENT_HEARTBEAT_MODEL, keeps thinking off, and refuses cross-vendor."""
+    a = _agent(model="gemini-4-neon", provider_name="gemini",
+               thinking={"type": "enabled", "budget_tokens": 4096})
+    a.rhythm_models = {"heartbeat": "gemini-4-hydrogen"}
+    assert tr.rhythm_model(a, "heartbeat") == "gemini-4-hydrogen"
+
+    m, t = tr.resolve_turn_route(
+        a, "system", "heartbeat", "[SYSTEM:HEARTBEAT]",
+        env={"AGENT_HEARTBEAT_MODEL": "gemini-4-carbon"},
+    )
+    assert m == "gemini-4-hydrogen"
+    assert t is None
+
+    # Cross-vendor rhythm pick is refused and falls back cleanly.
+    a.rhythm_models = {"heartbeat": "claude-haiku-5-5"}
+    assert tr.rhythm_model(a, "heartbeat") is None
+    m2, _ = tr.resolve_turn_route(a, "system", "heartbeat", "[SYSTEM:HEARTBEAT]", env={})
+    assert m2 == "gemini-4-neon"
