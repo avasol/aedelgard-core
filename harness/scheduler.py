@@ -561,6 +561,8 @@ class Scheduler:
         # The two silent rhythms: Steward (housekeeping) and Dreamer (off-duty
         # reflection). Each starts only if its own persisted toggle is on.
         start_rhythm_loops(self)
+        from . import practices
+        practices.start(self)  # SHELVES: only ticked practices run (harness/practices.py)
 
         # Start heartbeat if it was enabled (persisted state)
         if self.heartbeat_enabled:
@@ -667,6 +669,7 @@ class Scheduler:
             getattr(self, "_presence_task", None),
             getattr(self, "_unmined_sweeper_task", None),
             getattr(self, "_job_task", None),
+            getattr(self, "_practices_task", None),
         ]
         tasks.extend(list(getattr(self, "_extension_tasks", []) or []))
         for task in tasks:

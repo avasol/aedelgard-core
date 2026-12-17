@@ -280,7 +280,10 @@ def rhythm_model(agent, channel_id) -> str | None:
     """
     channel = _label(channel_id)
     chosen = getattr(agent, "rhythm_models", None)
-    if channel not in _RHYTHM_CHANNELS or not isinstance(chosen, dict):
+    if channel.startswith("practice:"):  # a ticked practice names its own (harness/practices.py)
+        from .practices import model_for
+        chosen = {channel: model_for(channel_id)}
+    elif channel not in _RHYTHM_CHANNELS or not isinstance(chosen, dict):
         return None
     model = chosen.get(channel)
     if not isinstance(model, str) or not model.strip():
