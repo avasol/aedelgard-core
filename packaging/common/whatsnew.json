@@ -1,11 +1,11 @@
 {
-  "version": "1.28.190-mind",
-  "name": "Steward & Dreamer switched off behind one env flag",
-  "codename": "Steward & Dreamer switched off behind one env flag",
-  "date": "2026-12-16",
-  "summary": "Switches Steward and Dreamer off and out of sight by default behind AEDELGARD_STEWARD_DREAMER=1 without deleting any code, simplifying Memory to Heartbeat and removing autonomous rhythm routes and UI.",
+  "version": "1.28.191-mind",
+  "name": "Presigned S3 cloud sync client (Path B2 Phase 1)",
+  "codename": "Presigned S3 cloud sync client (Path B2 Phase 1)",
+  "date": "2026-12-17",
+  "summary": "Adds presigned S3 upload and 307 redirect download support to mind_sync while keeping full backward compatibility with streaming broker uploads and downloads.",
   "lines": [
-    "Switches Steward and Dreamer loops, routes (/api/scheduler/rhythms, /api/dreams, /api/recall/dreams -> 404), thread_close tool, and all Dreams/Rhythms UI surfaces off unless AEDELGARD_STEWARD_DREAMER=1 is set (#81).",
-    "Simplifies Memory's rhythm door to Heartbeat (heartbeat card only) and opens Memory directly on the Palace while keeping all Steward & Dreamer code intact behind the switch (#81)."
+    "Uploads AEDMIND2 mind backups via a 3-step presigned S3 flow (POST /v1/sync/presign-put -> direct S3 PUT -> POST /v1/sync/commit) when advertised by the broker, falling back seamlessly to streaming PUT on older brokers (#83).",
+    "Follows 307 presigned S3 redirects on mind backup downloads while keeping existing streaming 200 downloads working unchanged (#83)."
   ]
 }
