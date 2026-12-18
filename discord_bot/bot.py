@@ -788,7 +788,8 @@ def create_bot(agent: MindAgent, scheduler=None, job_watcher=None) -> commands.B
 
         async with ctx.channel.typing():
             try:
-                result = await compact_conversation(messages, agent.provider)
+                result = await compact_conversation(messages, agent.provider,
+                                                    memory_dir=agent.memory.memory_dir)
                 imgs = result.get("images_removed", 0)
                 if result["summaries_created"] == 0 and imgs == 0:
                     await ctx.reply(f"📚 {len(messages)} messages — nothing to compact.")

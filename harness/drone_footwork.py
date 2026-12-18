@@ -21,6 +21,19 @@ DEFAULT_MAX_USD = 1.00
 DEFAULT_MAX_STEPS = 40
 
 
+# The footwork drone's own instructions. It must not get the build drone's
+# prompt (drone_room._SYSTEM_PROMPT): that one tells it to edit code and run
+# tests, and footwork has neither.
+FOOTWORK_SYSTEM_PROMPT = (
+    "You are a worker drone doing read-only reconnaissance in a copy of a "
+    "project. You have no network and you cannot change anything: your tools "
+    "are list_dir, read_file and grep. Answer the question with as few steps "
+    "as you can, starting from any files the question names. Then call finish "
+    "with a short report and findings: each finding names the file (and line, "
+    "where it matters) it rests on. Say plainly what you could not find."
+)
+
+
 # ── Footwork Tools (read-only) ────────────────────────────────────────────────
 
 FOOTWORK_TOOLS: list[dict] = [
@@ -329,7 +342,7 @@ def run_footwork(
         drone_brief.record(
             home_dir, job_id,
             user_text=question,
-            system_text=dr._SYSTEM_PROMPT,
+            system_text=FOOTWORK_SYSTEM_PROMPT,
             tools=FOOTWORK_TOOLS,
             sources=["task"]
         )
@@ -344,7 +357,7 @@ def run_footwork(
         })
 
         messages = [
-            {"role": "system", "content": dr._SYSTEM_PROMPT},
+            {"role": "system", "content": FOOTWORK_SYSTEM_PROMPT},
             {"role": "user", "content": question},
         ]
 

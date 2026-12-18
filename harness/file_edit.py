@@ -59,6 +59,10 @@ _PROTECTED_GOVERNANCE_BASENAMES: frozenset[str] = frozenset(
         "constitution.py",
         "SOUL.md",
         "MEMORY.md",
+        # Rung 3 (SPEC_sanctified_recipes.md §1): the sanctified-recipes trust
+        # store and its module are ring 0 — a recipe may never sanctify itself.
+        "sanctified_recipes.json",
+        "sanctified.py",
     }
 )
 

@@ -252,12 +252,24 @@ def main():
     # Mind updates upgrade unmodified stock default skills even on older frozen Shells)
     try:
         try:
-            from body_launch import seed_default_skills as _seed_skills
+            from body_launch import retire_app_files as _retire, seed_default_skills as _seed_skills
         except ImportError:
-            from packaging.common.body_launch import seed_default_skills as _seed_skills
+            from packaging.common.body_launch import (retire_app_files as _retire,
+                                                      seed_default_skills as _seed_skills)
+        _retire(_RestorePath(config_dir).resolve().parent)
         _seed_skills(_RestorePath(config_dir).resolve().parent, _RestorePath(base_dir).resolve())
     except Exception as _e:
         log.debug(f"default skills seed at main boot skipped ({_e})")
+    # Untouched stock files this release ships changed (an older frozen Shell's
+    # body_launch may not have the function yet: then nothing is refreshed).
+    try:
+        try:
+            from body_launch import refresh_app_files as _refresh
+        except ImportError:
+            from packaging.common.body_launch import refresh_app_files as _refresh
+        _refresh(_RestorePath(config_dir).resolve().parent, _RestorePath(base_dir).resolve())
+    except Exception as _e:
+        log.debug(f"stock file refresh at main boot skipped ({_e})")
 
     # W2 TOOL-ACT HOOK (docs/SPEC_tool_hook.md): initialize and lock from env/config
     # outside the mind directory before any turn or extension can run.

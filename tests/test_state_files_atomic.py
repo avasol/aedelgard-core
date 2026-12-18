@@ -15,7 +15,6 @@ import os
 import pytest
 
 from harness import compass_profile, key_health
-from harness.ambient import AmbientState
 from harness.prompt_studio import PromptStudioStore
 from harness.scheduler import Scheduler
 
@@ -119,14 +118,6 @@ def test_helper_gives_up_when_the_target_stays_locked(tmp_path, monkeypatch):
 
 # ── each state file survives a write that fails before completing ────────────
 
-def test_ambient_state_survives_failed_write(tmp_path, replace_fails):
-    amb = AmbientState(str(tmp_path))
-    path = tmp_path / "ambient_state.json"
-    before = json.dumps({"current_thread": None, "history": [{"seed": "kept"}]})
-    path.write_text(before, encoding="utf-8")
-    amb.seed_thread("a new thought")
-    _assert_intact(path, before)
-
 
 def test_scheduler_state_survives_failed_write(tmp_path, replace_fails):
     sched = Scheduler.__new__(Scheduler)
@@ -175,26 +166,6 @@ def test_compass_profile_survives_failed_write(tmp_path, replace_fails):
 # ── an unparseable file is not "no file yet" ─────────────────────────────────
 
 TORN = '{"current_thread": null, "history": [{"seed": "a dream worth kee'
-
-
-def test_ambient_torn_read_is_not_saved_back(tmp_path):
-    amb = AmbientState(str(tmp_path))
-    path = tmp_path / "ambient_state.json"
-    path.write_text(TORN, encoding="utf-8")
-    assert amb.get_thread() is None  # readers still degrade quietly
-    amb.seed_thread("a new thought")
-    amb.advance_thread("more")
-    amb.close_thread("done")
-    assert path.read_text(encoding="utf-8") == TORN
-
-
-def test_ambient_missing_file_still_starts_fresh(tmp_path):
-    amb = AmbientState(str(tmp_path))
-    amb.seed_thread("a new thought")
-    data = json.loads((tmp_path / "ambient_state.json").read_text(encoding="utf-8"))
-    assert data["current_thread"]["seed"] == "a new thought"
-    assert data["history"] == []
-    assert set(data) == {"current_thread", "history"}
 
 
 def test_key_health_torn_read_is_not_saved_back(tmp_path):

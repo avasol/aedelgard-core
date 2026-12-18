@@ -43,16 +43,19 @@ TIDE = {"at_work": 1, "stalled": 1, "stall_s": 900, "groups": [
     {"convoy": None, "elapsed_s": 412, "lanes": [{"id": "job-a", "state": "running", "steps": 7, "max_steps": 20, "task": "Port the recall"}]},
     {"convoy": None, "elapsed_s": 1385, "lanes": [{"id": "job-b", "state": "stalled", "steps": 3, "max_steps": 20,
                                                    "silent_s": 1080, "task": "Summarise the ledger"}]}]}
-ADJ = {"mode": "delegate", "provider": {"key": True}, "today": {"cleared": 4, "refused": 1},
-       "recent": [{"ts": _iso(120), "outcome": "refused", "command": "rm -rf ~/.mempalace"},
-                  {"ts": _iso(4000), "outcome": "cleared", "command": "pip install -r requirements.txt"}]}
+def _adjudicator():
+    return {"mode": "delegate", "provider": {"key": True}, "today": {"cleared": 4, "refused": 1},
+            "recent": [{"ts": _iso(120), "outcome": "refused", "command": "rm -rf ~/.mempalace"},
+                       {"ts": _iso(4000), "outcome": "cleared", "command": "pip install -r requirements.txt"}]}
+
+
 READY = {"ready": False, "checks": [{"name": "memory", "ok": False, "detail": "palace lock wedged (busy)"}]}
 
 
 def _snap(**over):
     s = {"activity": _activity(), "tide": TIDE, "drone": DRONE, "readiness": READY, "shadow": {},
          "palace": {"drawers": 10, "kg_active": 2, "queue_pending": 0, "chroma_warn": False}, "event": None,
-         "now": None, "approvals": {"pending": [], "closed": []}, "adjudicator": ADJ}
+         "now": None, "approvals": {"pending": [], "closed": []}, "adjudicator": _adjudicator()}
     s.update(over)
     return s
 

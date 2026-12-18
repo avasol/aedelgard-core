@@ -44,7 +44,7 @@ DEFAULT_NESTING_CAP = 6
 
 # Pre-existing oversized files on main — locked as ceilings that can only shrink.
 FILE_LINE_CEILINGS: dict[str, int] = {
-    "harness/agent.py": 3494,
+    "harness/agent.py": 2900,
     "harness/extensions.py": 1601,
     "harness/palace.py": 2219,
     "harness/providers.py": 2188,

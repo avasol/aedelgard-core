@@ -109,7 +109,7 @@ def test_the_two_causes_are_logged_with_distinct_text(caplog):
 
 
 def test_abandoned_silent_turn_is_announced_not_silent(caplog):
-    """`_send_agent_silent` returns '' on abandonment AND on a legitimately empty turn.
+    """`practices.send_agent_silent` returns '' on abandonment AND on a legitimately empty turn.
     The abandoned case must be audible in the log, not indistinguishable from 'nothing
     to file'."""
 
@@ -131,8 +131,9 @@ def test_abandoned_silent_turn_is_announced_not_silent(caplog):
     orig_limit, orig_idle = _s._AGENT_TURN_DEADLINE, _s._AGENT_TURN_IDLE
     _s._AGENT_TURN_DEADLINE, _s._AGENT_TURN_IDLE = 0.15, 0.05
     try:
-        with caplog.at_level(logging.WARNING, logger="aedelgard.scheduler"):
-            out = _run(sched._send_agent_silent("brief", "reflection"))
+        from harness import practices
+        with caplog.at_level(logging.WARNING, logger="aedelgard.practices"):
+            out = _run(practices.send_agent_silent(sched, "brief", "practice:demo"))
     finally:
         _s._AGENT_TURN_DEADLINE, _s._AGENT_TURN_IDLE = orig_limit, orig_idle
 
@@ -140,18 +141,6 @@ def test_abandoned_silent_turn_is_announced_not_silent(caplog):
     blob = "\n".join(r.getMessage() for r in caplog.records)
     assert "DID NOT COMPLETE" in blob, blob
 
-
-def test_reflection_brief_names_the_bound_and_checkpoint_rule():
-    """The night shift must be told: you may work, but bound the cut to the window and
-    checkpoint before it can be abandoned. A rule the author cannot see fails silently."""
-
-    from harness import scheduler as s
-
-    src = __import__("inspect").getsource(s.Scheduler._reflection_routine)
-    low = src.lower()
-    assert "commit" in low, "the brief must name the commit/checkpoint rule"
-    assert "ceiling" in low or "window" in low, (
-        "the brief must name the bound it works within")
 
 
 def test_existing_contracts_still_hold():

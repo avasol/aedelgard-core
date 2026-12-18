@@ -18,21 +18,6 @@
       }
     },
     {
-      "id": "between-conversations",
-      "title": "Your mind works between conversations",
-      "text": "The Steward keeps house and the Dreamer turns ideas over while you are away. Each has its own model and its own spend, and each can be switched off.",
-      "known_as": "Elsewhere this is called scheduled tasks or background agents.",
-      "go": {
-        "label": "Open Memory",
-        "click": "aspMemory"
-      },
-      "when": {
-        "has_any": [
-          "steward_dreamer"
-        ]
-      }
-    },
-    {
       "id": "model",
       "title": "Change the model you are talking to",
       "text": "Type /model to pick another model from any provider whose key you hold.",

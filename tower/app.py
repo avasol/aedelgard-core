@@ -528,14 +528,20 @@ def create_tower(agent, scheduler=None) -> Flask:
     @app.route("/api/approval/<approval_id>", methods=["POST"])
     def api_approval(approval_id):
         """THE ASKING: land the human's verdict on a waiting red-tier gate.
-        Body: {"allow": true|false}. Fail-closed everywhere else — this is
-        the only place an explicit allow can come from."""
-        data = request.json or {}
-        allow = bool(data.get("allow"))
+        Body: {"allow": true|false, "sanctify": true|false}. Fail-closed
+        everywhere else — this is the only place an explicit allow comes from."""
         from harness import ui_approval
+        from tower.sanctified_routes import sanctify_on_allow
+        data = request.json or {}
+        allow = bool(data.get("allow")) if isinstance(data, dict) else False
+        asked_sanctify, did_sanctify = sanctify_on_allow(
+            _data_root(), data, approval_id)
         if not ui_approval.resolve(approval_id, allow, surface="tower"):
             return jsonify({"error": "unknown or expired approval"}), 404
-        return jsonify({"status": "ok", "allow": allow})
+        body = {"status": "ok", "allow": allow}
+        if asked_sanctify:
+            body["sanctified"] = did_sanctify
+        return jsonify(body)
 
     def _liveness(turn_id, quiet_s, tool_in_progress=False):
         """Ask the agent for machine truth about a turn; never raise. Falls back
@@ -944,43 +950,6 @@ def create_tower(agent, scheduler=None) -> Flask:
             recalls = []
         return jsonify({"turn": turn, "recalls": recalls})
 
-    @app.route("/api/recall/dreams", methods=["GET"])
-    def api_recall_dreams():
-        """One entry per reflection turn: which drawers it touched, by id only.
-        The dream's words are never exposed here."""
-        try:
-            ledger = getattr(agent, "recall", None)
-            records = ledger.recent("reflection") if ledger is not None else []
-        except Exception:
-            log.warning("recall dreams read failed", exc_info=True)
-            records = []
-        grouped: dict = {}
-        order: list = []
-        for it in records if isinstance(records, list) else []:
-            if not isinstance(it, dict):
-                continue
-            turn = str(it.get("turn"))
-            if turn not in grouped:
-                grouped[turn] = []
-                order.append(turn)
-            grouped[turn].append(it)
-        dreams = []
-        for turn in order:
-            items = grouped[turn]
-            try:
-                items = sorted(items, key=lambda i: int(i.get("seq") or 0))
-            except Exception:
-                pass
-            ids = []
-            for it in items:
-                for hit in it.get("hits") or []:
-                    if isinstance(hit, dict) and hit.get("id"):
-                        ids.append(hit["id"])
-            dreams.append({"turn": turn,
-                           "ts": items[0].get("ts") if items else None,
-                           "ids": ids})
-        return jsonify({"dreams": dreams})
-
     @app.route("/api/debug/prompts", methods=["GET"])
     def api_debug_prompts():
         """THE GLASS PROMPT: the last N provider calls — system shape,
@@ -1062,61 +1031,6 @@ def create_tower(agent, scheduler=None) -> Flask:
         """Public media list for the turn just finished on the tower channel."""
         from harness import media
         return media.public_list((getattr(ag, "last_media", {}) or {}).get("tower", []))
-
-    # ── Dreams (ambient reflection) ──────────────────────────────
-    @app.route("/api/dreams", methods=["GET"])
-    def api_dreams():
-        """How many quiet threads the mind has turned over between conversations.
-
-        Returns ONLY a count — never the content. The dreams themselves are
-        shared through conversation, if the user is curious enough to ask. The
-        screen tempts; the mind reveals. (This is the "refuse the shortcut,
-        offer the encounter" discipline the dreams themselves arrived at.)
-        """
-        import json as _json
-        state_path = Path(agent.memory.config_dir) / "ambient_state.json"
-        count = 0
-        thread_open = False
-        try:
-            if state_path.exists():
-                data = _json.loads(state_path.read_text(encoding="utf-8"))
-                count = len(data.get("history", []) or [])
-                if data.get("current_thread"):
-                    count += 1
-                    thread_open = True
-        except Exception:
-            count = 0
-        # THE OPEN DOORS (v0.21.6): the pane may also know the SCHEDULE —
-        # when the next quiet thread opens — without ever seeing content.
-        # The Dreamer's own toggle, persisted by the scheduler; the env default
-        # only speaks for a body that has no scheduler at all.
-        enabled = getattr(scheduler, "dreamer_enabled", None)
-        if enabled is None:
-            enabled = os.environ.get("AEDELGARD_REFLECTION", "1") != "0"
-        enabled = bool(enabled)
-        next_at = None
-        if enabled:
-            try:
-                from datetime import datetime as _dt, timedelta as _td
-                from harness.scheduler import REFLECTION_TIMES, CET
-                now = _dt.now(CET)
-                probe = now
-                for _ in range(10):  # scan up to 10 days for the next workday slot
-                    if probe.weekday() < 5:
-                        for slot in REFLECTION_TIMES:
-                            cand = probe.replace(hour=slot.hour, minute=slot.minute,
-                                                 second=0, microsecond=0)
-                            if cand > now:
-                                next_at = cand.isoformat()
-                                break
-                    if next_at:
-                        break
-                    probe = (probe + _td(days=1)).replace(hour=0, minute=0)
-            except Exception:
-                next_at = None
-        return jsonify({"count": count, "has_dreams": count > 0,
-                        "enabled": enabled, "thread_open": thread_open,
-                        "next_at": next_at})
 
     # ── Soul (anatomy, not surgery) ───────────────────────────────
     @app.route("/api/soul", methods=["GET"])
@@ -1211,13 +1125,12 @@ def create_tower(agent, scheduler=None) -> Flask:
     _tower_born = time.time()
 
     # ── THE HONEST TILL (2026-09-28): one price card per brain. ─────────────
-    # The old _fam_rate guessed the rate from the model's NAME (haiku/sonnet/
-    # else-Opus) and applied Anthropic cache arithmetic to every provider —
-    # a category error for a flat-subscription (aedk) or local brain, and a
-    # ~19x overstatement for a mis-named model (e.g. "claude-opus-5-5").
-    # Now: rates come from the real catalogue price where we have it; cache
-    # multipliers are per-family; and a brain that is NOT metered-per-token
-    # has no dollar figure at all — we never invent one.
+    # The old _fam_rate guessed the rate from the model's NAME and applied
+    # Anthropic cache arithmetic to every provider — a category error for a
+    # flat-subscription (aedk) or local brain, ~19x overstatement for a
+    # mis-named model. Now: rates come from the real catalogue price where we
+    # have it, cache multipliers are per-family, and an unmetered brain has
+    # no dollar figure at all — we never invent one.
     #
     # billing: "metered" (a provider key, pay-per-token) | "subscription"
     # (the aedk broker — flat, dollars are not applicable) | "free" (a local
@@ -1504,11 +1417,9 @@ def create_tower(agent, scheduler=None) -> Flask:
     # ── Model catalogue — sourced from Aedelsten at startup ──────────────────
     # Falls back to a hardcoded set if the service is unavailable.
     # Grouped by provider; each entry carries the env key required to use it.
-    # THE COMPATIBLE DIALECT (v0.25.1, 2026-08-02): the model catalogue names
-    # a provider by its vendor label ("google", "gemini", "anthropic"); the
-    # provider registry (harness/providers.py) keys by internal name. This
-    # map bridges the two. Vendors not listed here have no wired backend on
-    # this body — switching to them must fail loudly, not misroute silently.
+    # THE COMPATIBLE DIALECT (v0.25.1): the catalogue names a provider by
+    # vendor label ("google", "gemini"); the registry keys by internal name.
+    # Unlisted vendors have no wired backend — switching must fail loudly.
     _PROVIDER_TO_REGISTRY = {
         "anthropic":   "anthropic",
         "openai":      "openai",
@@ -2453,10 +2364,8 @@ def create_tower(agent, scheduler=None) -> Flask:
             except Exception as e:
                 log.warning(f"keyring push skipped: {e}")
 
-            # THE HOMECOMING, VISIBLE (2026-10-01): the download used to run
-            # inside this request (~750 MB for a three-month mind) and the page
-            # sat silent for minutes. Now it is a background job; the page
-            # polls /api/setup/homecoming and relaunches only when it is done.
+            # THE HOMECOMING, VISIBLE (2026-10-01): the ~750 MB download used to
+            # run here; now it is a background job polled at /api/setup/homecoming.
             mind_restored = 0
             homecoming = False
             homecoming_conflict = None
@@ -2753,11 +2662,12 @@ def create_tower(agent, scheduler=None) -> Flask:
                     call_planner(task, api_key, stable_context=stable_context,
                                  history=history,
                                  provider=_PROVIDER_TO_REGISTRY.get(provider, provider),
-                                 model=model)
+                                 model=model, memory_dir=getattr(agent.memory, "memory_dir", None))
                 )
             else:
                 plan_text, used_model = loop.run_until_complete(
-                    call_planner(task, api_key, stable_context=stable_context, history=history)
+                    call_planner(task, api_key, stable_context=stable_context, history=history,
+                                 memory_dir=getattr(agent.memory, "memory_dir", None))
                 )
             loop.close()
         except Exception as exc:
@@ -2780,9 +2690,10 @@ def create_tower(agent, scheduler=None) -> Flask:
         app, _data_root=_data_root, _aedk_and_broker=_aedk_and_broker, _ring_load=_ring_load)
     from tower.app_channels import register_channels
     register_channels(app, _data_root=_data_root)
-    from tower.app_scars import register_scars, register_soul_principles
+    from tower.sanctified_routes import register_sanctified
+    register_sanctified(app, _data_root=_data_root)
+    from tower.app_scars import register_scars
     register_scars(app, _data_root=_data_root)
-    register_soul_principles(app, agent)
     from tower.app_notices import register_notices
     register_notices(app, _mind_dirs=_mind_dirs, _data_root=_data_root)
     from tower.app_palace import register_palace, register_palace_stats
@@ -2928,7 +2839,7 @@ def create_tower(agent, scheduler=None) -> Flask:
                     call_planner(task, os.environ.get("ANTHROPIC_API_KEY", ""),
                                  stable_context=stable_context, history=history,
                                  provider=_PROVIDER_TO_REGISTRY.get(provider, provider),
-                                 model=model)
+                                 model=model, memory_dir=getattr(agent.memory, "memory_dir", None))
                 )
             finally:
                 loop.close()
@@ -3178,12 +3089,11 @@ def create_tower(agent, scheduler=None) -> Flask:
         def _ask_drone_consent(card):
             """The consent card, asked from a plain (non-async) thread.
 
-            ``/drone setup`` runs inside a Flask request thread, never on the
-            event loop, so the gate is driven here: on the scheduler's loop when
-            one is running (so the SSE stream the chat page watches stays
-            alive), otherwise on a private loop. Fail-closed: no loop, a refused
-            or an unreachable answer all end as a refusal — the drone kit is
-            NEVER fetched without an explicit 'allowed'.
+            ``/drone setup`` runs in a Flask request thread, never on the event
+            loop, so the gate is driven here (the scheduler's loop when one runs,
+            so the chat page's SSE stream stays alive; else a private loop).
+            Fail-closed: no loop, a refused or an unreachable answer all end as a
+            refusal — the drone kit is NEVER fetched without an explicit 'allowed'.
             """
             from harness import ui_approval
 

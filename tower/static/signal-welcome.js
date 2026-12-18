@@ -6,15 +6,14 @@
  * answer is written through the route that setting already has:
  *
  *   the soul              GET  /api/soul/gallery, POST /api/soul/choose
- *   Steward and Dreamer   GET/POST /api/scheduler/rhythms (the body's own words)
  *   the look              GET  /api/next-ui/livery, written by aedelgard-nav.js
  *   the Aedelgard key     GET/POST /api/backup/preferences; offered once, to
  *                         someone who holds no key, with a plain "Not now"
  *   shown                 POST /api/first-run {done: true}
  *
  * A step whose read the body does not answer is left out. The same settings
- * stay where they always were: Identity & Soul, Steward & Dreamer, Settings &
- * help and the Aedelgard key under the cog.
+ * stay where they always were: Identity & Soul, Settings & help and the
+ * Aedelgard key under the cog.
  *
  * A signal script (docs/SPEC_signal_convoy.md section 0): one IIFE, no
  * dependencies, its own CSS on the livery tokens, nothing fetched from another
@@ -43,6 +42,8 @@
     ".wl-soul[aria-pressed=true],.wl-skin[aria-pressed=true]{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}",
     ".wl-soul b,.wl-skin b{color:var(--ink-strong);font-size:14px}",
     ".wl-soul small{color:var(--muted);font-size:12px;line-height:1.4}",
+    ".wl-soul .wl-gold{color:var(--amber);font-style:italic}",
+    ".wl-soul .wl-cost{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--muted)}",
     ".wl-tag{align-self:flex-start;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--amber);border:1px solid rgba(var(--amber-rgb),.5);border-radius:8px;padding:1px 6px}",
     ".wl-dots{display:flex;gap:6px}",
     ".wl-dots i{width:22px;height:22px;border-radius:50%;border:1px solid var(--line)}",
@@ -99,16 +100,19 @@
   function soulStep(g) {
     var pick = null;
     return {
-      title: "Who should your mind be?",
-      lede: "A soul is who your mind is and how it speaks. You can read any of them in full later and " +
-            "change at any time; the soul it had is saved first.",
+      title: "Pick a Persona!",
+      lede: "A persona is who your mind is and how it speaks. It adds to the prompt, but it stays in " +
+            "your cached prefix at marginal cost; None costs nothing. Read any of them in full later " +
+            "and change at any time.",
       draw: function (body, ui) {
         var grid = h("div", "wl-grid"); body.appendChild(grid);
         g.templates.forEach(function (t) {
           var b = btn("wl-soul"); b.dataset.id = t.id;
           b.setAttribute("aria-pressed", String(pick === t));
           if (g.current && g.current.template === t.id) b.appendChild(h("span", "wl-tag", "default"));
-          b.appendChild(h("b", "", t.title)); b.appendChild(h("small", "", t.tagline));
+          b.appendChild(h("b", "", t.title));
+          b.appendChild(h("small", "wl-gold", t.tagline));
+          b.appendChild(h("small", "wl-cost", "+" + Number(t.tokens || 0).toLocaleString() + " tokens"));
           b.addEventListener("click", function () {
             pick = t;
             grid.querySelectorAll(".wl-soul").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
@@ -121,63 +125,6 @@
       apply: function () {
         if (!pick || (g.current && g.current.template === pick.id)) return Promise.resolve();
         return postJSON("/api/soul/choose", { template: pick.id }).then(function (d) { g.current = d.current || g.current; });
-      }
-    };
-  }
-
-  function rhythmStep(d) {
-    var want = {};
-    d.rhythms.forEach(function (r) { want[r.key] = { enabled: !!r.enabled, model: r.model || "" }; });
-    return {
-      title: "Should your mind work between conversations?",
-      lede: "Both run on your model key on workdays. Either can be switched off now or later.",
-      draw: function (body) {
-        var two = h("div", "wl-two"); body.appendChild(two);
-        d.rhythms.forEach(function (r) {
-          var w = want[r.key], c = h("div", "wl-card"); c.id = "wlRhythm-" + r.key;
-          var head = h("div", "wl-head"); head.appendChild(h("div", "wl-name", r.name));
-          var sw = btn("wl-switch", "", "wlSwitch-" + r.key); sw.setAttribute("role", "switch");
-          function paint() {
-            sw.textContent = w.enabled ? "On" : "Off";
-            sw.setAttribute("aria-checked", w.enabled ? "true" : "false");
-            sw.setAttribute("aria-label", r.name + (w.enabled ? " is on" : " is off"));
-            c.classList.toggle("off", !w.enabled);
-          }
-          sw.addEventListener("click", function () { w.enabled = !w.enabled; paint(); });
-          paint(); head.appendChild(sw); c.appendChild(head);
-          var ex = r.explain || {};
-          [["What it does", ex.what], ["What keeping it on gives you", ex.gives], ["What it costs", ex.costs]]
-            .forEach(function (row) {
-              if (!row[1]) return;
-              c.appendChild(h("h4", "", row[0])); c.appendChild(h("p", "", row[1]));
-            });
-          if ((d.models || []).length) {
-            c.appendChild(h("h4", "", "Model"));
-            var sel = h("select", "wl-select"); sel.id = "wlModel-" + r.key;
-            sel.setAttribute("aria-label", "Model for the " + r.name);
-            var own = h("option", "", "The brain's own" + (d.brain && d.brain.model ? " (" + d.brain.model + ")" : ""));
-            own.value = ""; sel.appendChild(own);
-            d.models.forEach(function (m) {
-              var o = h("option", "", m.label + " · " + price(m)); o.value = m.id; sel.appendChild(o);
-            });
-            sel.value = w.model;
-            sel.addEventListener("change", function () { w.model = sel.value; });
-            c.appendChild(sel);
-          }
-          two.appendChild(c);
-        });
-      },
-      apply: function () {
-        var body = {};
-        d.rhythms.forEach(function (r) {
-          var w = want[r.key];
-          if (w.enabled !== !!r.enabled) body[r.key + "_enabled"] = w.enabled;
-          if (w.model !== (r.model || "")) body[r.key + "_model"] = w.model || null;
-        });
-        if (!Object.keys(body).length) return Promise.resolve();
-        return postJSON("/api/scheduler/rhythms", body).then(function () {
-          d.rhythms.forEach(function (r) { r.enabled = want[r.key].enabled; r.model = want[r.key].model || null; });
-        });
       }
     };
   }
@@ -247,7 +194,6 @@
     var flow = { forward: function () { at += 1; draw(); }, finish: finish };
     var steps = [];
     if (data.gallery && (data.gallery.templates || []).length) steps.push(soulStep(data.gallery));
-    if (data.rhythms && (data.rhythms.rhythms || []).length) steps.push(rhythmStep(data.rhythms));
     if (data.livery && (data.livery.skins || []).length > 1 && nav && nav.setLivery) steps.push(lookStep(data.livery, nav));
     if (data.prefs && data.prefs.cloud_key_present === false) steps.push(keyStep(flow));
 
@@ -267,12 +213,9 @@
       var title = h("h2", "wl-title", "Your mind is ready."); title.id = "wlTitle"; root.appendChild(title);
       root.appendChild(h("p", "", "Everything here can be changed later. Each setting keeps its own place:"));
       var list = h("ul", "wl-list"); root.appendChild(list);
-      [["Soul", "Identity & Soul, then Choose a soul."],
-       ["Steward & Dreamer", "under Memory, with their models, their spend and the heartbeat."],
+      [["Persona", "Identity & Soul, then Pick a persona."],
        ["Look", "the cog, then Settings & help."],
-       ["Aedelgard key", "the cog, last item."]].filter(function (row) {
-        return row[0] !== "Steward & Dreamer" || !!document.querySelector("[data-steward-dreamer=on]");
-      }).forEach(function (row) {
+       ["Aedelgard key", "the cog, last item."]].forEach(function (row) {
         var li = h("li"); li.appendChild(h("b", "", row[0] + ": ")); li.appendChild(document.createTextNode(row[1]));
         list.appendChild(li);
       });
@@ -325,14 +268,14 @@
   function start() {
     getJSON("/api/first-run").then(function (s) {
       if (!s || s.due !== true || document.getElementById("aeWelcome")) return;
-      return Promise.all([getJSON("/api/soul/gallery"), getJSON("/api/scheduler/rhythms"),
+      return Promise.all([getJSON("/api/soul/gallery"),
                           getJSON("/api/next-ui/livery"), getJSON("/api/backup/preferences")])
         .then(function (got) {
           var box = h("div"); box.id = "aeWelcome";
           box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
           box.setAttribute("aria-labelledby", "wlTitle");
           document.body.appendChild(box);
-          mount(box, { gallery: got[0], rhythms: got[1], livery: got[2], prefs: got[3] },
+          mount(box, { gallery: got[0], livery: got[1], prefs: got[2] },
                 function () { box.remove(); });
         });
     });

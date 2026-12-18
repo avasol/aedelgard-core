@@ -29,6 +29,10 @@ MAX_DIGEST_RECORDS = 20
 MAX_INDEX_ENTRIES = 30
 MAX_INDEX_BYTES = 3072
 _FIELD_CAP = 120
+# A recipe may declare the raw CLI patterns it owns (docs/SPEC_shell_discipline.md).
+MAX_SHADOWS = 16
+MAX_SHADOW_CHARS = 200
+SHADOW_RE_PREFIX = "re:"
 
 _TIER_ORDER = {"green": 0, "yellow": 1, "red": 2, "defcon": 3}
 
@@ -84,7 +88,45 @@ def load_recipe(commands_dir, name: str) -> dict:
         raise RecipeError(
             f"command {name}: 'steps' needs a non-empty windows or posix list")
     data.setdefault("stale", False)
+    shadows = data.get("shadows")
+    if shadows is not None:
+        data["shadows"] = _validate_shadows(name, shadows)
     return data
+
+
+def _validate_shadows(name: str, shadows) -> list:
+    """Validate a recipe's optional `shadows` list — the raw CLI patterns it
+    owns. Raises RecipeError on any bad type, empty/oversized entry, too many
+    entries, or invalid `re:` regex."""
+    if not isinstance(shadows, list):
+        raise RecipeError(
+            f"command {name}: 'shadows' must be a list of pattern strings")
+    if not shadows:
+        raise RecipeError(f"command {name}: 'shadows' must not be empty")
+    if len(shadows) > MAX_SHADOWS:
+        raise RecipeError(
+            f"command {name}: at most {MAX_SHADOWS} shadows are allowed")
+    out = []
+    for pattern in shadows:
+        if not isinstance(pattern, str) or not pattern.strip():
+            raise RecipeError(
+                f"command {name}: every shadow must be a non-empty string")
+        if len(pattern) > MAX_SHADOW_CHARS:
+            raise RecipeError(
+                f"command {name}: shadow {pattern[:40]!r}... is longer than "
+                f"{MAX_SHADOW_CHARS} chars")
+        if pattern.startswith(SHADOW_RE_PREFIX):
+            body = pattern[len(SHADOW_RE_PREFIX):]
+            if not body.strip():
+                raise RecipeError(
+                    f"command {name}: shadow regex {pattern!r} must not be empty")
+            try:
+                re.compile(body)
+            except re.error as e:
+                raise RecipeError(
+                    f"command {name}: shadow regex {pattern!r} is invalid: {e}")
+        out.append(pattern)
+    return out
 
 
 # ── argument validation + rendering ─────────────────────────────────────
@@ -301,6 +343,57 @@ async def _deny_all(_text, _tier) -> bool:
     return False
 
 
+def _sanctified_tier(data_root, commands_dir, name, resolved_args) -> tuple:
+    """The tier a red local recipe may flow at when sealed & safe: (tier, note).
+
+    Sanctification trusts the RECIPE's bytes, never the caller's arguments, so a
+    metacharacter in a resolved argument refuses the downgrade even when the
+    recipe declares an over-permissive pattern. Any plumbing failure (missing
+    key, corrupt store, no recipe) also refuses: (``"red"``, ``""``).
+    """
+    try:
+        from harness import sanctified as _sanct
+        sealed, _ = _sanct.is_sanctified(data_root, commands_dir, name)
+        args_ok, _ = _sanct.args_safe_for_sanctification(resolved_args)
+        if not (sealed and args_ok):
+            return "red", ""
+        sha = _sanct.recipe_sha256(commands_dir, name)
+    except Exception:
+        return "red", ""
+    return "yellow", f"sanctified (sha256:{sha[:8]})"
+
+
+def _recipe_card(commands_dir, name, data_root):
+    """The approval card's recipe metadata, or None (no local recipe to pin)."""
+    if data_root is None:
+        return None
+    try:
+        from harness import sanctified as _sanct
+        return {"recipe_name": name,
+                "recipe_sha256": _sanct.recipe_sha256(commands_dir, name)}
+    except Exception:
+        return None
+
+
+def _ask_accepts_card(ask) -> bool:
+    """True when ``ask`` can be handed a ``card=`` keyword.
+
+    Legacy approval callbacks speak ``ask(text, tier)`` only — a card must never
+    turn a working gate into a TypeError, so the signature is asked first.
+    """
+    import inspect
+    try:
+        sig = inspect.signature(ask)
+    except (TypeError, ValueError):
+        return False
+    for param in sig.parameters.values():
+        if param.name == "card":
+            return True
+        if param.kind is inspect.Parameter.VAR_KEYWORD:
+            return True
+    return False
+
+
 def _named_first_order(first, middle, third) -> bool:
     """True for the ``(name, commands_dir, ledger_dir)`` call order. The legacy
     shape puts a directory first, so a string first slot is the tell; when both
@@ -318,7 +411,8 @@ def _named_first_order(first, middle, third) -> bool:
 
 async def run_recipe(commands_dir, ledger_dir, name, args=None, *, run_step,
                      ask=None, os_key=None, classify=None, ledger_name=None,
-                     stale=None, mark_stale=None, adjudicate=None) -> str:
+                     stale=None, mark_stale=None, adjudicate=None,
+                     data_root=None) -> str:
     """Load, validate, gate, run, and record one recipe. Returns the result
     text the mind sees. Never raises for a bad recipe — it refuses cleanly.
 
@@ -376,6 +470,7 @@ async def run_recipe(commands_dir, ledger_dir, name, args=None, *, run_step,
 
     try:
         steps = render_steps(recipe, args, os_key)
+        resolved_args = _resolve_args(recipe, args)
     except RecipeError as e:
         note = str(e)
         record()
@@ -390,6 +485,7 @@ async def run_recipe(commands_dir, ledger_dir, name, args=None, *, run_step,
     tier = highest_tier(steps, classify=classify)
     _adj_reasons: list[str] = []
     _adj_denied = False
+    _adj_escalated = False
     if adjudicate is not None:
         # SecurityAdjudicator: every step is evidence, before any ask or run.
         # Exceptions are swallowed; enforce/delegate may raise, hard-deny, or delegate-allow.
@@ -399,6 +495,7 @@ async def run_recipe(commands_dir, ledger_dir, name, args=None, *, run_step,
         _eff_tiers: list[str] = []
         for _step in steps:
             _st = _classify(_step)
+            _det_tier = _st          # the deterministic tier, before Jev
             try:
                 _dec = adjudicate(_step, _st)
                 if _dec is not None and getattr(_dec, "tier", None) == "deny":
@@ -411,6 +508,8 @@ async def run_recipe(commands_dir, ledger_dir, name, args=None, *, run_step,
                 elif _dec is not None and getattr(_dec, "tier", None) in ("red", "defcon"):
                     if _TIER_ORDER.get(_dec.tier, 0) > _TIER_ORDER.get(_st, 0):
                         _st = _dec.tier
+                    if _TIER_ORDER.get(_dec.tier, 0) > _TIER_ORDER.get(_det_tier, 0):
+                        _adj_escalated = True   # Jev raised this step above its tier
                     for _r in (getattr(_dec, "reasons", None) or []):
                         if _r not in _adj_reasons:
                             _adj_reasons.append(_r)
@@ -427,6 +526,16 @@ async def run_recipe(commands_dir, ledger_dir, name, args=None, *, run_step,
             return f"{format_hard_deny_reason(_adj_reasons)} Recipe: {name}"
         except Exception:
             return f"[BLOCKED BY SECURITY ADJUDICATOR (Jev)] Recipe denied: {name}" 
+    # ── SANCTIFICATION (SPEC_sanctified_recipes.md §2.4) ────────────────────
+    # A local recipe whose exact bytes are sealed, run with metacharacter-free
+    # arguments, and NOT escalated by Jev flows at yellow (audited, zero cards).
+    # Hard floor: defcon never downgrades, a Jev deny or escalation never
+    # downgrades, metacharacter arguments never downgrade, and only local
+    # commands/<name>.json recipes pass data_root at all.
+    _sanct_note = ""
+    if tier == "red" and data_root is not None and not _adj_escalated:
+        tier, _sanct_note = _sanctified_tier(
+            data_root, commands_dir, name, resolved_args)
     if tier in ("red", "defcon"):
         listing = "\n".join(f"  {i + 1}. {s}" for i, s in enumerate(steps))
         _why = ""
@@ -438,7 +547,12 @@ async def run_recipe(commands_dir, ledger_dir, name, args=None, *, run_step,
                 _why = f"\nRaised to {tier} by Security Adjudicator: {', '.join(_adj_reasons)}."
         text = (f"Command '{name}' has {tier}-tier steps and needs your approval "
                 f"before anything runs:{_why}\n{listing}")
-        approved = await ask(text, tier)
+        # The card names the recipe and its pinned bytes so the Tower can offer
+        # "allow & sanctify" (legacy 2-arg ask callbacks stay compatible).
+        _card = _recipe_card(commands_dir, name, data_root)
+        approved = (await ask(text, tier, card=_card)
+                    if _card is not None and _ask_accepts_card(ask)
+                    else await ask(text, tier))
         if not approved:
             note = "red-tier denied"
             record()
@@ -456,7 +570,7 @@ async def run_recipe(commands_dir, ledger_dir, name, args=None, *, run_step,
             break
 
     verdict = "fail" if failed else "ok"
-    note = "stopped at first failing step" if failed else ""
+    note = "stopped at first failing step" if failed else _sanct_note
 
     lines = []
     for step, out in outputs:
@@ -510,11 +624,23 @@ def _first_clause(text: str) -> str:
     return text
 
 
-def armoury_index_text(commands_dir, extra=None) -> str:
+def armoury_index_text(commands_dir, extra=None, *, data_root=None) -> str:
     """A compact, cache-friendly list of the mind's own commands. Empty when
-    there are none; broken recipes are skipped, never raised."""
+    there are none; broken recipes are skipped, never raised.
+
+    With ``data_root``, an intact sanctified recipe is marked ``[sanctified]``
+    so the mind can say which of its own commands already carry an operator's
+    trust pin (SPEC_sanctified_recipes.md §3)."""
     cdir = Path(commands_dir)
     entries = []
+    _sealed: set = set()
+    if data_root is not None:
+        try:
+            from harness import sanctified as _sanct
+            _sealed = {r["name"] for r in
+                       _sanct.list_sanctified(data_root, cdir) if r.get("intact")}
+        except Exception:
+            _sealed = set()
     if cdir.is_dir():
         for f in sorted(cdir.glob("*.json")):
             try:
@@ -527,6 +653,12 @@ def armoury_index_text(commands_dir, extra=None) -> str:
             line = f"- `{name}` — {purpose} — success: {success}"
             if recipe.get("stale"):
                 line += " — ⚠ STALE"
+            else:
+                shadows = recipe.get("shadows") or []
+                if shadows:
+                    line += " — owns: " + ", ".join(str(s) for s in shadows)
+            if name in _sealed:
+                line += " [sanctified]"
             entries.append(line)
             if len(entries) >= MAX_INDEX_ENTRIES:
                 break

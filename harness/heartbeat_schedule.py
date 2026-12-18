@@ -17,6 +17,8 @@ _NULL_LOG = logging.getLogger("aedelgard.heartbeat")
 
 MIN_FIRST_DELAY = 1
 MAX_FIRST_DELAY = 240
+# A beat that fell due while the body was down fires this long after boot.
+RESUME_GRACE_SECONDS = 60
 
 
 def parse_first_delay(raw: Any) -> int | None:
@@ -224,6 +226,23 @@ def next_heartbeat_sleep_seconds(scheduler: Any) -> float:
     return minutes * 60
 
 
+def resume_sleep_seconds(scheduler: Any, pause: float, now: float | None = None) -> float:
+    """The first sleep of a loop: what is LEFT of the persisted fire time.
+
+    A restart used to start the whole interval (or first_delay) over, so a
+    body restarted more often than its interval never beat. The saved
+    ``heartbeat_next_fire_at`` is honoured when it is sooner than ``pause``;
+    an overdue beat waits ``RESUME_GRACE_SECONDS``. Never longer than ``pause``.
+    """
+    nfa = getattr(scheduler, "heartbeat_next_fire_at", None)
+    if not isinstance(nfa, (int, float)) or isinstance(nfa, bool):
+        return pause
+    remaining = nfa - (_time.time() if now is None else now)
+    if remaining >= pause - 1:   # a fresh arm: its saved time IS the pause
+        return pause
+    return min(pause, max(remaining, RESUME_GRACE_SECONDS))
+
+
 def consume_heartbeat_before_fire(scheduler: Any) -> bool:
     """Update and persist heartbeat state *before* invoking the agent turn.
 
@@ -413,10 +432,13 @@ async def run_heartbeat_loop(
     sleep = sleep_fn or asyncio.sleep
     gen = int(gen) if gen is not None else heartbeat_gen(scheduler)
     _register_loop_task(scheduler, gen)
+    first = True
     try:
         while getattr(scheduler, "heartbeat_enabled", False) and heartbeat_gen(scheduler) == gen:
             drones = wake_hold.drones_out()   # out when this timer started
             pause = next_heartbeat_sleep_seconds(scheduler)
+            if first:   # resume the persisted clock instead of starting it over
+                pause, first = resume_sleep_seconds(scheduler, pause), False
             due_at = scheduler._heartbeat_due_at = _time.time() + pause   # the real clock, for the Tower
             try:
                 await sleep(pause)

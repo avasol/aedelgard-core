@@ -61,10 +61,39 @@
   .empty p{font-size:15.5px;line-height:1.6;color:var(--ink-dim);margin-top:12px}
   /* ── stage: chat + cache panel ── */
   .stage{flex:1;display:flex;min-height:0;overflow:hidden}
-  .chatcol{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+  .chatcol{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;container-type:inline-size}
   .chatcol .scroll{flex:1;overflow-y:auto;padding:26px 0 12px}
+   /* ── Option C: the fluid column. Reading | Wide | Full (chat-width.js).
+      The preset re-declares --col-max ON .chatcol, never on :root, so a livery
+      that writes an inline :root{--col-max:1160px} cannot collapse the column:
+      .chatcol's own token wins for every descendant (.thread, .crow, .cwrap,
+      .hint), and :root's --col-max:1160px above stays the untouched fallback.
+
+      The wide/full presets are expressed in cqi, not %: .chatcol declares
+      container-type:inline-size, so 84cqi/94cqi resolve against the SAME
+      inline size (the .chatcol content box) for every descendant. A bare %
+      would resolve against each element's own containing block instead — the
+      composer's .crow would measure a percentage of the already-padded
+      .composer box and land ~44px narrower than the .msg cards. With cqi the
+      cards (.msg) and the composer row (.crow/.cwrap) share one width. */
+   :root[data-col-width="reading"] .chatcol{--col-max:960px}
+   :root[data-col-width="wide"] .chatcol{--col-max:clamp(1160px, 84cqi, 2000px)}
+   :root[data-col-width="full"] .chatcol{--col-max:clamp(1160px, 94cqi, 2800px)}
+   /* the segmented control that chooses it — compact, one line, no chrome noise */
+   .col-width-seg{display:inline-flex;align-items:center;gap:1px;padding:2px;border:1px solid var(--line);border-radius:7px;background:rgba(var(--ink-rgb),.03);flex-shrink:0;user-select:none}
+   .col-width-seg .cw-btn{appearance:none;-webkit-appearance:none;margin:0;border:0;border-radius:5px;background:none;padding:3px 8px;color:var(--faint);font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.04em;line-height:1.2;cursor:pointer;transition:background .14s ease,color .14s ease}
+   .col-width-seg .cw-btn:hover{color:var(--ink-strong);background:rgba(var(--ink-rgb),.06)}
+   .col-width-seg .cw-btn:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+   .col-width-seg .cw-btn[aria-pressed="true"]{background:rgba(var(--amber-rgb),.14);color:var(--amber);box-shadow:inset 0 0 0 1px rgba(var(--amber-rgb),.3)}
+    /* Below 1200px the header row has no room for the toggle: at 1024px Tower it
+       would push #compassDial into #tideChip. Hide it there; the presets and
+       :root --col-max above stay untouched, and it stays visible at 1280px+ */
+    @media (max-width: 1200px) { .col-width-seg { display: none; } }
   .cachepanel{flex:0 0 300px;width:300px;background:var(--surface-1);border-left:1px solid var(--line);position:relative;transition:flex-basis .28s ease,width .28s ease}
   .cachepanel.folded{flex:0 0 0px;flex-basis:0;width:0;border-left-width:0} .cachepanel.folded .helm{display:none}
+  /* Boot-time fold is instant: applied for the initial fold only, then removed
+     so a real click on #panelToggle still animates the 280ms width/flex-basis. */
+  .cachepanel.no-anim{transition:none}
   .panel-toggle{position:absolute;left:-13px;top:18px;z-index:5;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--surface-2);color:var(--amber);cursor:pointer;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center}
   .cachepanel.folded .panel-toggle{left:-26px}
   .panel-inner{padding:20px 18px;height:100%;overflow-y:auto;box-sizing:border-box;opacity:1;transition:opacity .2s}

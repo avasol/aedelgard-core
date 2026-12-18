@@ -337,7 +337,6 @@ def test_unconstricted_drone_sense_ceilings_and_preloaded_footwork_files(configu
          $2.00, ceiling 200 steps / $5.00.
        - Venue 2 (`drone_footwork` / `run_footwork`): default 40 steps / $1.00,
          ceiling 100 steps / $2.00.
-       - Collective convoy sense limit: `ds.COLLECTIVE_CONVOY_SENSE_USD == 5.00`.
     2. When `files=[...]` hints are passed to `drone_footwork` / `run_footwork`,
        `run_footwork` must pre-load their contents (or directory listing) into
        the initial user prompt and record them in `files_examined` before step 1
@@ -349,7 +348,6 @@ def test_unconstricted_drone_sense_ceilings_and_preloaded_footwork_files(configu
     assert ds.MAX_USD_CEILING == 5.00
     assert ds.DEFAULT_MAX_STEPS == 100
     assert ds.MAX_STEPS_CEILING == 200
-    assert ds.COLLECTIVE_CONVOY_SENSE_USD == 5.00
 
     assert df.DEFAULT_MAX_STEPS == 40
     assert df.MAX_STEPS_CAP == 100

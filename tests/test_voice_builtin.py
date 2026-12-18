@@ -134,7 +134,7 @@ def test_seed_upgrades_an_unchanged_older_copy(tmp_path):
     ex.approve(tmp_path, "aedelgard-voice", body=WIN)
     ex.mark_builtin_seeded(tmp_path, "aedelgard-voice", ex.extension_hash(dest))
     ex.seed_builtin(tmp_path, body=WIN)
-    assert json.loads((dest / "extension.json").read_text())["version"] == "1.0.0"
+    assert json.loads((dest / "extension.json").read_text())["version"] == "1.0.1"
     rec = next(r for r in ex.discover(tmp_path, body=WIN) if r["name"] == "aedelgard-voice")
     assert rec["state"] == "enabled"
 

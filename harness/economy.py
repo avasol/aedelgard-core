@@ -232,42 +232,6 @@ def _main_brain(rows, today, prices):
             "weeks": week_rows, "models": model_rows}
 
 
-# The two silent rhythms, by the channel their turns are logged under
-# (harness/steward_dreamer.py). Their rows are part of the main-brain figures
-# too; this is the same spend, broken out.
-_RHYTHM_CHANNELS = {"steward": "steward", "reflection": "dreamer"}
-
-
-def _rhythms(rows, today, prices):
-    """Spend per silent rhythm: {"steward": {...}, "dreamer": {...}}."""
-    out = {name: {"calls": 0, "usd": 0.0, "usd_this_month": 0.0, "models": [], "last": None}
-           for name in _RHYTHM_CHANNELS.values()}
-    month = today.isoformat()[:7]
-    for row in rows:
-        name = _RHYTHM_CHANNELS.get(str(row.get("channel") or "").lower())
-        day = _day(row.get("ts"))
-        if name is None or day is None:
-            continue
-        tokens = tuple(int(_num(row.get(k))) for k in ("input", "cache_read", "cache_write", "output"))
-        if _pre_cutover_gemini(row):
-            tokens = (max(tokens[0] - tokens[1], 0),) + tokens[1:]
-        cost = _cost(prices, row, tokens)
-        usd = cost[0] if cost else 0.0
-        slot = out[name]
-        slot["calls"] += 1
-        slot["usd"] += usd
-        if day.isoformat()[:7] == month:
-            slot["usd_this_month"] += usd
-        model = str(row.get("model") or "unknown")
-        if model not in slot["models"]:
-            slot["models"].append(model)
-        if slot["last"] is None or day.isoformat() > slot["last"]:
-            slot["last"] = day.isoformat()
-    for slot in out.values():
-        slot["usd"], slot["usd_this_month"] = round(slot["usd"], 4), round(slot["usd_this_month"], 4)
-    return out
-
-
 def _drone(data_root):
     jobs = {}
     for row in _rows(Path(data_root) / "drone" / "ledger.jsonl"):
@@ -351,10 +315,8 @@ def report(data_root, today=None) -> dict:
         prices, updated = _catalogue(root)
         ledger = list(_rows(root / "memory" / "cost_ledger.jsonl"))
         out = _main_brain(ledger, today, prices)
-        out["rhythms"] = _rhythms(ledger, today, prices)
     except Exception:  # noqa: BLE001 - a ledger problem must never break the page
         updated, out = None, _main_brain([], today, {})
-        out["rhythms"] = _rhythms([], today, {})
     out["basis"] = {"estimate": True, "catalogue_updated_at": updated}
     try:
         out["drone"] = _drone(root)

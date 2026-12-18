@@ -31,7 +31,7 @@ RING0_PROTECTED_TOKENS = (
     "adjudicator.json",
     "adjudicator.py",
     "adjudicator_jev.py",
-    "safety.py",
+    "safety.py", "sanctified_recipes.json", "sanctified.py",
     "local-keyring.enc",
     "keyring.enc",
     ".local-keyring-secret",
@@ -1359,10 +1359,8 @@ _TOOL_EXEMPT_ALWAYS: frozenset[str] = frozenset({
     # Palace, memory, compass, diary, threads, planning, notarization, skills/constitution
     "memory_log",
     "palace_search", "palace_add_drawer", "palace_supersede_drawer", "palace_retire_drawer",
-    "palace_wake_up", "palace_taxonomy",
-    "palace_kg_add", "palace_kg_query", "palace_kg_invalidate", "palace_kg_timeline",
-    "palace_diary_write", "palace_diary_read",
-    "compass_set", "compass_clear", "thread_close",
+    "palace_taxonomy",
+    "compass_set", "compass_clear",
     "plan", "notarize", "express", "council_consult",
 })
 _READONLY_SUBACTIONS: dict[str, frozenset[str]] = {

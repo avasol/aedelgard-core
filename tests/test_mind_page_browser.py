@@ -80,7 +80,7 @@ def _api(state):
     }
 
 
-SCRIPTS = {"signal_scripts": ["signal-bar.js", "signal-mind.js", "signal-rhythms.js"], "steward_dreamer": True}
+SCRIPTS = {"signal_scripts": ["signal-bar.js", "signal-mind.js", "signal-rhythms.js"]}
 
 
 def _open(fn, state, posts):
@@ -111,7 +111,7 @@ def _open(fn, state, posts):
     return open_page(wrapped, api=_api(state), viewport=(1360, 950), ctx=SCRIPTS)
 
 
-def test_the_mind_page_shows_four_sections_and_points_dreams_at_memory():
+def test_the_mind_page_shows_its_sections():
     def fn(page):
         titles = page.evaluate("[...document.querySelectorAll('#aeMindView .mi-title')].map(e => e.textContent)")
         identity = page.locator("#mind-identity").inner_text()
@@ -124,13 +124,11 @@ def test_the_mind_page_shows_four_sections_and_points_dreams_at_memory():
         overflow = page.evaluate("document.documentElement.scrollWidth > innerWidth")
         page.locator("#mindSkillFilter").fill("azure")
         shown = page.evaluate("[...document.querySelectorAll('.mi-skill')].filter(e => !e.hidden).map(e => e.dataset.slug)")
-        page.locator("#mind-moved button").click()
-        page.wait_for_selector("#mayaViewRhythms")
-        pillar = page.evaluate("document.querySelector('#triadTabs [data-pillar].active').getAttribute('data-pillar')")
-        return titles, identity, icons, skills_text, chips, segs, ext_del, overflow, shown, pillar
+        moved = page.locator("#mind-moved").count()
+        return titles, identity, icons, skills_text, chips, segs, ext_del, overflow, shown, moved
 
     out, errors, _ = _open(fn, _state(), [])
-    titles, identity, icons, skills_text, chips, segs, ext_del, overflow, shown, pillar = out
+    titles, identity, icons, skills_text, chips, segs, ext_del, overflow, shown, moved = out
     assert errors == [], errors
     assert titles == ["Identity & voice", "Prompt", "Skills", "Lessons", "Files"]
     assert "You are new. You have a name your companion will give you." in identity
@@ -146,7 +144,7 @@ def test_the_mind_page_shows_four_sections_and_points_dreams_at_memory():
     assert ext_del == 0, "an extension's skill is benched, never removed here"
     assert not overflow
     assert shown == ["azure_devops_pat"]
-    assert pillar == "memory"
+    assert moved == 0
 
 
 def test_a_skill_is_benched_in_one_click_and_removed_only_after_asking():

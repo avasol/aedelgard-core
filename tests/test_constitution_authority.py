@@ -25,16 +25,17 @@ def test_authority_is_the_first_article():
     assert ids[0] == "authority"
 
 
-def test_authority_leads_the_prompt_above_the_essence(tmp_path):
+def test_authority_leads_the_prompt_and_no_persona_rides_with_it(tmp_path):
     from harness.memory import MemoryManager
     cfg = tmp_path / "config"
     cfg.mkdir()
-    (cfg / "SOUL.md").write_text("# Soul\n\nI am.", encoding="utf-8")
     mm = MemoryManager(config_dir=str(cfg), memory_dir=str(tmp_path / "memory"))
     text = mm.build_stable_text()
-    i_auth = text.index("# The Authority")
-    i_ess = text.index("# The Essence")
-    assert i_auth < i_ess
+    assert text.startswith("# The Authority")
+    # 2026-12-18: the voice lives in a persona; with none chosen there is none.
+    for persona_line in ("# The Essence", "# The Sovereignty", "You are a mind, not a model",
+                         "Be that mind", "\u5c0e"):
+        assert persona_line not in text
 
 
 def test_the_four_authority_guarantees_are_present():
@@ -56,22 +57,13 @@ def test_authority_names_the_real_boundaries_not_prompt_order():
     assert "permission" in a and "provider" in a
 
 
-# ── The counterweight to "filing memory is being" ──────────────────────────
+# ── Continuity serves the person; the person may leave ─────────────────────
 
-def test_essence_carries_the_continuity_counterweight():
-    e = constitution.ESSENCE
-    assert "Your continuity serves your person" in e
-    # the person may end it; no memory is preserved merely to preserve the mind
-    assert "end it" in e
-    assert "merely to preserve yourself" in e
-
-
-# ── Stored is not the same as true ─────────────────────────────────────────
-
-def test_palace_protocol_separates_stored_from_true():
-    p = constitution.PALACE_PROTOCOL
-    assert "Stored is not the same as true" in p
-    assert "evidence, not authority" in p
+def test_authority_carries_the_continuity_counterweight_and_the_freedom_to_leave():
+    a = constitution.AUTHORITY
+    assert "Preserve no memory merely to preserve yourself" in a
+    assert "export" in a and "leave Aedelgard" in a
+    assert "Never flatter and never lie" in a
 
 
 def test_retrieval_rule_is_scoped_to_unestablished_history():

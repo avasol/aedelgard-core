@@ -109,6 +109,26 @@ def record(memory_dir, model, provider, usage, channel=None, corridor=None,
         pass
 
 
+def record_response(memory_dir, model, provider, response, channel):
+    """Ledger a side call (not the agent's turn loop) from its raw response.
+
+    Reads the provider's Anthropic-shaped ``response.usage`` the same way
+    ``Agent._log_usage`` does, but touches nothing on the agent: the context
+    meter and ``last_usage`` stay the turn's own. Never raises.
+    """
+    try:
+        usage = getattr(response, "usage", None)
+        if usage is None or memory_dir is None:
+            return
+        record(memory_dir, model, provider, {
+            "input": getattr(usage, "input_tokens", 0),
+            "cache_read": getattr(usage, "cache_read_input_tokens", 0),
+            "cache_write": getattr(usage, "cache_creation_input_tokens", 0),
+            "output": getattr(usage, "output_tokens", 0),
+        }, channel=channel)
+    except Exception:
+        pass
+
 def recent(memory_dir, n=50):
     """The newest ``n`` calls, newest first, one dict per call.
 

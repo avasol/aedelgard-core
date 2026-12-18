@@ -150,13 +150,13 @@ def test_an_inner_timeout_is_not_dressed_as_my_bound(monkeypatch):
 
     async def _run():
         return await execute_tool("palace_taxonomy", {})
-    # taxonomy is sync; simulate the inner-timeout through wake_up, which IS
-    # awaited on the inner path.
+    # taxonomy is sync; simulate the inner-timeout through retire_drawer,
+    # which IS awaited on the inner path.
     async def _boom(*a, **k):
         raise asyncio.TimeoutError("inner palace deadline")
-    monkeypatch.setattr(palace, "wake_up", _boom, raising=False)
+    monkeypatch.setattr(palace, "retire_drawer", _boom, raising=False)
     try:
-        asyncio.run(execute_tool("palace_wake_up", {}))
+        asyncio.run(execute_tool("palace_retire_drawer", {"old_query": "x"}))
     except asyncio.TimeoutError as e:
         assert "inner palace deadline" in str(e)
     else:

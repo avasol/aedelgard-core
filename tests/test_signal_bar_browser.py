@@ -358,16 +358,12 @@ SHELL_SCRIPTS = ["signal-bar.js", "signal-mind.js", "signal-rhythms.js"]
 
 def _open_shell(fn, viewport=(1280, 900)):
     api = _api()
-    api.update({"/api/next-ui/live": LIVE, "/api/dreams": {"enabled": True, "history": []},
-                "/api/status": {"report": "STATUS-REPORT"},
-                "/api/scheduler/rhythms": {"rhythms": [{"key": "dreamer", "name": "Dreamer", "enabled": True,
-                                                        "times": "11:00 CET"}]}})
+    api.update({"/api/next-ui/live": LIVE, "/api/status": {"report": "STATUS-REPORT"}})
 
     def wrapped(page):
         page.wait_for_selector("#sigLead[data-state]")
         return fn(page)
-    return open_page("chat.html", "/", wrapped, ctx={"body_version": "t", "shell_version": "", "signal_scripts": SHELL_SCRIPTS,
-                                                    "steward_dreamer": True},
+    return open_page("chat.html", "/", wrapped, ctx={"body_version": "t", "shell_version": "", "signal_scripts": SHELL_SCRIPTS},
                      api=api, viewport=viewport, init_script=INIT)
 
 
@@ -392,17 +388,10 @@ def test_the_cog_holds_only_setup_and_config():
 def test_what_left_the_cog_still_opens_from_its_own_page():
     def fn(page):
         got = {}
-        page.locator("#triadTabs [data-pillar='memory']").click()       # dreams live under Memory now
-        page.locator("#mayaViewRhythms #rh-dreamer [data-open-view='dreams']").click()
-        got["dreams"] = page.evaluate("document.getElementById('dreamOvl').classList.contains('open')")
-        page.locator("#dreamClose").click()
         page.locator("#triadTabs [data-pillar='mind']").click()
         page.locator("#mayaSidebar [data-door='your_mind']").click()
         got["no_dreams_in_mind"] = page.locator("#mayaViewYourMind [data-open-view='dreams']").count() == 0
-        page.locator("#mayaViewYourMind [data-open-view='schools']").click()
-        got["schools"] = page.evaluate("document.getElementById('soulOvl').classList.contains('open') && "
-                                       "document.querySelector('#soulOvl .mem-tab[data-tab=schools]').classList.contains('on')")
-        page.locator("#soulClose").click()
+        got["no_schools"] = page.locator("#mayaViewYourMind [data-open-view='schools']").count() == 0
         page.locator("#triadTabs [data-pillar='knowledge']").click()
         page.locator("#mayaViewSkills [data-open-view='lodge']").click()
         got["lodge"] = page.evaluate("document.getElementById('skillsOvl').classList.contains('open')")
@@ -418,5 +407,5 @@ def test_what_left_the_cog_still_opens_from_its_own_page():
         return got
     got, errors, _ = _open_shell(fn)
     assert errors == []
-    assert got == {"dreams": True, "no_dreams_in_mind": True, "schools": True, "lodge": True, "feedback": True,
+    assert got == {"no_dreams_in_mind": True, "no_schools": True, "lodge": True, "feedback": True,
                    "status": True}, got

@@ -10,16 +10,15 @@ Covers:
      opaque [error] 'utf-8' codec can't decode byte; it returns the decoded text
      plus a clear [warning: ...] naming the byte offset and advising write_file.
 3. Self-healing cp1252 in MemoryManager._read_file() (harness/memory.py) and
-   resilient UTF-8 reading across extension skills, extension layers, principles,
+   resilient UTF-8 reading across extension skills, extension layers,
    scars, and compass visions:
    - When MemoryManager._read_file() encounters a file with valid cp1252 bytes
      (e.g. 0x97 em-dash — or 0x92 smart quote ’), it logs the warning with byte
      offset, decodes the cp1252 characters cleanly (preserving — / ’), and
      atomically rewrites the file on disk as clean UTF-8 so subsequent reads do
      not warn again.
-   - Extension layer files (harness/extensions.py), extension skill files
-     (harness/memory.py), and principle files (harness/principles.py) containing
-     a cp1252 byte do not raise UnicodeDecodeError.
+   - Extension layer files (harness/extensions.py) and extension skill files
+     (harness/memory.py) containing a cp1252 byte do not raise UnicodeDecodeError.
 4. Full Mind-shipped Python AST sweep:
    - Zero text-mode open / read_text / write_text calls without explicit encoding=
      across harness/, tower/, discord_bot/, extensions_builtin/, and the Mind-shipped
@@ -45,7 +44,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from harness import drone_room, extensions, principles, tools
+from harness import drone_room, extensions, tools
 from harness.memory import MemoryManager
 from tests.test_common_tongue import ROOT, _violations
 
@@ -122,22 +121,14 @@ def test_memory_read_file_heals_cp1252_to_utf8_on_disk(tmp_path, caplog):
     assert not [r for r in caplog.records if "CONTEXT.md" in r.message]
 
 
-def test_extension_skills_and_layers_and_principles_survive_cp1252(tmp_path):
-    """Extension skill .md files, extension layer .md files, and principle .md
-    files with a cp1252 byte (0x97) must not raise UnicodeDecodeError."""
+def test_extension_skills_and_layers_survive_cp1252(tmp_path):
+    """Extension skill .md files and extension layer .md files with a cp1252
+    byte (0x97) must not raise UnicodeDecodeError."""
     config_dir = tmp_path / "config"
     memory_dir = tmp_path / "memory"
     config_dir.mkdir()
     memory_dir.mkdir()
     (config_dir / "SOUL.md").write_text("# Soul\n", encoding="utf-8")
-
-    # 1. Principle file with cp1252 byte 0x97
-    pdir = config_dir / "principles"
-    pdir.mkdir()
-    (config_dir / "principles.json").write_text(json.dumps({"enabled": ["custom"]}), encoding="utf-8")
-    (pdir / "custom.md").write_bytes(b"# Custom\nRule one \x97 be clear.\n")
-    woven = principles.weave(config_dir)
-    assert "Rule one" in woven and "be clear." in woven
 
     # 2. Extension skill file with cp1252 byte 0x97
     ext_skill = tmp_path / "ext_skill.md"

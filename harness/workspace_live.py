@@ -339,8 +339,7 @@ def _build_agreement(data_root: Path, scheduler: Any, agent: Any = None) -> dict
             checks = []
 
     # Ensure we have 4 checks with correct names
-    from harness.readiness import _rhythms_name
-    expected_names = ["memory", _rhythms_name(), "tools", "disk"]
+    expected_names = ["memory", "scheduler", "tools", "disk"]
     completion_checks = []
     for name in expected_names:
         entry = next((c for c in checks if c.get("name") == name), None)
@@ -469,8 +468,7 @@ def _read_scars_list(data_root: Path) -> list[str]:
 
 
 def _build_your_mind(data_root: Path) -> dict:
-    """Build your_mind with 4 cards: Identity & voice, Prompt manager, Skills, Lessons.
-    Dreams and the Steward are reported under Memory (harness/rhythms_panel.py)."""
+    """Build your_mind with 4 cards: Identity & voice, Prompt manager, Skills, Lessons."""
     soul_path = data_root / "config" / "SOUL.md"
     identity_detail = ""
     if soul_path.exists():
@@ -496,8 +494,9 @@ def _build_your_mind(data_root: Path) -> dict:
         for l in identity_detail.splitlines()
         if l.strip() and not l.strip().startswith("#") and not l.strip().startswith("---")
     ]
-    identity_summary = soul_lines[0][:180] if soul_lines else "Sovereign identity configuration"
-    identity_items = [l[:90] for l in soul_lines[1:5]] or ["SOUL.md active"]
+    # An empty SOUL.md is the "None" persona: nothing rides in the prompt.
+    identity_summary = soul_lines[0][:180] if soul_lines else ""
+    identity_items = [l[:90] for l in soul_lines[1:5]] if soul_lines else ["No persona (+0 tokens)"]
 
     cards = [
         {

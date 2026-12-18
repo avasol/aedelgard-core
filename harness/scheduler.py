@@ -1,4 +1,4 @@
-"""Scheduler — heartbeat, one-shot wake, morning, Steward/Dreamer, goodnight.
+"""Scheduler — heartbeat, one-shot wake, morning, goodnight, practices.
 
 Scheduled activities:
   1. Heartbeat: periodic self-initiated check-in, optionally carrying a custom
@@ -7,11 +7,7 @@ Scheduled activities:
      ONCE and clears itself only after delivery ("resume me after I restart").
   3. Morning (09:10 CET, workdays only): morning greeting, calendar, coffers.
   4. Goodnight (21:00 CET): wish good night and disable heartbeat (REST).
-  5. Steward (silent workday housekeeping) and 6. Dreamer (silent workday
-     off-duty reflection): separate rhythms, separate persisted toggles
-     (AEDELGARD_STEWARD / AEDELGARD_REFLECTION seed the first boot; then
-     config/scheduler_state.json is the truth and set_rhythms() flips either
-     one live). Schedules, prompts and loop bodies: harness/steward_dreamer.py.
+  5. Practices (harness/practices.py): only the ones the person ticked run.
 """
 
 import asyncio
@@ -20,7 +16,6 @@ from . import heartbeat_schedule as _hb_sched, status_board, wake_control as _wa
 from . import reaper
 from . import job_queue as _jobs, spill
 from .providers import _EMPTY_REPLY_PLACEHOLDER
-from .ambient import AmbientState
 from .atomic_write import write_text_atomic
 from .channels import ChannelHub, deliver_local as _deliver_local
 from .agent import watchdog_progress as _watchdog_progress
@@ -31,18 +26,7 @@ import re
 from datetime import datetime, time, timezone
 from pathlib import Path
 
-# The two silent rhythms (schedules, toggles, prompts, loop bodies) live in
-# harness/steward_dreamer.py; their historical names are re-exported here so
-# `from harness.scheduler import STEWARD_TIMES, _times_label, next_slot_at`
-# keeps working for the Tower and for older scripts.
-from .steward_dreamer import (  # noqa: F401  (re-exported)
-    CET, DREAMER_ENV, REFLECTION_BOOT_GRACE_SEC, REFLECTION_TIMES, STEWARD_ENV,
-    STEWARD_TIMES, apply_rhythms, coerce_flag as _coerce_flag, dreamer_loop,
-    ensure_rhythm_loops, env_flag as _env_flag, init_rhythms,
-    load_rhythm_toggles, next_slot_at, reflection_routine, rhythm_status,
-    rhythm_toggles, send_agent_silent, start_rhythm_loops, steward_loop,
-    steward_routine, times_label as _times_label,
-)
+from .practices import CET  # noqa: F401  (re-exported for the Tower)
 
 log = logging.getLogger("aedelgard.scheduler")
 
@@ -187,8 +171,6 @@ def morning_time_label() -> str:
 
 # Goodnight: 21:00 CET every day
 GOODNIGHT_TIME = time(21, 0)
-# STEWARD_TIMES / REFLECTION_TIMES / REFLECTION_BOOT_GRACE_SEC and the two
-# rhythm toggles (STEWARD_ENV / DREAMER_ENV) live in harness/steward_dreamer.py.
 
 # Valid heartbeat intervals in minutes
 # THE EAGER WAKE (2026-09-28): the one-shot wake speaks a one-liner the
@@ -228,11 +210,6 @@ class Scheduler:
             journal_getter=lambda: getattr(self.agent, "journal", None))
         self._state_path = Path(config_dir) / STATE_FILE_NAME
         self._memory_dir = memory_dir
-        # Ambient thread continuity (the "dreams"): gives the reflection loop a
-        # rolling thread of attention that compounds across ticks instead of
-        # re-orienting from scratch. State persists in <config_dir>/ambient_state.json,
-        # which on the body lives in the user's data dir and travels with the mind.
-        self.ambient = AmbientState(config_dir)
         self._loop: asyncio.AbstractEventLoop | None = None  # captured in start()
         # Background job notices (harness/job_queue.py): ONE FIFO queue and ONE
         # serialized drain task, so two reports never run two turns at once.
@@ -257,17 +234,15 @@ class Scheduler:
         # Cron tasks
         self._morning_task: asyncio.Task | None = None
         self._goodnight_task: asyncio.Task | None = None
-        self._reflection_task: asyncio.Task | None = None
-        self._steward_task: asyncio.Task | None = None
         self._extension_tasks: list = []
 
-        # The two silent rhythms: env-seeded toggles + empty fired-slot sets
-        # (scheduler_state.json wins over the env once it names a toggle).
-        init_rhythms(self)
+        # The heartbeat tick may run on its own model (None: the brain's own).
+        self.heartbeat_model: str | None = None
 
         # Track last fire times to avoid double-fires
         self._last_morning: str | None = None
         self._last_goodnight: str | None = None
+        self._cron_fired: dict = {}   # name -> CET day it last fired, on disk
 
         # Load persisted state
         self._load_state()
@@ -280,7 +255,7 @@ class Scheduler:
     # loop if the field is populated.
 
     def _load_state(self):
-        """Load heartbeat + pending-wake + rhythm-toggle state from disk."""
+        """Load heartbeat + pending-wake state from disk."""
         if self._state_path.exists():
             try:
                 data = json.loads(self._state_path.read_text(encoding="utf-8"))
@@ -292,28 +267,38 @@ class Scheduler:
                 interval = data.get("heartbeat_interval", DEFAULT_INTERVAL)
                 if interval in VALID_INTERVALS:
                     self.heartbeat_interval = interval
-                # Rhythm toggles: a persisted real bool wins; ABSENT (or garbage)
-                # keeps the env-derived default set in __init__.
-                load_rhythm_toggles(self, data)
+                hb_model = data.get("heartbeat_model")
+                self.heartbeat_model = hb_model.strip() if isinstance(hb_model, str) and hb_model.strip() else None
+                self._cron_fired = {k: v for k, v in (data.get("cron_fired") or {}).items()
+                                    if isinstance(v, str)}
                 _hb_sched.load_heartbeat_schedule(self, data)
                 log.info(
                     f"Scheduler state loaded: enabled={self.heartbeat_enabled}, "
                     f"interval={self.heartbeat_interval}m, "
-                    f"pending_wake={'armed' if self.pending_wake else 'none'}, "
-                    f"steward={self.steward_enabled}, dreamer={self.dreamer_enabled}"
+                    f"pending_wake={'armed' if self.pending_wake else 'none'}"
                 )
             except Exception as e:
                 log.warning(f"Failed to load scheduler state: {e}")
+        self._publish_heartbeat_model()
+
+    def _publish_heartbeat_model(self):
+        """Hand the heartbeat's model to the turn router (tier_routing.rhythm_model)."""
+        model = getattr(self, "heartbeat_model", None)
+        try:
+            self.agent.rhythm_models = {"heartbeat": model} if model else {}
+        except Exception as e:
+            log.warning(f"Could not publish the heartbeat model to the agent: {e}")
 
     def _save_state(self):
-        """Persist heartbeat + pending-wake + rhythm-toggle state to disk."""
+        """Persist heartbeat + pending-wake state to disk."""
         try:
             data = {
                 "heartbeat_enabled": self.heartbeat_enabled,
                 "heartbeat_interval": self.heartbeat_interval,
-                # getattr-safe: _save_state also runs on a __new__-built scheduler.
-                **rhythm_toggles(self),
             }
+            # getattr-safe: _save_state also runs on a __new__-built scheduler.
+            if getattr(self, "heartbeat_model", None):
+                data["heartbeat_model"] = self.heartbeat_model
             if self.heartbeat_prompt:
                 data["heartbeat_prompt"] = self.heartbeat_prompt
             if self.heartbeat_started_at:
@@ -322,6 +307,8 @@ class Scheduler:
                 data["pending_wake"] = self.pending_wake
                 _wake_ctrl.dump_wake_options(self, data)
             _hb_sched.dump_heartbeat_schedule(self, data)
+            if getattr(self, "_cron_fired", None):
+                data["cron_fired"] = dict(self._cron_fired)
             write_text_atomic(self._state_path, json.dumps(data, indent=2))
         except Exception as e:
             log.warning(f"Failed to save scheduler state: {e}")
@@ -353,28 +340,11 @@ class Scheduler:
             "valid_intervals": VALID_INTERVALS,
             "morning_time": morning_time_label(),
             "goodnight_time": "21:00 CET (daily)",
-            # Steward (housekeeping) and Dreamer (off-duty reflection) are two
-            # rhythms with two toggles and two disjoint schedules.
-            **rhythm_status(self, now_cet),
+            "heartbeat_model": getattr(self, "heartbeat_model", None),
             "server_time_cet": now_cet.strftime("%Y-%m-%d %H:%M:%S %Z"),
             "is_workday": now_cet.weekday() < 5,
         }
 
-    def set_rhythms(self, steward_enabled: bool | None = None,
-                    dreamer_enabled: bool | None = None, **models):
-        """Flip the Steward and/or Dreamer toggle, persist it, start any new loop.
-
-        `steward_model=` / `dreamer_model=` choose the model a rhythm runs on.
-        None leaves a rhythm untouched. A rhythm switched OFF is NOT cancelled
-        mid-tick (the loop re-reads its toggle each iteration), so an in-flight
-        housekeeping turn is never guillotined — see
-        `harness.steward_dreamer.apply_rhythms`.
-        """
-        apply_rhythms(self, steward_enabled, dreamer_enabled, **models)
-
-    def _ensure_rhythm_loops(self):
-        """Start any ENABLED silent rhythm whose loop is not yet running."""
-        ensure_rhythm_loops(self)
 
     def set_heartbeat(self, enabled: bool, interval: int | None = None,
                       prompt: str | None = None, first_delay: int | None = None,
@@ -558,9 +528,6 @@ class Scheduler:
         except Exception as e:
             log.warning(f"Loop watch could not be started: {e}")
 
-        # The two silent rhythms: Steward (housekeeping) and Dreamer (off-duty
-        # reflection). Each starts only if its own persisted toggle is on.
-        start_rhythm_loops(self)
         from . import practices
         practices.start(self)  # SHELVES: only ticked practices run (harness/practices.py)
 
@@ -612,6 +579,8 @@ class Scheduler:
                 log.info("Kin watch started (dead drop watcher).")
         except Exception as e:
             log.warning(f"Kin watch could not be started: {e}")
+        from . import github_wake  # GITHUB WAKE: watched PRs wake the mind; off unless set
+        github_wake.start(self)
 
         # THE BELL (docs/SPEC_drone.md §5): ring the mind when a background
         # drone job ends. Dormant without a configured drone.
@@ -658,14 +627,13 @@ class Scheduler:
         tasks = [
             getattr(self, "_morning_task", None),
             getattr(self, "_goodnight_task", None),
-            getattr(self, "_reflection_task", None),
-            getattr(self, "_steward_task", None),
             getattr(self, "_heartbeat_task", None),
             getattr(self, "_wake_task", None),
             getattr(self, "_recall_task", None),
             getattr(self, "_shadow_task", None),
             getattr(self, "_kin_drop_task", None),
             getattr(self, "_drone_bell_task", None),
+            getattr(self, "_github_task", None),
             getattr(self, "_presence_task", None),
             getattr(self, "_unmined_sweeper_task", None),
             getattr(self, "_job_task", None),
@@ -680,8 +648,7 @@ class Scheduler:
                     cancel()
             except Exception:
                 pass
-        for attr in ("_morning_task", "_goodnight_task", "_reflection_task",
-                     "_steward_task", "_heartbeat_task", "_wake_task"):
+        for attr in ("_morning_task", "_goodnight_task", "_heartbeat_task", "_wake_task"):
             try:
                 setattr(self, attr, None)
             except Exception:
@@ -1167,6 +1134,12 @@ class Scheduler:
 
     # ── Cron Loop ────────────────────────────────────────────────
 
+    def _mark_cron(self, name: str, day: str) -> None:
+        """Settle a daily routine for ``day`` and persist it BEFORE it fires."""
+        setattr(self, f"_last_{name}", day)
+        self._cron_fired = {**(getattr(self, "_cron_fired", None) or {}), name: day}
+        self._save_state()
+
     async def _cron_loop(self, name: str, target_time: time, callback, workday_only: bool):
         """Generic cron-style loop that fires a callback once per day at target_time CET.
 
@@ -1176,6 +1149,8 @@ class Scheduler:
         ON — a transient error must not kill the routine until the next restart.
         """
         tracker = f"_last_{name}"
+        if getattr(self, tracker, None) is None:   # a restart remembers today's fire
+            setattr(self, tracker, getattr(self, "_cron_fired", {}).get(name))
         while True:
             try:
                 now = datetime.now(CET)
@@ -1192,10 +1167,10 @@ class Scheduler:
                     if ((now_utc - target_utc).total_seconds() < 300
                             and not (workday_only and now.weekday() >= 5)):
                         log.info(f"Cron [{name}]: FIRING (within grace period)")
-                        setattr(self, tracker, today_str)
+                        self._mark_cron(name, today_str)
                         await callback()
                         continue
-                    setattr(self, tracker, today_str)
+                    self._mark_cron(name, today_str)
 
                 if getattr(self, tracker) == today_str or now_utc >= target_utc:
                     await asyncio.sleep(30)  # already settled for today
@@ -1215,16 +1190,16 @@ class Scheduler:
                 late = (now.astimezone(timezone.utc) - target_utc).total_seconds()
                 if late >= 300:
                     log.info(f"Cron [{name}]: skipping — woke {late:.0f}s past target")
-                    setattr(self, tracker, target_day_str)
+                    self._mark_cron(name, target_day_str)
                     continue
                 if getattr(self, tracker) == today_str:
                     continue
                 if workday_only and now.weekday() >= 5:
                     log.info(f"Cron [{name}]: skipping — weekend")
-                    setattr(self, tracker, today_str)
+                    self._mark_cron(name, today_str)
                     continue
                 log.info(f"Cron [{name}]: FIRING")
-                setattr(self, tracker, today_str)
+                self._mark_cron(name, today_str)
                 await callback()
             except asyncio.CancelledError:
                 log.info(f"Cron [{name}] loop cancelled.")
@@ -1262,30 +1237,6 @@ class Scheduler:
         except Exception as e:
             log.warning(f"Extension routine {routine!r} failed: {e}")
 
-    # ── Steward Loop (housekeeping) ──────────────────────────────
-
-    async def _steward_loop(self):
-        """The STEWARD — silent, bounded housekeeping at STEWARD_TIMES (workdays).
-
-        Operational only: verify seals, ledger parity, tidy what is out of
-        order. It never touches the ambient dream threads (those belong to the
-        Dreamer) and never speaks to Discord. A disabled steward idles here.
-        The loop body lives in `harness.steward_dreamer.steward_loop`.
-        """
-        await steward_loop(self)
-
-    # ── Ambient Reflection Loop ──────────────────────────────────
-
-    async def _reflection_loop(self):
-        """The DREAMER — silent palace-only reflection at a cadence.
-
-        Off-duty thinking, not housekeeping: the Steward owns the chores (see
-        STEWARD_TIMES). A disabled dreamer idles here until its toggle returns.
-        The loop body lives in `harness.steward_dreamer.dreamer_loop`, which
-        sleeps REFLECTION_BOOT_GRACE_SEC at boot before it can fire.
-        """
-        await dreamer_loop(self)
-
     # ── Routines ─────────────────────────────────────────────────
 
     async def _morning_routine(self):
@@ -1304,8 +1255,8 @@ class Scheduler:
         prompt = (
             "[SYSTEM:MORNING_ROUTINE] Good morning! A new day begins. "
             "Give a warm morning greeting. Then:\n"
-            "1. Recall where things stood: check your diary and recent daily "
-            "log for yesterday's open threads, and carry forward anything "
+            "1. Recall where things stood: check your recent daily log for "
+            "yesterday's open threads, and carry forward anything "
             "still unresolved.\n"
             "2. Note anything from the quiet hours worth mentioning.\n"
             "Ground every item in THIS mind's own memory — never assume "
@@ -1319,36 +1270,6 @@ class Scheduler:
             prompt=prompt,
             channel_id="morning",
         )
-
-    async def _steward_routine(self):
-        """The Steward's silent housekeeping tick — fires per slot in STEWARD_TIMES.
-
-        Deliberately OPERATIONAL: verify the body's books (seals, ledger parity,
-        stray files, deferred mines), file what is out of order, and put the
-        turn down inside the bound. It is NOT a dream: it must never read, seed
-        or advance the ambient thread, and never writes ambient_state.json —
-        the dream threads belong to the Dreamer alone. The tick itself (brief
-        and all) lives in `harness.steward_dreamer.steward_routine`.
-        """
-        await steward_routine(self)
-
-    async def _reflection_routine(self):
-        """The Dreamer's silent reflection — fires per slot in REFLECTION_TIMES.
-
-        The agent is prompted to think privately about the current state of the
-        work and the relationship, and to FILE anything worth keeping to the
-        palace (a drawer, a knowledge-graph fact, an open question). The
-        response is never sent to Discord — only the palace side effects matter.
-
-        This tick is explicitly OFF DUTY from routine chores: housekeeping
-        belongs to the Steward (STEWARD_TIMES). What remains here is thought —
-        the thread of attention that compounds between conversations. The brief
-        it sends lives in `harness.steward_dreamer.reflection_prompt`, and that
-        brief names the bound this turn works within — an idle window and an
-        absolute ceiling — together with the rule that keeps a cut turn cheap:
-        COMMIT BEFORE YOU CONTINUE, checkpointing what has landed.
-        """
-        await reflection_routine(self)
 
     async def _goodnight_routine(self):
         """Goodnight — 21:00 CET, then REST for a heartbeat that opted in.
@@ -1484,18 +1405,6 @@ class Scheduler:
             if cm is not None:
                 try: await cm.__aexit__(None, None, None)
                 except Exception: pass
-
-    async def _send_agent_silent(self, prompt: str, channel_id: str) -> str:
-        """Run a prompt for its side effects (palace filing) only.
-
-        The response text is never sent to Discord, but it IS returned to the
-        caller so a routine could parse a structured trailer out of it if
-        needed. Used by the Steward and Dreamer ticks: the agent's bookkeeping
-        persists, but nothing is spoken. The turn itself — the activity
-        watchdog, the honest abandonment log — lives in
-        `harness.steward_dreamer.send_agent_silent`.
-        """
-        return await send_agent_silent(self, prompt, channel_id)
 
     async def _deliver(self, message: str, channel_id: str | None = None,
                        model=_MODEL_UNSET) -> bool:

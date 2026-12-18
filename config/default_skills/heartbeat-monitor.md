@@ -1,6 +1,6 @@
 ---
 name: heartbeat-monitor
-version: 1.2
+version: 1.3
 origin: procedure
 status: active
 description: Self-scheduled follow-up on long-running background tasks via the Tower scheduler heartbeat API (/api/scheduler/heartbeat), using Completion-First Sizing (first_delay and oneshot) with automatic disablement upon completion.
@@ -15,6 +15,7 @@ Any task that takes more than ~5 minutes and can be observed from outside: a bat
 
 ## Phase 1 — Enable via the Tower API (Completion-First Sizing)
 Always go through the Tower HTTP API; never write `config/scheduler_state.json` directly (a file write does not start the live asyncio timer).
+Tower listens on `127.0.0.1:8080` unless `TOWER_PORT` is set; if it is, use that port in every call below.
 
 ```bash
 curl -s -X POST http://127.0.0.1:8080/api/scheduler/heartbeat \
@@ -42,8 +43,8 @@ curl -s -X POST http://127.0.0.1:8080/api/scheduler/heartbeat \
 | Bounded 5–60 min (known duration `D`) | `first_delay = D + 2..3m`, `interval = 5` (or `oneshot = true`) | Fires once right after completion; fast 5m retry only if it ran long. On bodies without `first_delay`, pick the smallest valid `interval >= D + 2m`. |
 | Multi-hour (`> 60 min`) | `interval = 20` or `30` | Mid-flight failure detection genuinely saves compute spend or hours. |
 
-## Phase 2 — The 600-Second Watchdog Law
-Every scheduler turn is hard-capped at **600 seconds**. Inside any heartbeat tick:
+## Phase 2 — The Watchdog Law
+Every scheduler turn is cut off after **30 minutes** in total, or after **15 minutes with no progress** (`AEDELGARD_AGENT_TURN_DEADLINE` / `AEDELGARD_AGENT_TURN_IDLE`, in seconds). Inside any heartbeat tick:
 1. **One check, then end the turn.** Read the job status or log tail once and act on what is already true. If the task is still running, report progress briefly (re-arming a 5m follow-up if armed with `oneshot: true`) and let the next tick re-check.
 2. **Never `sleep` inside a heartbeat tick** to wait for progress.
 3. **Disable immediately when done:** The moment the watched task succeeds or terminally fails, disable the heartbeat first (harmless even when `oneshot: true`):

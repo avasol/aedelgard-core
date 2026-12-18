@@ -368,7 +368,7 @@ def test_tower_api_scheduler_heartbeat_first_delay_and_oneshot(tmp_path):
 def test_default_heartbeat_monitor_skill_documents_completion_first_sizing():
     skill_path = REPO_ROOT / "config" / "default_skills" / "heartbeat-monitor.md"
     text = skill_path.read_text(encoding="utf-8")
-    assert "version: 1.2" in text
+    assert "version: 1.3" in text
     assert "first_delay" in text
     assert "oneshot" in text
     assert "Completion-First Sizing" in text

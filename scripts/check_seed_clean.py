@@ -36,14 +36,10 @@ CONFIG = Path(__file__).resolve().parent.parent / "config"
 # secrets that must never ship.
 ALLOWED_SEED_ENTRIES = frozenset(
     {
-        "CONTEXT.md",
         "MEMORY.md",
         "SOUL.md",
-        "TOOLS.md",
         "first_run_demo.txt",
-        "principles.json",
         "default_skills",
-        "principles",
         "soul_templates",
     }
 )

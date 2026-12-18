@@ -1,5 +1,7 @@
 ---
 name: speaking
+version: 1.0
+status: active
 description: When and how to speak aloud with the Voice extension.
 ---
 

@@ -204,7 +204,7 @@ def test_lease_seconds_clamped_to_finite_bounds(raw_seconds):
 
 
 # 7 & 8. Scheduler visible turn enters hub.activity() (and survives channel raising);
-# silent turn (_send_agent_silent) never enters hub.activity().
+# a silent practice turn (practices.send_agent_silent) never enters hub.activity().
 def test_scheduler_visible_vs_silent_turn_activity_and_fault_isolation():
     async def scenario():
         state = {"busy": False, "entered": 0, "delivered": 0}
@@ -240,7 +240,8 @@ def test_scheduler_visible_vs_silent_turn_activity_and_fault_isolation():
         assert state == {"busy": False, "entered": 1, "delivered": 1}
 
         # Silent turn must NOT enter hub.activity().
-        out = await Scheduler._send_agent_silent(fake, "reflect", "reflection")
+        from harness import practices
+        out = await practices.send_agent_silent(fake, "reflect", "practice:demo")
         assert out == "spoken reply"
         assert state["entered"] == 1
 

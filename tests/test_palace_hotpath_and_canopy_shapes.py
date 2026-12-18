@@ -127,35 +127,3 @@ def test_workspace_live_connections_unwraps_selected_dict_from_drone_state(
     drone_info = state["connections"]["drone"]
     assert isinstance(drone_info["model"], str)
     assert drone_info["model"] == "nvidia/Nemotron-3-Ultra-550b-a55b"
-
-
-def test_scheduler_reflection_loop_waits_boot_grace_before_firing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from harness import scheduler as sched_mod
-
-    grace = getattr(sched_mod, "REFLECTION_BOOT_GRACE_SEC", 0)
-    assert isinstance(grace, (int, float)) and grace >= 60, (
-        "scheduler.REFLECTION_BOOT_GRACE_SEC must be >= 60s so boot never fires reflection at T+0s"
-    )
-
-    slept: list[float] = []
-    fired: list[bool] = []
-
-    async def _fake_sleep(sec: float) -> None:
-        slept.append(sec)
-        raise asyncio.CancelledError()
-
-    monkeypatch.setattr(sched_mod.asyncio, "sleep", _fake_sleep)
-
-    s = object.__new__(sched_mod.Scheduler)
-    s._fired_reflections = set()
-
-    async def _fake_reflection_routine():
-        fired.append(True)
-
-    s._reflection_routine = _fake_reflection_routine  # type: ignore[method-assign]
-
-    asyncio.run(s._reflection_loop())
-    assert slept and slept[0] == grace
-    assert fired == []

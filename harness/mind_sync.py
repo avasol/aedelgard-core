@@ -113,7 +113,7 @@ _INCLUDE_AREAS = ("config", "memory", "palace", "skills", "commands", "tower", "
 # a mind has walked ride in every mind_sync pack and come home on restore.
 _INCLUDE_ROOT_FILES = ("knowledge_graph.sqlite3", "bodies.json",
                        "corridors.json")
-_EXCLUDE_NAMES = {".env", "keyring.json", "keyring.enc",
+_EXCLUDE_NAMES = {".env", "keyring.json", "keyring.enc", "sanctified_recipes.json",
                   ".local-keyring-secret", "local-keyring.enc",
                   "pending_restore.aedmind", "pending_restore_rescue.zip",
                   ".body-data.lock",

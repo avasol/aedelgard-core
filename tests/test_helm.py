@@ -246,11 +246,6 @@ def test_memory_and_soul_overlays_present():
     assert 'id="soulOvl"' in TEMPLATE, "soul overlay is missing"
 
 
-def test_dreams_panel_present():
-    """The Dreams panel must survive template edits."""
-    assert 'id="dreamOvl"' in TEMPLATE, "dreams panel is missing"
-
-
 def test_chat_template_javascript_is_valid():
     """All <script> blocks in chat.html must parse without syntax errors.
     Uses Node.js (new Function(...)) — same check as the manual verification.

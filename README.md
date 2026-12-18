@@ -144,6 +144,8 @@ python main.py
 > **Security note:** Tower has no login screen and binds to `127.0.0.1` only. Never expose port
 > `8080` directly to a public network without an authenticated reverse proxy in front of it.
 
+If the body won't start, see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
 ---
 
 ## Models you can use

@@ -41,11 +41,6 @@ def build_agent(config_dir, memory_dir, base_dir, *, body_mode=False):
     from harness import testimony
     testimony.write(config_dir, memory_dir)
 
-    # THE SCHOOLS: relocate a legacy root CODING_PRINCIPLES.md into the
-    # modular principles/ layout (idempotent, user edits travel verbatim).
-    from harness import principles
-    principles.migrate(config_dir)
-
     # THE CONSTITUTION (v0.21.14): lift the legacy Palace Protocol section
     # out of a pristine seeded SOUL.md — the article is code-owned now.
     # User-modified souls are left verbatim (eyes-open migration; never fatal).

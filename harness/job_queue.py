@@ -30,9 +30,12 @@ from __future__ import annotations
 import asyncio
 import collections
 import concurrent.futures
+import json
 import logging
+from pathlib import Path
 
 from . import background_turns
+from .atomic_write import write_text_atomic
 
 log = logging.getLogger("aedelgard.job_queue")
 
@@ -40,6 +43,8 @@ log = logging.getLogger("aedelgard.job_queue")
 JOB_IDLE_POLL_SECONDS = 0.25
 # Upper bound on that wait: a queued notice must eventually run, or it is lost.
 JOB_IDLE_MAX_WAIT_SECONDS = 600.0
+# Waiting notices are kept here (beside scheduler_state.json) until spoken.
+QUEUE_FILE_NAME = "job_queue.json"
 
 
 def init_queue(scheduler) -> None:
@@ -48,6 +53,47 @@ def init_queue(scheduler) -> None:
         scheduler._job_queue = collections.deque()
     if not hasattr(scheduler, "_job_task"):
         scheduler._job_task = None
+
+
+def _queue_path(scheduler):
+    """``job_queue.json`` beside ``scheduler_state.json``, or None (bare test objects)."""
+    state = getattr(scheduler, "_state_path", None)
+    return Path(state).with_name(QUEUE_FILE_NAME) if state else None
+
+
+def _persist(scheduler) -> None:
+    """Write the waiting notices to disk so a restart still speaks them. Never raises."""
+    path = _queue_path(scheduler)
+    if path is None:
+        return
+    try:
+        if scheduler._job_queue:
+            write_text_atomic(path, json.dumps(list(scheduler._job_queue), indent=2))
+        elif path.exists():
+            path.unlink()
+    except Exception as e:
+        log.warning(f"Job queue could not be saved: {e}")
+
+
+def _restore(scheduler) -> None:
+    """Load the notices saved on disk. Never raises.
+
+    Every change to the queue is written through, so the file holds everything
+    in memory plus what a restart cut off: it REPLACES the in-memory queue.
+    """
+    path = _queue_path(scheduler)
+    if path is None or not path.exists():
+        return
+    try:
+        saved = [i for i in json.loads(path.read_text(encoding="utf-8"))
+                 if isinstance(i, dict) and isinstance(i.get("prompt"), str)]
+    except Exception as e:
+        log.warning(f"Job queue file unreadable, left in place: {e}")
+        return
+    scheduler._job_queue.clear()
+    scheduler._job_queue.extend(saved)
+    if saved:
+        log.info(f"Job queue: {len(saved)} notice(s) waiting on disk re-queued.")
 
 
 def is_foreground_busy(agent) -> bool:
@@ -105,6 +151,7 @@ def enqueue_job(scheduler, prompt: str, *, job=None, wait_idle: bool = True) -> 
     init_queue(scheduler)
     scheduler._job_queue.append(
         {"prompt": prompt, "job": job, "wait_idle": bool(wait_idle)})
+    _persist(scheduler)
     result = {
         "queued": True,
         "event": "job",
@@ -150,13 +197,13 @@ async def run_job_queue(scheduler) -> None:
     init_queue(scheduler)
     try:
         while scheduler._job_queue:
-            item = scheduler._job_queue.popleft()
-            try:
-                await _run_one(scheduler, item)
-            except asyncio.CancelledError:
-                # Shutdown mid-notice: keep the words so the next boot speaks them.
-                scheduler._job_queue.appendleft(item)
-                raise
+            # Peek, speak, THEN drop: a notice cut off by shutdown stays at the
+            # head of the queue (and on disk), so the next boot speaks it.
+            item = scheduler._job_queue[0]
+            await _run_one(scheduler, item)
+            if scheduler._job_queue and scheduler._job_queue[0] is item:
+                scheduler._job_queue.popleft()
+            _persist(scheduler)
     except asyncio.CancelledError:
         log.info("Job queue cancelled (queued notices stay queued).")
         raise
@@ -203,4 +250,6 @@ def boot(scheduler) -> None:
             start()
         except Exception as e:
             log.warning(f"Job watcher could not be started: {e}")
+    init_queue(scheduler)
+    _restore(scheduler)
     kick(scheduler)

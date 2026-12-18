@@ -1,6 +1,6 @@
 ---
 name: architecture-schematic
-version: 1.3
+version: 1.4
 origin: procedure
 status: active
 description: Create crisp Obsidian & Gold vector architectural diagrams — either embedded directly as zero-cost native ```svg schematics inside Mission documents (paired with obsidian-notarize) or rasterized to 2x high-DPI PNG via headless Playwright Chromium and verified with look().
@@ -44,7 +44,7 @@ When authoring or updating a Mission document with the `notarize` tool, embed a 
 When the operator asks for a standalone PNG image in chat or for an external repository:
 1. **Author HTML/CSS/SVG via `write_file`:** Write a self-contained `.svg` or `*schematic*.html` file (no external CDN fonts or scripts) with explicit `width: 1920px; height: 1180px`.
    - *Immediate Tip Compaction:* Just like `notarize`, when `write_file` succeeds on an `.svg`, `*schematic*.html`, or `*diagram*.html` file, the agent loop immediately compacts `input["content"]` at the conversation tip into `[SCHEMATIC WRITTEN -> <path> (<N> bytes) — canonical schematic on disk; use read_file to inspect]` so the raw SVG/HTML source never bloats `messages[]`.
-2. **Rasterize at 2× via Headless Chromium:**
+2. **Rasterize at 2× via Headless Chromium (through `toolshed`):** The frozen body cannot import Playwright itself. If `toolshed(action="status")` does not list it, run `toolshed(action="install", packages="playwright")` and then `toolshed(action="install_browsers")`. After that, `python` in `run_shell` is the shed's Python and can run:
    ```python
    from playwright.sync_api import sync_playwright
    with sync_playwright() as p:

@@ -10,7 +10,7 @@
         run a ticked practice now, inside its flags (202; the run log has it)
 
 ``tower/app.py`` is at its line ceiling, so these routes live here and
-``tower/scheduler_routes.py`` registers them.
+``tower/next_ui.py`` registers them.
 """
 from __future__ import annotations
 

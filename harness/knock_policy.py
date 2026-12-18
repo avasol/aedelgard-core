@@ -18,8 +18,7 @@ from pathlib import PureWindowsPath, PurePosixPath
 KNOCK_PREFIX = "knock-"
 
 READ_TOOLS = frozenset({
-    "palace_search", "palace_kg_query", "palace_kg_timeline", "palace_diary_read",
-    "palace_taxonomy", "palace_wake_up", "read_file", "look", "plan",
+    "palace_search", "palace_taxonomy", "read_file", "look", "plan",
 })
 
 _SECRET_NAMES = frozenset({"identity.key", "nonces.json", "peers.json",

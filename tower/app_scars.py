@@ -1,11 +1,10 @@
-"""Scars and principles: the scar list and ladder, scar actions, the scars page, soul principles.
+"""Scars: the scar list and ladder, scar actions, the scars page.
 
 Moved out of ``tower/app.py::create_tower`` unchanged; ``create_tower`` calls the
 register functions below and hands each the helpers it reads.
 """
 import logging
 from datetime import datetime, timezone
-from pathlib import Path
 
 from flask import jsonify, render_template, request
 
@@ -118,56 +117,3 @@ def register_scars(app, _data_root=None):
         the highest it has reached, and the cap that keeps scarcity honest.
         Read straight off the same build the API serves. Never 500s."""
         return render_template("scars.html", ladder=_scar_ladder())
-
-
-def register_soul_principles(app, agent):
-    """Read and write the soul's principles."""
-    @app.route("/api/soul/principles", methods=["GET", "POST"])
-    def api_soul_principles():
-        """THE SCHOOLS, given their switch. GET lists the principle modules
-        with their enabled state; POST {name, enabled} flips one in the
-        manifest. Schools of practice switch; the Essence does not — this
-        endpoint can only ever touch config/principles.json."""
-        import json as _json
-        from harness import principles as _pr
-        cfg = Path(agent.memory.config_dir)
-        mod_dir = cfg / _pr.MODULES_DIR
-        manifest_path = cfg / _pr.MANIFEST_NAME
-
-        if request.method == "POST":
-            payload = request.get_json(silent=True) or {}
-            name = str(payload.get("name", "")).removesuffix(".md").strip()
-            if not name or not (mod_dir / f"{name}.md").is_file():
-                return jsonify({"error": "unknown module"}), 404
-            enabled_now = {m.stem for m in _pr.enabled_modules(cfg)}
-            if payload.get("enabled"):
-                enabled_now.add(name)
-            else:
-                enabled_now.discard(name)
-            keep = {}
-            try:
-                keep = _json.loads(manifest_path.read_text(encoding="utf-8"))
-                if not isinstance(keep, dict):
-                    keep = {}
-            except Exception:
-                keep = {}
-            keep["enabled"] = sorted(enabled_now)
-            manifest_path.write_text(_json.dumps(keep, indent=2), encoding="utf-8")
-
-        enabled = {m.stem for m in _pr.enabled_modules(cfg)}
-        modules = []
-        if mod_dir.is_dir():
-            for f in sorted(mod_dir.glob("*.md")):
-                title = f.stem
-                try:
-                    first = f.read_text(encoding="utf-8").lstrip().splitlines()[0]
-                    if first.startswith("#"):
-                        title = first.lstrip("# ").strip()
-                except Exception:
-                    pass
-                meta = _pr.module_meta(f)
-                modules.append({"name": f.stem, "title": title,
-                                "enabled": f.stem in enabled,
-                                "shelf": meta["shelf"], "grade": meta["grade"],
-                                "provenance": meta["provenance"]})
-        return jsonify({"modules": modules})

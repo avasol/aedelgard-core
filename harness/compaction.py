@@ -174,7 +174,7 @@ def _is_user_turn(msg: dict) -> bool:
     return False
 
 
-async def compact_conversation(messages: list, provider) -> dict:
+async def compact_conversation(messages: list, provider, memory_dir=None) -> dict:
     """Compress conversation history.
 
     - Images in messages older than the last IMAGE_RETENTION_USER_TURNS user
@@ -272,6 +272,11 @@ async def compact_conversation(messages: list, provider) -> dict:
                                 }
                             ],
                         )
+                        if memory_dir is not None:
+                            from . import cost_ledger
+                            cost_ledger.record_response(
+                                memory_dir, summarize_model, provider_name,
+                                summary_response, "compact")
                         summary = summary_response.content[0].text
                         new_content.append(
                             {

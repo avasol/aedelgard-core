@@ -19,37 +19,44 @@ def test_mine_never_uses_inprocess_direct_or_fallback(monkeypatch):
     direct.assert_not_called()
 
 
+def _write_pid_script(pidfile: Path) -> str:
+    tmp = str(pidfile) + '.tmp'
+    return (
+        f'import os,time,pathlib; '
+        f'pathlib.Path({tmp!r}).write_text(str(os.getpid())); '
+        f'os.replace({tmp!r}, {str(pidfile)!r}); '
+        f'time.sleep(60)'
+    )
+
+
 def test_timeout_reaps_child_and_does_not_fallback(monkeypatch, tmp_path):
     pidfile = tmp_path / 'pid'
-    script = ('import os,time,pathlib; pathlib.Path(' + repr(str(pidfile)) +
-              ').write_text(str(os.getpid())); time.sleep(60)')
-    monkeypatch.setattr(palace, '_mempalace_worker_command', lambda: [sys.executable, '-c', script], raising=False)
+    monkeypatch.setattr(palace, '_mempalace_worker_command', lambda: [sys.executable, '-c', _write_pid_script(pidfile)], raising=False)
     with pytest.raises(asyncio.TimeoutError):
         asyncio.run(palace._run_mempalace(['mine', '/unused'], 0.5))
     assert pidfile.exists()
     if os.name != 'nt':
         with pytest.raises(ProcessLookupError):
-            os.kill(int(pidfile.read_text()), 0)
+            os.kill(int(pidfile.read_text().strip()), 0)
 
 
 def test_cancellation_reaps_child(monkeypatch, tmp_path):
     pidfile = tmp_path / 'pid'
-    monkeypatch.setattr(palace, '_mempalace_worker_command', lambda: [sys.executable, '-c',
-        'import os,time,pathlib; pathlib.Path(' + repr(str(pidfile)) + ').write_text(str(os.getpid())); time.sleep(60)'], raising=False)
+    monkeypatch.setattr(palace, '_mempalace_worker_command', lambda: [sys.executable, '-c', _write_pid_script(pidfile)], raising=False)
     async def run():
         task = asyncio.create_task(palace._run_mempalace(['mine', '/unused'], 10))
-        for _ in range(200):
-            if pidfile.exists():
+        for _ in range(500):
+            if pidfile.exists() and pidfile.read_text().strip().isdigit():
                 break
             await asyncio.sleep(.01)
-        assert pidfile.exists()
+        assert pidfile.exists() and pidfile.read_text().strip().isdigit()
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
     asyncio.run(run())
     if os.name != 'nt':
         with pytest.raises(ProcessLookupError):
-            os.kill(int(pidfile.read_text()), 0)
+            os.kill(int(pidfile.read_text().strip()), 0)
 
 
 def test_frozen_worker_uses_existing_shell_script_mode(monkeypatch):

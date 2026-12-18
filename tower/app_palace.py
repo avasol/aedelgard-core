@@ -56,7 +56,8 @@ def register_palace(app, agent, scheduler):
                 v = (d.get(key) or "").strip() if d.get(key) else None
                 if v:
                     inputs[key] = v
-            return jsonify({"result": _run_tool("palace_kg_query", inputs)})
+            from harness import palace
+            return jsonify({"result": palace.kg_query(**inputs)})
         except Exception as e:
             return jsonify({"error": str(e)}), 500
 
@@ -65,7 +66,8 @@ def register_palace(app, agent, scheduler):
         try:
             d = request.get_json(silent=True) or {}
             n = max(1, min(int(d.get("last_n") or request.args.get("last_n", 10)), 200))
-            return jsonify({"result": _run_tool("palace_diary_read", {"last_n": n})})
+            from harness import palace
+            return jsonify({"result": palace.diary_read(last_n=n)})
         except Exception as e:
             return jsonify({"error": str(e)}), 500
 
@@ -77,9 +79,7 @@ def register_palace(app, agent, scheduler):
     def palace_page():
         # Plug-ins are discovered, never listed: dropping tower/static/palace-<name>.js
         # in is the whole installation (docs/SPEC_palace_convoy.md §0).
-        # The Dreams arcs stay out while Steward & Dreamer are switched off.
-        from harness.steward_dreamer import switched_on
-        hidden = {"palace-3d.js"} | (set() if switched_on() else {"palace-dreams.js"})
+        hidden = {"palace-3d.js"}
         plugins = sorted(p.name for p in Path(app.static_folder).glob("palace-*.js")
                          if p.name not in hidden)
         return render_template("palace.html", plugins=plugins)

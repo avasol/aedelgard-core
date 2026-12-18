@@ -1,11 +1,14 @@
 {
-  "version": "1.28.193-mind",
-  "name": "Token economy & sidebar activity rail",
-  "codename": "Token economy & sidebar activity rail",
-  "date": "2026-12-17",
-  "summary": "Cuts prompt, compaction, and rhythm token waste across four seams and adds the live sidebar activity rail in Tower.",
+  "version": "1.30.0-mind",
+  "name": "Plain constitution, 19 tools, GitHub wake & clean core",
+  "codename": "Plain constitution, 19 tools, GitHub wake & clean core",
+  "date": "2026-12-18",
+  "summary": "Trims the constitution and toolbelt to 19 core tools, adds optional GitHub PR watch wakes (off by default), removes Steward/Dreamer and unused modules, refreshes untouched stock files atomically on boot, and defaults shell discipline off.",
   "lines": [
-    "Adds honest auto-compact token accounting with a 1,000-token minimum savings guard, wake tier routing, turn_model ledger attribution, Waybread prompt_anatomy caching fallback, and configurable heartbeat rhythm routing (#84).",
-    "Adds the live sidebar activity rail in Tower showing heartbeat countdowns, adjudicator pulse, and background practice state (#60)."
+    "Plain constitution trims the stable prompt block (~11.8k -> ~7.5k chars) and simplifies stock MEMORY.md (#96).",
+    "Toolbelt narrows to 19 core tools, retiring overlapping KG/diary/wake_up/thread_close tools (#96).",
+    "Removes Steward, Dreamer, and test-only dead modules (-5,234 net lines) and archives build specs (#96).",
+    "Atomically refreshes untouched stock files on boot, prioritizes per-channel heartbeat model selection, and defaults shell discipline off (#96).",
+    "GitHub wake (off by default) lets a watched PR wake the mind on new comments, reviews, and failed checks via webhook or poll with a monthly cap (#97)."
   ]
 }

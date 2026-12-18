@@ -5,6 +5,7 @@ import asyncio
 
 from harness import ui_approval
 from tower.app import create_tower
+from _tower_login import log_in
 
 
 def _with_pending_gate(app):
@@ -50,6 +51,7 @@ def test_private_lan_allowed_when_tower_host_exposed_and_token_valid(tmp_path, m
     monkeypatch.setenv("TOWER_HOST", "0.0.0.0")
     app = create_tower(agent=None)
     client = app.test_client()
+    log_in(client, monkeypatch, "10.0.3.219")   # off-host, the Tower login comes first
     token = app.config["APPROVAL_TOKEN"]
     loop, fut, aid = _with_pending_gate(app)
     try:
@@ -112,6 +114,7 @@ def test_reveal_guard_remains_strict_loopback_even_when_tower_exposed(tmp_path, 
     monkeypatch.setenv("TOWER_HOST", "0.0.0.0")
     app = create_tower(agent=None)
     client = app.test_client()
+    log_in(client, monkeypatch, "10.0.3.219")   # past the Tower login, reveal stays loopback-only
     reveal_tok = app.config["REVEAL_TOKEN"]
     r = client.post(
         "/api/keychain/reveal",

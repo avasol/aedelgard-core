@@ -34,9 +34,9 @@ def test_i063_check_seed_accepts_known_blank_slate_entries(tmp_path: Path):
     mod = _load_seed_checker()
     cfg = tmp_path / "config"
     cfg.mkdir()
-    for fname in ("CONTEXT.md", "MEMORY.md", "SOUL.md", "TOOLS.md", "first_run_demo.txt", "principles.json"):
+    for fname in ("MEMORY.md", "SOUL.md", "first_run_demo.txt"):
         (cfg / fname).write_text("clean\n", encoding="utf-8")
-    for dname in ("default_skills", "principles", "soul_templates"):
+    for dname in ("default_skills", "soul_templates"):
         (cfg / dname).mkdir()
 
     offenders = mod.check_seed(cfg)

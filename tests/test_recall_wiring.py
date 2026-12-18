@@ -109,18 +109,3 @@ def test_api_recall_serves_one_turn():
     assert client.get("/api/recall?turn=unknown").get_json() == {"turn": "unknown", "recalls": []}
     assert client.get("/api/recall").status_code == 400
     assert client.post("/api/recall?turn=t1").status_code == 405
-
-
-def test_api_recall_dreams_is_reflection_only_ids_only(monkeypatch):
-    monkeypatch.setenv("AEDELGARD_STEWARD_DREAMER", "1")
-    agent, client = _client()
-    agent.recall.record(turn="t1", channel="tower", query="kettle", hits=HITS)
-    agent.recall.record(turn="r1", channel="reflection", query="a private thought", hits=HITS)
-    agent.recall.record(turn="r1", channel="reflection", query="and another", hits=HITS[:1])
-    agent.recall.record(turn="r2", channel="reflection", query="later", hits=HITS[1:])
-    body = client.get("/api/recall/dreams").get_json()
-    # one entry per reflection turn, newest first; a turn's ids in the order recalled
-    assert [(d["turn"], d["ids"]) for d in body["dreams"]] == [("r2", ["d2"]), ("r1", ["d1", "d2", "d1"])]
-    assert all(set(d) == {"turn", "ts", "ids"} for d in body["dreams"])
-    assert "private" not in json.dumps(body) and "query" not in json.dumps(body)
-    assert client.post("/api/recall/dreams").status_code == 405
