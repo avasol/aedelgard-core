@@ -58,7 +58,7 @@ SHADOW_PREFIX = "[BLOCKED:recipe-shadow]"
 
 _GUIDANCE = (
     "Put the logic in a file with write_file and run the file, or wrap it in a "
-    "commands/<name>.json recipe and call run_command(name=\"<name>\")."
+    "commands/<name>.json recipe and call run_shell(recipe=\"<name>\")."
 )
 
 _INTERP_RE = re.compile(
@@ -372,7 +372,7 @@ def _shadow_matches(pattern: str, command: str, normalized: str) -> bool:
 
 def _shadow_reason(name: str, pattern: str) -> str:
     return (f"{SHADOW_PREFIX} Command matches recipe '{name}' "
-            f"(pattern: '{pattern}'). Use run_command(name=\"{name}\") instead.")
+            f"(pattern: '{pattern}'). Use run_shell(recipe=\"{name}\") instead.")
 
 
 def active_shadows(commands_dir) -> list:

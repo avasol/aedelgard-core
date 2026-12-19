@@ -29,6 +29,7 @@ def test_body_info_is_created_once_and_stable(tmp_path):
 def test_copied_folder_on_another_machine_gets_a_new_body(tmp_path, monkeypatch):
     a = bi.body_info(tmp_path)
     monkeypatch.setattr(bi, "machine_fingerprint", lambda: "another-machine")
+    monkeypatch.setattr(bi.platform, "node", lambda: "another-host")
     b = bi.body_info(tmp_path)
     assert b["body_id"] != a["body_id"] and b["machine"] == "another-machine"
     assert bi.body_info(tmp_path) == b
@@ -131,3 +132,33 @@ def test_copied_folder_on_the_same_machine_is_a_new_body(tmp_path):
     assert second["body_id"] != first["body_id"]
     assert bi.body_info(a) == first
     assert bi.body_info(b) == second
+
+
+def test_a_flapping_fingerprint_on_the_same_host_keeps_the_body(tmp_path, monkeypatch):
+    """Windows can report another adapter's MAC after a dock or VPN change: same
+    host name, OS and folder is the same body, not a copied folder."""
+    a = bi.body_info(tmp_path)
+    monkeypatch.setattr(bi, "machine_fingerprint", lambda: "new-mac")
+    b = bi.body_info(tmp_path)
+    assert b["body_id"] == a["body_id"] and b["machine"] == "new-mac"
+
+
+def test_register_folds_this_bodys_old_registrations(tmp_path):
+    me = bi.body_info(tmp_path)
+    old = {f"old{i}": {"name": me["name"], "os": me["os"], "first_seen": f"2026-0{i}-01",
+                       "last_seen": "2026-10-01"} for i in range(1, 4)}
+    old["laptop"] = {"name": "laptop", "os": "macos", "first_seen": "2026-10-01", "last_seen": "2026-10-02"}
+    (tmp_path / "bodies.json").write_text(json.dumps(old))
+    reg = bi.register(tmp_path, today="2026-12-19")
+    assert set(reg) == {me["body_id"], "laptop"}
+    assert reg[me["body_id"]]["first_seen"] == "2026-01-01"
+
+
+def test_prompt_line_lists_each_other_body_once_and_never_itself(tmp_path):
+    me = bi.body_info(tmp_path)
+    assert bi.prompt_line(tmp_path).endswith("It lives on no other body.")
+    dupes = {f"d{i}": {"name": me["name"], "os": me["os"]} for i in range(5)}
+    dupes.update({f"l{i}": {"name": "laptop", "os": "macos"} for i in range(3)})
+    (tmp_path / "bodies.json").write_text(json.dumps(dupes))
+    line = bi.prompt_line(tmp_path)
+    assert line.count("'laptop' (macos)") == 1 and line.count(f"'{me['name']}'") == 1

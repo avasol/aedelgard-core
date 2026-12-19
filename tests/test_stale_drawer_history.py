@@ -222,7 +222,7 @@ def test_tool_schemas_expose_reason_and_effective_date():
     from harness.tools import TOOL_DEFINITIONS
     defs = {d["name"]: d["input_schema"]["properties"] for d in TOOL_DEFINITIONS}
     assert {"reason", "effective_date"} <= set(defs["palace_supersede_drawer"])
-    assert "effective_date" in defs["palace_retire_drawer"]
+    assert "palace_retire_drawer" not in defs  # retiring = supersede without new_content
 
 
 def test_dispatcher_passes_reason_and_effective_date(monkeypatch):

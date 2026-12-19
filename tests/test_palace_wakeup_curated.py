@@ -193,9 +193,9 @@ def test_curated_l1_surfaces_newest_active_drawers_and_filters_noise(tmp_path):
 
     text = palace_wakeup.build_curated_l1(palace_dir)
     assert "Shipped streaming uploader for backup archive generation." in text
-    assert "Newest chunk from shared_trim documenting streaming upload." in text
-    # Deduplicated by source_file: older chunk from same file must not appear
-    assert "Earlier chunk from shared_trim" not in text
+    # A deliberate (agent-filed) drawer is in view, so mined chunks stay out
+    assert "Newest chunk from shared_trim" not in text
+    assert "Ancient October memory" not in text
     # Noise exclusions
     assert "_registry" not in text
     assert "conversation_request_too_large" not in text
@@ -205,8 +205,14 @@ def test_curated_l1_surfaces_newest_active_drawers_and_filters_noise(tmp_path):
     # No L0 duplication or mempalace missing-identity stub
     assert "No identity configured" not in text
     assert "# Agent-filed drawer" not in text
-    # Recency order: id 2506 appears before id 1
-    assert text.index("Shipped streaming uploader") < text.index("Ancient October memory")
+    # With no deliberate drawer in view, mined chunks stand in: newest first,
+    # deduplicated by source_file
+    mined = palace_wakeup._render(
+        [d for d in palace_wakeup._newest_drawers(palace_dir / "chroma.sqlite3", 400)
+         if not palace_wakeup._deliberate(d)], None, 1600, 10)
+    assert "Newest chunk from shared_trim documenting streaming upload." in mined
+    assert "Earlier chunk from shared_trim" not in mined
+    assert mined.index("Newest chunk") < mined.index("Ancient October memory")
     # Compact size cap
     assert len(text) <= 1600
 
@@ -314,3 +320,35 @@ def test_curated_l1_drops_pill_lines_and_repeated_texts(tmp_path):
     assert sum("closed the" in line.lower() for line in lines) == 1
     assert "- [technical] Diary: closed the GARDEN month, two receipts wait for Tester." in lines
     assert len(lines) == 2
+
+
+def test_curated_l1_prefers_deliberate_drawers_and_drops_fragments(tmp_path):
+    """Tool results, the boot banner and mid-sentence chunks never ride L1;
+    agent-filed and diary drawers lead it (field: 8 L1 lines, 5 fragments)."""
+    from harness import palace_wakeup
+
+    palace_dir = tmp_path / "palace"
+    _create_chroma_db(palace_dir, [
+        {"id": 1, "room": "general", "source_file": "a.md", "doc": "Whole sentence mined from a talk."},
+        {"id": 2, "room": "general", "source_file": "b.md",
+         "doc": "### tool_result (id=toolu_1) Logged to daily memory."},
+        {"id": 3, "room": "general", "source_file": "c.md",
+         "doc": "⟡ Tester is awake — Mind 1.30.0-mind · brain some-model"},
+        {"id": 4, "room": "general", "source_file": "d.md", "doc": "och rena faktasvar till Kim ..."},
+        {"id": 5, "room": "general", "source_file": "e.md", "doc": "19:48:** Body now runs ..."},
+    ])
+    text = palace_wakeup.build_curated_l1(palace_dir)
+    assert text.splitlines()[1:] == ["- [general] Whole sentence mined from a talk."]
+
+    palace_dir2 = tmp_path / "palace2"
+    _create_chroma_db(palace_dir2, [
+        {"id": 1, "room": "diary", "source_file": "x.md", "doc": "Closed the month."},
+        {"id": 2, "room": "general", "source_file": "y.md", "doc": "Whole sentence mined from a talk."},
+    ])
+    import sqlite3
+    con = sqlite3.connect(palace_dir2 / "chroma.sqlite3")
+    con.execute("INSERT INTO embedding_metadata (id, key, string_value) VALUES (1, 'type', 'diary_entry')")
+    con.commit()
+    con.close()
+    text2 = palace_wakeup.build_curated_l1(palace_dir2)
+    assert text2.splitlines()[1:] == ["- [diary] Closed the month."]

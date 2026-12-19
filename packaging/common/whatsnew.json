@@ -1,12 +1,13 @@
 {
-  "version": "1.30.1-mind",
-  "name": "Core block, clean L1 & bounded daily context",
-  "codename": "Core block, clean L1 & bounded daily context",
-  "date": "2026-12-19",
-  "summary": "Adds an optional always-loaded Core block (config/CORE.md, 2 KB cap), keeps L1 recent palace notes free of pill lines and duplicate titles, and caps yesterday's digest plus marathon daily logs so prompt context stays lean and stable.",
-  "lines": [
-    "Core block (config/CORE.md) rides every turn with a 2 KB cap for live operator/self notes (#98).",
-    "L1 recent palace summary strips trailing [[options: ...]] pill lines and drops near-duplicate titles (#98).",
-    "Yesterday's daily digest is capped at 30 lines / 4,000 chars and long today logs compact gracefully without growing past budget (#99)."
-  ]
+ "version": "1.30.2-mind",
+ "name": "Fewer tools, sharper safety",
+ "codename": "Fewer tools, sharper safety",
+ "date": "2026-12-19",
+ "summary": "Folds three tool pairs into one advertised tool each and slims the notarize schema, tightens scar/body/L1/skill-index behaviour, and teaches the safety gate to read PowerShell payloads as PowerShell while closing a scratch comma-list hole.",
+ "lines": [
+  "Tool folding: palace_retire_drawer -> palace_supersede_drawer without new_content; compass_clear -> compass_set(clear=true); run_command -> run_shell(recipe=<name>) (#100).",
+  "Notarize schema slimmed (17,053 -> 15,523 chars of tool definitions per call) (#100).",
+  "Scars gain `amend S### \"text\"`; body identity dedups per body; L1 wake-up prefers deliberate drawers; BODY.md rides in Body truths; skill index falls back to description/first line (#100).",
+  "Safety gate reads PowerShell payloads as PowerShell: read-only probes stop raising red cards, hidden execution stays red, and scratch comma lists are checked path by path (#101)."
+ ]
 }

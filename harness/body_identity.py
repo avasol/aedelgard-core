@@ -89,6 +89,7 @@ def _new_body() -> dict:
         "name": name,
         "os": os_name(),
         "machine": machine_fingerprint(),
+        "host": platform.node(),
         "created_at": datetime.now().isoformat(),
     }
 
@@ -108,6 +109,15 @@ def body_info(data_root) -> dict:
     root = str(data_root.resolve())
     path = data_root / BODY_FILE
     info = _read_json(path)
+    if isinstance(info, dict) and info.get("machine") != machine_fingerprint() \
+            and _same_host(info, root):
+        # The fingerprint folds in a MAC address, and Windows hands back a
+        # different adapter's after a dock, VPN or update. Same host name, OS
+        # and folder is this machine: keep the body instead of minting a new
+        # one each time (one machine had registered itself 36 times).
+        info["machine"] = machine_fingerprint()
+        info["host"] = platform.node()
+        _write_json_atomic(path, info)
     if not isinstance(info, dict) or info.get("machine") != machine_fingerprint() \
             or ("root" in info and info.get("root") != root):
         info = _new_body()
@@ -119,6 +129,14 @@ def body_info(data_root) -> dict:
         info["os"] = os_name()
         _write_json_atomic(path, info)
     return info
+
+
+def _same_host(info: dict, root: str) -> bool:
+    """True when *info* was written by this host for this data folder."""
+    host = info.get("host") or info.get("name")  # older body.json: name = host name
+    node = platform.node()
+    return bool(node) and host in (node, node[:_NAME_MAX]) \
+        and info.get("os") == os_name() and info.get("root") == root
 
 
 def rename(data_root, name: str) -> dict:
@@ -153,6 +171,13 @@ def register(data_root, today: str | None = None) -> dict:
         "last_seen": today,
     }
     new_reg = dict(reg)
+    # Fold earlier registrations of this same body (same name and OS, minted
+    # by a flapping fingerprint) into this one, keeping the earliest date.
+    for bid, other in reg.items():
+        if bid != me["body_id"] and isinstance(other, dict) \
+                and (other.get("name"), other.get("os")) == (me["name"], me["os"]):
+            new_entry["first_seen"] = min(new_entry["first_seen"], str(other.get("first_seen") or today))
+            del new_reg[bid]
     new_reg[me["body_id"]] = new_entry
     if json.dumps(new_reg, sort_keys=True) != json.dumps(reg, sort_keys=True):
         _write_json_atomic(data_root / BODIES_FILE, new_reg)
@@ -168,12 +193,14 @@ def prompt_line(data_root) -> str:
     try:
         me = body_info(data_root)
         line = f"You are on body '{me['name']}' ({me['os']})."
-        others = [v for k, v in bodies(data_root).items()
-                  if k != me["body_id"] and isinstance(v, dict)]
+        others = sorted({(str(v.get("name")), str(v.get("os")))
+                         for k, v in bodies(data_root).items()
+                         if k != me["body_id"] and isinstance(v, dict)} - {(me["name"], me["os"])})
         if others:
-            others.sort(key=lambda v: str(v.get("name", "")))
-            listing = ", ".join(f"'{v.get('name')}' ({v.get('os')})" for v in others)
+            listing = ", ".join(f"'{n}' ({o})" for n, o in others)
             line += " This mind also lives on: " + listing + "."
+        else:
+            line += " It lives on no other body."
         return line
     except Exception:
         return ""

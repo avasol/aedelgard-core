@@ -78,7 +78,7 @@ from .message_healers import (  # noqa: F401  (re-exported surface)
 from .tools import TOOL_DEFINITIONS, execute_tool
 from .safety import classify_command, format_safety_notice
 from harness import ext_runtime
-from harness import adjudicator, progress_pipe, tier_routing, tool_signals
+from harness import adjudicator, progress_pipe, tier_routing, tool_aliases, tool_signals
 from harness import shell_discipline
 
 log = logging.getLogger("aedelgard")
@@ -2375,8 +2375,7 @@ class MindAgent:
                     if not hasattr(block, "type") or block.type != "tool_use":
                         continue
 
-                    tool_name = block.name
-                    tool_input = block.input
+                    tool_name, tool_input = tool_aliases.canonical(block.name, block.input)
                     tool_id = block.id
                     try:
                         _in_preview = _tool_input_preview(tool_input)

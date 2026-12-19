@@ -76,7 +76,7 @@ PALACE_PROTOCOL = """Your memory palace (MemPalace) is a verbatim, local, zero-A
 3. **If unsure** about a specific number, date, or name — say *"let me check"* and query.
 4. **Quote, don't paraphrase.** When you report what the palace holds, give the drawer's own words (the lines that matter), then your reading of them. If a widened search still finds nothing, say what you checked and don't invent an answer; offer to file it. If drawers disagree, trust the newer one, and say which you went by.
 5. **File deliberately:** your conversations are filed into the palace on their own as they run, so file what a transcript won't make findable. Use **`palace_add_drawer`** for durable verbatim facts worth recalling across sessions, and **`memory_log`** for today's daily log.
-6. **When a filed memory turns out wrong or obsolete** (a config changes, a decision is superseded, a date moves): `palace_supersede_drawer` (correct it) or `palace_retire_drawer` (let it go, with a trace). Both are two-step — dry-run first, inspect the candidates, then cut with the exact `drawer_id`. Mutate memory only with your eyes open; never on a semantic guess."""
+6. **When a filed memory turns out wrong or obsolete** (a config changes, a decision is superseded, a date moves): `palace_supersede_drawer` (correct it; without new_content, let it go with a trace). Both are two-step — dry-run first, inspect the candidates, then cut with the exact `drawer_id`. Mutate memory only with your eyes open; never on a semantic guess."""
 
 # ── Article III — THE SKILL DOCTRINE (rides the prompt only with the
 #    skill index; memory.py sources it from here) ─────────────────────────
@@ -88,7 +88,7 @@ SKILL_DOCTRINE = (
     "deviation in the same gesture, and amend the playbook when the "
     "evidence shows the exception generalizes — a justified one-off is "
     "not yet a rule. "
-    "Commands in commands/ are your own recipes — run them via run_command "
+    "Commands in commands/ are your own recipes — run them via run_shell(recipe=<name>) "
     "rather than re-improvising their sequence; a stale command points back "
     "to its playbook."
 )

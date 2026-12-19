@@ -58,6 +58,13 @@ SNIPPET_CHARS = 220
 # Two drawers whose flattened, lower-cased text opens the same way are one
 # memory filed twice (the same diary entry under two rooms): show it once.
 DEDUP_PREFIX_CHARS = 120
+# Drawers the mind filed on purpose (palace_add_drawer, the diary). L1 is built
+# from these; auto-mined conversation chunks fill in only when none are in view.
+DELIBERATE_AGENTS = ("agent-add",)
+DELIBERATE_TYPES = ("diary_entry",)
+# Mined text that is plumbing, not memory: tool results and the boot herald.
+_PLUMBING = ("### tool_result", "## tool_result", "tool_result (id=")
+_HERALD = " is awake — Mind "
 
 _NEWEST_SQL = """
     SELECT e.id, e.embedding_id
@@ -168,9 +175,37 @@ def _curated_line(drawer: dict, wing: str | None, seen_sources: set,
     return f"- [{room}] {body}"
 
 
+def _deliberate(drawer: dict) -> bool:
+    """True for a drawer the mind filed on purpose, not one mined from a transcript."""
+    meta = drawer.get("meta") or {}
+    doc = str(meta.get("chroma:document") or "").lstrip()
+    return (str(meta.get("agent") or "") in DELIBERATE_AGENTS
+            or str(meta.get("type") or "") in DELIBERATE_TYPES
+            or doc.startswith(FRONTMATTER_TITLE))
+
+
+def _fragment(drawer: dict) -> bool:
+    """A mined chunk that is plumbing or starts mid-sentence: never a wake-up line."""
+    text = _strip_frontmatter(str((drawer.get("meta") or {}).get("chroma:document") or "")).lstrip()
+    if not text or any(p in text[:80] for p in _PLUMBING) or _HERALD in text[:120]:
+        return True
+    first = text[0]
+    return first.islower() or first.isdigit() or first in ".,;:)]}-–—…*"
+
+
 def _render(drawers: list[dict], wing: str | None, max_chars: int,
             max_items: int) -> str:
-    """Compose the L1 block under both caps; '' when nothing live survives."""
+    """Compose the L1 block under both caps; '' when nothing live survives.
+
+    Built from deliberate drawers. Only when none is in view do mined chunks
+    stand in, and then never a tool result, a boot banner or a mid-sentence cut.
+    """
+    return (_render_from([d for d in drawers if _deliberate(d)], wing, max_chars, max_items)
+            or _render_from([d for d in drawers if not _fragment(d)], wing, max_chars, max_items))
+
+
+def _render_from(drawers: list[dict], wing: str | None, max_chars: int,
+                 max_items: int) -> str:
     lines: list[str] = []
     used = len(L1_HEADER)
     seen_sources: set = set()

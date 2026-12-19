@@ -35,7 +35,6 @@ def test_core_instruments_ride_the_tools_array_not_the_toolbelt():
         "edit_file",
         "write_file",
         "run_shell",
-        "run_command",
         "toolshed",
         "look",
         "journal_find",
@@ -59,8 +58,8 @@ def test_palace_protocol_covers_corridor_journal_find_and_add_drawer():
     assert "palace_add_drawer" in p
 
 
-def test_skill_doctrine_names_run_command():
-    assert "run_command" in constitution.SKILL_DOCTRINE
+def test_skill_doctrine_names_the_recipe_call():
+    assert "run_shell(recipe=<name>)" in constitution.SKILL_DOCTRINE
 
 
 def test_workshop_connects_plan_to_drone_venues():

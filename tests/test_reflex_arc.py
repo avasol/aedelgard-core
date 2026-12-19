@@ -302,12 +302,15 @@ def test_agent_routes_run_command_and_command_writes_through_the_gate():
     assert "reflex_arc.is_command_path" in src
 
 
-def test_run_command_tool_is_advertised():
+def test_recipes_are_advertised_through_run_shell():
+    from harness.tool_aliases import canonical
     from harness.tools import TOOL_DEFINITIONS
-    tool = next(t for t in TOOL_DEFINITIONS if t["name"] == "run_command")
+    assert "run_command" not in {t["name"] for t in TOOL_DEFINITIONS}
+    tool = next(t for t in TOOL_DEFINITIONS if t["name"] == "run_shell")
     props = tool["input_schema"]["properties"]
-    assert "name" in props and "args" in props
-    assert tool["input_schema"]["required"] == ["name"]
+    assert "recipe" in props and "args" in props
+    assert canonical("run_shell", {"recipe": "deploy", "args": {"x": 1}}) == (
+        "run_command", {"name": "deploy", "args": {"x": 1}})
 
 
 # ── 7. sync ─────────────────────────────────────────────────────────

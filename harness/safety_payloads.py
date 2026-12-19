@@ -20,12 +20,29 @@ Three readers, all pure and never raising:
   `subprocess.run(['ls'])` stay everyday work (tests/test_i035_*).
 
 Guarded by tests/test_safety_opened_substitution.py.
+
+POWERSHELL IS NOT SH (2026-12-19). VARIABLE_VERB was also applied to the
+payload of `powershell -Command "..."`, so every read-only probe that kept a
+file in a variable (`$t = Get-Content f; $t.Count`) raised a red card: 24 of
+one body's 51 red cards in 17 days, every one approved. In PowerShell a bare
+`$x` only OUTPUTS its value; text runs through the call and dot-source
+operators (`& $x`, `. $x`), a method that invokes or destroys (`.Invoke(`,
+`.Delete(`, `::Create(`), or Invoke-Expression (red in safety.py already).
+So inside a PowerShell payload safety.py skips VARIABLE_VERB and uses:
+
+* ``ps_statement_bodies`` — what each statement RUNS once its leading
+  groupers and assignments are stripped (`(`, `@(`, `$(`, `$v =`,
+  `${v} +=`, `[string]$v =`, `$a, $b =`), classified as a command.
+* ``ps_runs_hidden`` — the call/dot operators and invoking methods: red.
+
+Guarded by tests/test_safety_powershell_expressions.py.
 """
 from __future__ import annotations
 
 import re
 
-__all__ = ["substitution_bodies", "VARIABLE_VERB", "payload_destructive"]
+__all__ = ["substitution_bodies", "VARIABLE_VERB", "payload_destructive",
+           "ps_statement_bodies", "ps_runs_hidden"]
 
 
 def substitution_bodies(cmd: str) -> list[str]:
@@ -106,3 +123,45 @@ def payload_destructive(payload: str) -> bool:
                     and _DESTRUCTIVE_VERB.search(payload))
     except Exception:
         return False
+
+
+# ── PowerShell payloads ─────────────────────────────────────────────────
+_PS_LEAD = re.compile(
+    r"^\s*(?:[@$]?\(|(?:\[[\w.\[\]]+\]\s*)?\$\{?[\w:]+\}?"
+    r"(?:\s*,\s*\$\{?[\w:]+\}?)*\s*[-+*/]?=(?!=))\s*")
+_PS_CALL_OPERATOR = re.compile(r"(?:^|[\s;{(|])[&.]\s*[$({]")
+_PS_INVOKING_METHOD = re.compile(
+    r"(?i)(?:\.|::)\s*(?:Invoke\w*|Delete\w*|MoveTo|Kill|Start|Create)\s*\(")
+
+
+def _ps_statement_body(segment: str) -> str:
+    """`segment` with its leading groupers and assignments removed."""
+    s = segment.strip()
+    for _ in range(8):
+        m = _PS_LEAD.match(s)
+        if not m or not m.group(0):
+            break
+        s = s[m.end():]
+    return s.strip()
+
+
+def ps_statement_bodies(segments) -> list[str]:
+    """What each PowerShell statement runs, where a grouper or assignment hid it."""
+    out: list[str] = []
+    try:
+        for seg in segments:
+            body = _ps_statement_body(seg)
+            if body and body != seg.strip():
+                out.append(body)
+    except Exception:
+        pass
+    return out
+
+
+def ps_runs_hidden(payload: str) -> bool:
+    """True when a PowerShell payload runs text that cannot be read here."""
+    try:
+        return bool(_PS_CALL_OPERATOR.search(payload)
+                    or _PS_INVOKING_METHOD.search(payload))
+    except Exception:
+        return True

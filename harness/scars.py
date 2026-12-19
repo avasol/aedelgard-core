@@ -762,11 +762,17 @@ def scars_for_drone(*, config_dir: Path | str | None = None,
 # ── Write side (CLI only — audible by construction) ──────────────────
 
 
+_FLAG_TEXT = ("REFUSED: scar text starts with '--'. The CLI takes ONE quoted line, "
+              "not flags: promote \"Before <trigger> -> <check>. (<incidents>)\"")
+
+
 def promote(text: str) -> str:
     """Append a scar, stamped with the open corridor. Refuses at cap."""
     text = (text or "").strip()
     if not text:
         return "REFUSED: empty scar text."
+    if text.startswith("--"):
+        return _FLAG_TEXT
     scars = list_scars()
     if len(scars) >= MAX_SCARS:
         return (
@@ -830,6 +836,32 @@ def retire(scar_id: str, reason: str = "") -> str:
         f"{match['text']!r}. NOW file it to the palace (palace_add_drawer, "
         "origin=decision) with the reason — history is kept, never lost."
     )
+
+
+def amend(scar_id: str, text: str) -> str:
+    """Rewrite a scar's text in place: same id, promoted date and corridor, so
+    grafts that point at it stay true. The old text goes to the daily log."""
+    scar_id, text = (scar_id or "").strip(), (text or "").strip()
+    if not text:
+        return "REFUSED: empty scar text."
+    if text.startswith("--"):
+        return _FLAG_TEXT
+    match = next((s for s in list_scars() if s["id"] == scar_id), None)
+    if not match:
+        have = ", ".join(s["id"] for s in list_scars()) or "none"
+        return f"FAILED: no scar {scar_id!r}. Present: {have}."
+    content = _read()
+    lines = []
+    for line in content.splitlines():
+        m = _LINE_RE.match(line.strip())
+        if m and m.group(1) == scar_id:
+            line = line[: line.index("] ") + 2] + text
+        lines.append(line)
+    _scars_path().write_text(
+        "\n".join(lines) + ("\n" if content.endswith("\n") else ""), encoding="utf-8")
+    _append_daily_log(f"SCAR AMENDED [{scar_id}]: {match['text']} -> {text}")
+    return (f"Amended {scar_id} (id, date and corridor kept). Old text: "
+            f"{match['text']!r}. It rides the stable block from the next call.")
 
 
 # ── Detection (called by palace.add_drawer on origin=correction) ─────
@@ -909,7 +941,12 @@ def main(argv: list[str]) -> int:
         out = retire(argv[1], " ".join(argv[2:]))
         print(out)
         return 0 if out.startswith("Retired") else 1
-    print("usage: python -m harness.scars [list | promote \"<text>\" | retire S### \"reason\"]")
+    if cmd == "amend" and len(argv) >= 3:
+        out = amend(argv[1], " ".join(argv[2:]))
+        print(out)
+        return 0 if out.startswith("Amended") else (2 if out.startswith("REFUSED") else 1)
+    print("usage: python -m harness.scars [list | promote \"<text>\" | "
+          "amend S### \"<new text>\" | retire S### \"reason\"]")
     return 1
 
 

@@ -144,7 +144,7 @@ class TestRecipeShadowing:
         assert reason is not None
         assert reason.startswith("[BLOCKED:recipe-shadow]")
         assert "mind-release" in reason
-        assert 'run_command(name="mind-release")' in reason
+        assert 'run_shell(recipe="mind-release")' in reason
 
     def test_plain_shadow_respects_word_boundaries(self, tmp_path):
         _write_recipe(tmp_path, "deploy-site", shadows=["deploy.sh"])
@@ -166,7 +166,7 @@ class TestRecipeShadowing:
         )
         assert reason is not None
         assert reason.startswith("[BLOCKED:recipe-shadow]")
-        assert 'run_command(name="broker-deploy")' in reason
+        assert 'run_shell(recipe="broker-deploy")' in reason
 
     def test_stale_recipe_does_not_shadow(self, tmp_path):
         _write_recipe(

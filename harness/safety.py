@@ -346,8 +346,8 @@ def _is_scratch_delete(cmd: str, working_dir: str | None = None) -> bool:
     if not rest:
         return False
     paths = []
-    for tok in rest.split():
-        if tok.startswith("-"):
+    for tok in re.split(r"[\s,]+", rest):  # `Remove-Item a,b`, `del a,b`, PowerShell `rm a,b`: each path
+        if not tok or tok.startswith("-"):
             continue  # unix/PowerShell flag
         if verb in _WIN_DELETE_VERBS and re.match(r"(?i)^/[a-z]{1,2}$", tok):
             continue  # cmd.exe flag (/s /q /f)
@@ -1079,7 +1079,7 @@ _SUBSTITUTION = re.compile(r"\$\(|`")
 from harness.safety_payloads import (  # noqa: E402
     VARIABLE_VERB as _VARIABLE_VERB,
     payload_destructive as _payload_destructive,
-    substitution_bodies as _substitution_bodies,
+    substitution_bodies as _substitution_bodies, ps_statement_bodies as _ps_bodies, ps_runs_hidden as _ps_runs_hidden,
 )
 
 
@@ -1324,7 +1324,7 @@ def _classify_single(cmd: str, trusted_repo: bool = False,
 
 
 def classify_command(command: str, _depth: int = 0,
-                     working_dir: str | None = None) -> str:
+                     working_dir: str | None = None, _ps: bool = False) -> str:
     """Classify a shell command into a permission tier.
 
     Chained commands (``ls; rm -rf ~``) are split on shell control
@@ -1361,7 +1361,7 @@ def classify_command(command: str, _depth: int = 0,
     if _depth < 3:
         payload = _wrapper_payload(cmd)
         if payload:
-            tiers.append(classify_command(payload, _depth + 1, working_dir))
+            tiers.append(classify_command(payload, _depth + 1, working_dir, _ps=not _CMD_WRAPPER.match(_unwrap_prefixes(cmd))))
         # FIX 2 half A: the unix/inline-code sibling of the wrappers above.
         # `sh -c "rm -rf /etc"` was yellow while powershell's peer was defcon.
         _exec_body = _executor_payload(cmd)
@@ -1374,11 +1374,11 @@ def classify_command(command: str, _depth: int = 0,
         for _find_body in _find_exec_payloads(cmd):
             tiers.append(classify_command(_find_body, _depth + 1,
                                           working_dir))
-        # THE OPENED SUBSTITUTION: what a substitution runs is OP too.
-        for _sub_body in _substitution_bodies(_mask_heredoc_data(cmd)):
+        # THE OPENED SUBSTITUTION: what a substitution (or a PowerShell `$v = ...`) runs is OP too.
+        for _sub_body in _substitution_bodies(_mask_heredoc_data(cmd)) + (_ps_bodies(_split_unquoted(cmd)) if _ps else []):
             if _sub_body.strip():
                 tiers.append(classify_command(_sub_body, _depth + 1,
-                                              working_dir))
+                                              working_dir, _ps=_ps))
     if _interp_destructive(cmd):
         tiers.append("red")
     # FIX 2 half B: split only on UNQUOTED separators, so quoted data stops
@@ -1388,11 +1388,11 @@ def classify_command(command: str, _depth: int = 0,
         segment = segment.strip()
         if segment:
             tiers.append(_classify_single(segment, trusted, working_dir))
-            if _VARIABLE_VERB.match(segment):
+            if not _ps and _VARIABLE_VERB.match(segment):
                 tiers.append("red")
     if _SUBSTITUTION.search(cmd):
         tiers.append("yellow")
-    if _HIDDEN_VARIATION_SELECTOR_RE.search(command):
+    if _HIDDEN_VARIATION_SELECTOR_RE.search(command) or (_ps and _ps_runs_hidden(cmd)):
         tiers.append("red")
     # I-034: what is SENT and what is RUN — read across the pipeline stages.
     _t0 = _tier0(cmd)
