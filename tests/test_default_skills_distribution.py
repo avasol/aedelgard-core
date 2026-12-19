@@ -250,18 +250,38 @@ def test_retire_app_files_deletes_untouched_copies_and_keeps_edited_ones(tmp_pat
     assert body_launch.retire_app_files(data_dir) == 0  # idempotent
 
 
-def test_retire_app_files_removes_shipped_config_files_by_hash(tmp_path):
-    import subprocess
+def test_retire_app_files_removes_shipped_config_files_by_hash(tmp_path, monkeypatch):
+    # Real cleanup table must register valid SHA-256 digests (LF + CRLF) for retired configs.
+    for rel in ("config/TOOLS.md", "config/CONTEXT.md", "config/principles/coding-karpathy.md"):
+        hashes = body_launch._RETIRED_APP_FILES.get(rel)
+        assert hashes and len(hashes) >= 2, rel
+        assert all(len(h) == 64 and all(c in "0123456789abcdef" for c in h) for h in hashes), rel
+
     data_dir = tmp_path / "data"
     cfg = data_dir / "config"
     (cfg / "principles").mkdir(parents=True)
-    # The last shipped TOOLS.md and Karpathy school, byte for byte, plus a CRLF copy.
-    tools_md = subprocess.run(["git", "show", "f3b8e00:config/TOOLS.md"], cwd=REPO_ROOT,
-                              capture_output=True, check=True).stdout
-    karpathy = subprocess.run(["git", "show", "f3b8e00:config/principles/coding-karpathy.md"],
-                              cwd=REPO_ROOT, capture_output=True, check=True).stdout
-    (cfg / "TOOLS.md").write_bytes(tools_md.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
-    (cfg / "principles" / "coding-karpathy.md").write_bytes(karpathy)
+
+    # Self-contained fixture bytes (LF + CRLF) so the test does not depend on git history.
+    tools_lf = b"# TOOLS\nLine 1\nLine 2\n"
+    tools_crlf = tools_lf.replace(b"\n", b"\r\n")
+    karpathy_lf = b"# Principles\nKeep it simple.\n"
+    context_stock = b"# Context\nEmpty template.\n"
+
+    monkeypatch.setattr(body_launch, "_RETIRED_APP_FILES", {
+        "config/TOOLS.md": frozenset({
+            hashlib.sha256(tools_lf).hexdigest(),
+            hashlib.sha256(tools_crlf).hexdigest(),
+        }),
+        "config/principles/coding-karpathy.md": frozenset({
+            hashlib.sha256(karpathy_lf).hexdigest(),
+        }),
+        "config/CONTEXT.md": frozenset({
+            hashlib.sha256(context_stock).hexdigest(),
+        }),
+    })
+
+    (cfg / "TOOLS.md").write_bytes(tools_crlf)
+    (cfg / "principles" / "coding-karpathy.md").write_bytes(karpathy_lf)
     # A CONTEXT.md the user filled in stays.
     (cfg / "CONTEXT.md").write_text("# My project\nReal notes.\n", encoding="utf-8")
 
@@ -269,6 +289,7 @@ def test_retire_app_files_removes_shipped_config_files_by_hash(tmp_path):
     assert not (cfg / "TOOLS.md").exists()
     assert not (cfg / "principles").exists()  # emptied folder goes too
     assert (cfg / "CONTEXT.md").read_text(encoding="utf-8") == "# My project\nReal notes.\n"
+    assert body_launch.retire_app_files(data_dir) == 0  # idempotent
 
 
 def test_fresh_install_gets_exactly_the_expected_defaults(tmp_path):
