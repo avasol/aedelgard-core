@@ -107,7 +107,7 @@ class _FallbackMissionStore:
         return self._data                # nothing was asked, so nothing can be approved
 
 
-# Prompt Studio fallback — 10 layers (SPEC D1, less the root line)
+# Prompt Studio fallback — 11 layers (SPEC D1, less the root line)
 PROMPT_LAYERS = [
     {"order": 1, "id": "constitution", "title": "Constitution", "required": True, "locked": True, "cache_block": "stable", "source": "harness/constitution.py"},
     {"order": 2, "id": "scars", "title": "Lessons & Scars", "required": False, "locked": False, "cache_block": "stable", "source": "config/scars.json"},
@@ -118,7 +118,8 @@ PROMPT_LAYERS = [
     {"order": 7, "id": "body_truths", "title": "Body truths", "required": False, "locked": False, "cache_block": "stable", "source": "config/BODY.md"},
     {"order": 8, "id": "skills_index", "title": "Skill index", "required": False, "locked": False, "cache_block": "stable", "source": "skills/"},
     {"order": 9, "id": "armory_index", "title": "The Armoury", "required": False, "locked": False, "cache_block": "stable", "source": "commands/"},
-    {"order": 10, "id": "daily_context", "title": "Daily context", "required": False, "locked": False, "cache_block": "dynamic", "source": "memory/"},
+    {"order": 10, "id": "core", "title": "Core", "required": False, "locked": False, "cache_block": "stable", "source": "config/CORE.md"},
+    {"order": 11, "id": "daily_context", "title": "Daily context", "required": False, "locked": False, "cache_block": "dynamic", "source": "memory/"},
 ]
 
 

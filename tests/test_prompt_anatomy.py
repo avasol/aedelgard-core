@@ -36,7 +36,7 @@ def test_every_stable_piece_carries_a_known_layer_id_and_doctrine_leads():
 
 
 @pytest.mark.parametrize("layer", ["scars", "soul", "extensions", "memory", "project_context",
-                                   "body_truths", "skills_index", "armory_index"])
+                                   "body_truths", "skills_index", "armory_index", "core"])
 def test_switching_a_stable_layer_off_removes_exactly_its_pieces(layer):
     root, m = make_body()
     before = m._stable_parts()
@@ -67,7 +67,7 @@ def test_raw_is_doctrine_alone_and_full_is_everything():
     assert {lid for lid, _ in m._stable_parts()} == {"constitution"}
     assert "Daily Log" not in m.build_dynamic_text()
     PromptStudioStore(root).set_included(quickset_included("persona"))
-    assert {lid for lid, _ in m._stable_parts()} == {"constitution", "soul"}
+    assert {lid for lid, _ in m._stable_parts()} == {"constitution", "soul", "core"}
     PromptStudioStore(root).set_included(quickset_included("full"))
     assert m.build_stable_text() == everything and "Daily Log" in m.build_dynamic_text()
 
@@ -188,7 +188,7 @@ def test_applying_a_quickset_changes_the_prompt_and_says_the_prefix_moved():
     assert a["active_quickset"] == "raw" and a["cache"]["prefix"] == "changed"
     assert len(m.build_stable_text()) < len(before) and "# Soul" not in m.build_stable_text()
     assert a["totals"]["stable_chars"] == len(m.build_stable_text())
-    a = client.post("/api/prompt/layers", json={"included": {"soul": True}}).get_json()
+    a = client.post("/api/prompt/layers", json={"included": {"soul": True, "core": True}}).get_json()
     assert a["active_quickset"] == "persona"
     assert client.post("/api/prompt/layers", json={"included": {"constitution": False}}).status_code == 400
     assert client.post("/api/prompt/layers", json={"quickset": "nope"}).status_code == 404

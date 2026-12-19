@@ -25,6 +25,7 @@ def make_body(prefix="ae-prompt-"):
         (root / d).mkdir()
     (root / "config" / "SOUL.md").write_text("# Soul\n\nI am a test mind, curious and plain-spoken.\n", encoding="utf-8")
     (root / "config" / "MEMORY.md").write_text("User Name: Tester\n\nThey like short answers.\n", encoding="utf-8")
+    (root / "config" / "CORE.md").write_text("Companion: Tester. Wants brevity.\n", encoding="utf-8")
     (root / "skills" / "walk.md").write_text("# Skill: walk\n\n**Purpose:** one foot before the other\n", encoding="utf-8")
     today = datetime.datetime.now()
     for back in (0, 1):

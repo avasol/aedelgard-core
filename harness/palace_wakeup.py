@@ -15,8 +15,9 @@ So the wake-up cache is generated here instead:
   * the NEWEST ``scan_limit`` embeddings of collection ``mempalace_drawers``
     (``ORDER BY e.id DESC`` — recency is the whole point);
   * hygiene: registry rooms, closet pointers, retired/superseded/historical/
-    stale drawers, empty documents and non-matching wings are dropped, and
-    duplicate ``source_file`` chunks collapse to their newest one;
+    stale drawers, empty documents, pill-only drawers and non-matching wings
+    are dropped, pill lines are cut from snippets, and duplicate
+    ``source_file`` chunks and repeated texts collapse to their newest one;
   * one compact ``## L1 — RECENT PALACE`` block of ``- [room] snippet`` lines,
     capped at ``max_chars``.
 
@@ -38,9 +39,10 @@ import sqlite3
 from pathlib import Path
 
 try:  # package import: harness.palace_wakeup
-    from . import palace_io
+    from . import palace_io, pills
 except ImportError:  # run as a bare module (harness/ on sys.path)
     import palace_io  # type: ignore[no-redef]
+    import pills  # type: ignore[no-redef]
 
 log = logging.getLogger("aedelgard.palace.wakeup")
 
@@ -53,6 +55,9 @@ CLOSET_POINTERS = ("|→drawer_", "|->drawer_")
 FRONTMATTER_TITLE = "# Agent-filed drawer"
 L1_HEADER = "## L1 — RECENT PALACE"
 SNIPPET_CHARS = 220
+# Two drawers whose flattened, lower-cased text opens the same way are one
+# memory filed twice (the same diary entry under two rooms): show it once.
+DEDUP_PREFIX_CHARS = 120
 
 _NEWEST_SQL = """
     SELECT e.id, e.embedding_id
@@ -127,11 +132,14 @@ def _newest_drawers(db_path: Path, scan_limit: int) -> list[dict]:
     ]
 
 
-def _curated_line(drawer: dict, wing: str | None, seen_sources: set) -> str | None:
+def _curated_line(drawer: dict, wing: str | None, seen_sources: set,
+                  seen_texts: set | None = None) -> str | None:
     """One ``- [room] snippet`` line for *drawer*, or None if it is noise.
 
-    Order matters: cheap exclusions first, then the ``source_file`` dedup (which
-    must only be recorded for a drawer we would actually show).
+    Order matters: cheap exclusions first, then the ``source_file`` and text
+    dedups (which must only be recorded for a drawer we would actually show).
+    A pill line (``[[options: …]]``) is a set of buttons, not a memory: it is
+    cut from the snippet, and a drawer that held nothing else is dropped.
     """
     meta = drawer.get("meta") or {}
     doc = str(meta.get("chroma:document") or "").strip()
@@ -144,14 +152,19 @@ def _curated_line(drawer: dict, wing: str | None, seen_sources: set) -> str | No
         return None
     if any(pointer in doc for pointer in CLOSET_POINTERS):
         return None
-    body = _snippet(_strip_frontmatter(doc))
+    body = _snippet(pills.split(_strip_frontmatter(doc))[0])
     if not body:
         return None
+    key = body.lower()[:DEDUP_PREFIX_CHARS]
+    if seen_texts is not None and key in seen_texts:
+        return None  # the same text already rode under another room
     source = str(meta.get("source_file") or "").strip()
     if source:
         if source in seen_sources:
             return None  # a file's newest chunk already spoke for it
         seen_sources.add(source)
+    if seen_texts is not None:
+        seen_texts.add(key)
     return f"- [{room}] {body}"
 
 
@@ -161,10 +174,11 @@ def _render(drawers: list[dict], wing: str | None, max_chars: int,
     lines: list[str] = []
     used = len(L1_HEADER)
     seen_sources: set = set()
+    seen_texts: set = set()
     for drawer in drawers:
         if len(lines) >= max_items:
             break
-        line = _curated_line(drawer, wing, seen_sources)
+        line = _curated_line(drawer, wing, seen_sources, seen_texts)
         if line is None:
             continue
         if used + len(line) + 1 > max_chars:
