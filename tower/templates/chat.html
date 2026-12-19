@@ -407,6 +407,8 @@
     #dronePill{justify-content:flex-start;min-width:0}
     #droneLabel{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     #dronePill .chip-caret{flex:none}
+    .ep-slot{display:inline-flex;flex:none}
+    .ep-slot .ep-mark{width:13px;height:13px;margin-right:6px;color:var(--amber)}
     /* F4.4 */
     #thinkLevel{margin-left:6px}
     /* F4.5 — the tide chip now lives in #headingField, in normal flow. */
@@ -636,11 +638,11 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       <!-- ROW 1 — Brain | Drone (peers) -->
       <div class="kf brain-field" id="brainField">
         <label class="kf-label" for="brainPill">Brain</label>
-        <button class="tb-btn chip" id="brainPill" aria-describedby="whoseMove" aria-haspopup="true" aria-expanded="false" title="The active brain — click to swap. Your soul, memory, and this very conversation stay exactly as they are."><svg class="ae-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13"/><path d="M12 6a3 3 0 0 0-5.5 1.5A3 3 0 0 0 5 12a3 3 0 0 0 1.5 4.5A3 3 0 0 0 12 18"/><path d="M12 6a3 3 0 0 1 5.5 1.5A3 3 0 0 1 19 12a3 3 0 0 1-1.5 4.5A3 3 0 0 1 12 18"/></svg><span id="brainLabel">…</span><span class="chip-caret" aria-hidden="true">⌄</span></button>
+        <button class="tb-btn chip" id="brainPill" aria-describedby="whoseMove" aria-haspopup="true" aria-expanded="false" title="The active brain — click to swap. Your soul, memory, and this very conversation stay exactly as they are."><svg class="ae-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13"/><path d="M12 6a3 3 0 0 0-5.5 1.5A3 3 0 0 0 5 12a3 3 0 0 0 1.5 4.5A3 3 0 0 0 12 18"/><path d="M12 6a3 3 0 0 1 5.5 1.5A3 3 0 0 1 19 12a3 3 0 0 1-1.5 4.5A3 3 0 0 1 12 18"/></svg><span class="ep-slot" id="brainMark"></span><span id="brainLabel">…</span><span class="chip-caret" aria-hidden="true">⌄</span></button>
       </div>
       <div class="kf drone-field" id="droneField">
         <label class="kf-label" for="dronePill"><span class="drone-glyph">|-></span> Drone</label>
-        <button type="button" class="drone-pill chip" id="dronePill" aria-describedby="whoseMove" aria-haspopup="true" aria-expanded="false"><span id="droneLabel">none</span><span class="chip-caret" aria-hidden="true">⌄</span></button>
+        <button type="button" class="drone-pill chip" id="dronePill" aria-describedby="whoseMove" aria-haspopup="true" aria-expanded="false"><span class="ep-slot" id="droneMark"></span><span id="droneLabel">none</span><span class="chip-caret" aria-hidden="true">⌄</span></button>
         <div class="brain-drop drone-drop" id="droneDrop" role="menu" aria-label="Drone"></div>
       </div>
       <!-- F1.4 — the gear joins the grid: row 1, right of the Drone field. -->
@@ -813,6 +815,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
 
 <!-- CACHE & CONTEXT panel (right pop-in): gauge, ledger, price card, cache mode.
      Its JavaScript is the static seam below, loaded BEFORE the page script. -->
+<script src="/static/endpoint-marks.js"></script><!-- brand marks for the Brain/Drone chips -->
 <script src="/static/chat-cache-panel.js"></script>
 <!-- THE TIDE (T2): the chip + docked panel viewer, its own static seam. -->
 <script src="/static/tide.js"></script>
@@ -3368,6 +3371,14 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     var TIER_ORDER=['flagship','fast-flagship','fast','reasoning','micro','legacy','unclassified'];
     var TIER_LABEL={'flagship':'Frontier','fast-flagship':'Flagship','fast':'Fast','reasoning':'Reasoning','micro':'Micro','legacy':'Legacy','unclassified':'Other'};
     var PROVIDER_LABEL={'anthropic':'Anthropic','openai':'OpenAI','google':'Google','bedrock':'AWS Bedrock','mistral':'Mistral','xai':'xAI','deepseek':'DeepSeek','groq':'Groq','cohere':'Cohere','local':'Local'};
+    // The sidebar chips name only the endpoint (claude, berget, nebius…);
+    // the model and how to change it live in the hover.
+    var ENDPOINT_NAME={'anthropic':'claude','google':'gemini','bedrock-nova':'bedrock'};
+    function endpointName(p){ p=String(p||'').toLowerCase(); return ENDPOINT_NAME[p]||p; }
+    function paintMark(id,endpoint){
+      var el=document.getElementById(id); if(!el)return;
+      el.innerHTML=(endpoint&&window.AE_ENDPOINT_MARK)?window.AE_ENDPOINT_MARK(endpoint):'';
+    }
     function paintBrain(d){
       if(d.context_window&&d.context_window>0) AeCachePanel.syncCtxMax(d.context_window);
       var demoted=!!(d.ladder&&d.ladder.demoted);
@@ -3475,15 +3486,19 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     kmInput.addEventListener('keydown',function(e){ if(e.key==='Enter')kmSave.click(); });
     var brainPill=document.getElementById('brainPill');
     var brainDrop=document.getElementById('brainDrop');
-    function paintPill(models,currentId){
+    function paintPill(models,currentId,provider){
       if(!brainPill)return;
       var cur=null; models.forEach(function(m){ if(isCurrentModel(m,currentId))cur=m; });
-      var label=cur?(cur.label||cur.id):(currentId||'');
+      var model=cur?(cur.label||cur.id):(currentId||'');
+      var endpoint=endpointName(provider||(cur&&cur.provider));
+      var label=model?(endpoint||model):'';
+      paintMark('brainMark',label?endpoint:'');
         var _bl=document.getElementById('brainLabel');
         if(label){
           // F1.1 — name the brain we know; never leave a bare ellipsis.
           if(_bl)_bl.textContent=label; else brainPill.textContent=label;
-          var _brainBase='The active brain — click to swap. Your soul, memory, and this very conversation stay exactly as they are.';
+          var _brainBase='Brain: '+model+(cur&&cur.label&&cur.id!==cur.label?' ('+cur.id+')':'')+(endpoint?' via '+endpoint:'')+'.\n'+
+            'Click to swap, or type /model in the chat. Your soul, memory, and this very conversation stay exactly as they are.';
            brainPill.setAttribute('data-base-title', _brainBase);
            brainPill.title=_brainBase+'\n'+_whoseMoveText;
         }else{
@@ -3548,9 +3563,13 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       function _renderDrone(d){
       var el=document.getElementById('dronePill'); if(!el)return;
         var s=(d&&d.selected)||null;
-        var label=s?(s.model||s.id||'none'):'none';
+        var model=s?(s.model||s.id||'none'):'none';
+        var endpoint=s?endpointName(s.source):'';
+        var label=endpoint||model;
+        paintMark('droneMark',endpoint);
         var _dl=document.getElementById('droneLabel'); if(_dl)_dl.textContent=label||'none'; else el.textContent=label||'none';
-        var _droneBase='worker drone: '+(label||'none');
+        var _droneBase='worker drone: '+model+(endpoint?' via '+endpoint:'')+'.\n'+
+          (s?'Change it with /drone in the chat.':'Pick one with /drone in the chat.');
         el.setAttribute('data-base-title', _droneBase);
         el.title=_droneBase+'\n'+_whoseMoveText;
       }
@@ -3561,7 +3580,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         d=d||{}; currentProvider=d.provider||currentProvider; var models=d.models||[];
         var cs=document.getElementById('catalogueStatus'),cat=d.catalogue||{};
         if(cs)cs.textContent='Catalogue: '+(cat.source||'unknown')+' · '+(cat.updated_at||'timestamp unavailable')+(cat.error?' · refresh unavailable':'');
-        var curId=d.current||currentModel||''; if(models.length){ if(initial)currentModel=d.current||models[0].id; buildPicker(models,curId); } paintPill(models,curId);
+        var curId=d.current||currentModel||''; if(models.length){ if(initial)currentModel=d.current||models[0].id; buildPicker(models,curId); } paintPill(models,curId,d.provider);
         // THE HONEST DIAL: track the current brain's caching mode so the
         // panel can stop lying to Bedrock/every-non-caching brain.
         var cur=null; models.forEach(function(m){ if(isCurrentModel(m,curId))cur=m; });

@@ -4,6 +4,7 @@
     POST /api/soul/choose    {"template": id} or {"archive": name}; answers
                              with the gallery and the name of any soul it
                              archived first
+    POST /api/soul/waiver    signs the persona waiver; answers {"waiver_signed"}
 
 ``tower/app.py`` is at its line ceiling, so the routes live here and
 ``register_next_ui`` registers them once.
@@ -39,3 +40,7 @@ def register_soul(app, agent, data_root: Path) -> None:
                 archive=None if isinstance(template, str) else archive))
         except LookupError:
             return jsonify({"error": "No such soul."}), 404
+
+    @app.route("/api/soul/waiver", methods=["POST"])
+    def api_soul_waiver():
+        return jsonify({"waiver_signed": soul_gallery.sign_waiver(config_dir())})

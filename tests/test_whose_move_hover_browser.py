@@ -105,7 +105,7 @@ def test_activity_unreachable_says_unknown_not_stale():
 
 def test_base_hover_text_preserved_and_visible_text_unchanged():
     f = _run({'brain_busy': False, 'next_action': _na('waiting_user', 'user')})
-    assert 'click to swap' in f['bt'], f              # brain's own explanation kept
+    assert 'click to swap' in f['bt'].lower() and '/model' in f['bt'], f  # brain's own explanation kept
     assert 'worker drone: deepseek-flash' in f['dt'], f  # paintDrone kept, not clobbered
     for t in (f['btext'], f['dtext']):                 # no visible line, no layout move
         assert 'move' not in t.lower() and 'unknown' not in t.lower(), f

@@ -1,13 +1,11 @@
 {
- "version": "1.30.2-mind",
- "name": "Fewer tools, sharper safety",
- "codename": "Fewer tools, sharper safety",
+ "version": "1.30.3-mind",
+ "name": "Endpoints in view, persona waiver",
+ "codename": "Endpoints in view, persona waiver",
  "date": "2026-12-19",
- "summary": "Folds three tool pairs into one advertised tool each and slims the notarize schema, tightens scar/body/L1/skill-index behaviour, and teaches the safety gate to read PowerShell payloads as PowerShell while closing a scratch comma-list hole.",
+ "summary": "Tower shows which endpoint the brain and drone chips use, with the brand mark on hover; a persona now asks for one signature before it costs tokens.",
  "lines": [
-  "Tool folding: palace_retire_drawer -> palace_supersede_drawer without new_content; compass_clear -> compass_set(clear=true); run_command -> run_shell(recipe=<name>) (#100).",
-  "Notarize schema slimmed (17,053 -> 15,523 chars of tool definitions per call) (#100).",
-  "Scars gain `amend S### \"text\"`; body identity dedups per body; L1 wake-up prefers deliberate drawers; BODY.md rides in Body truths; skill index falls back to description/first line (#100).",
-  "Safety gate reads PowerShell payloads as PowerShell: read-only probes stop raising red cards, hidden execution stays red, and scratch comma lists are checked path by path (#101)."
+  "Brain and drone chips show the endpoint and its brand mark, with details on hover (#102).",
+  "Persona waiver: sign once before a persona costs tokens; the soul gallery and first-run picker share the same waiver (#103)."
  ]
 }

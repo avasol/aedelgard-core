@@ -19,7 +19,7 @@ JS = (ROOT / "tower" / "static" / "signal-welcome.js").read_text(encoding="utf-8
 # /api/first-run only remembers that the questions were shown.
 ALLOWED = {
     "/api/first-run",
-    "/api/soul/gallery", "/api/soul/choose",
+    "/api/soul/gallery", "/api/soul/choose", "/api/soul/waiver",
     "/api/scheduler/rhythms",
     "/api/next-ui/livery",
     "/api/backup/preferences",

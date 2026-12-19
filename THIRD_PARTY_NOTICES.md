@@ -38,6 +38,10 @@ Lesser General Public License v3.0 (LGPL-3.0)**:
 
 - **`tower/edge_widget/`** — Vendored companion widget built from
   `xeneon-edge-companion` (MIT; see [tower/edge_widget/LICENSE](tower/edge_widget/LICENSE)).
+- **`tower/static/endpoint-marks.js`** — monochrome provider icons from
+  `@lobehub/icons-static-svg` 1.107.0 (MIT, <https://github.com/lobehub/lobe-icons>).
+  The marks are trademarks of their owners and are shown only to identify which
+  service the Brain and Drone chips connect to; no endorsement is implied.
 
 ## Mind Format Specification
 

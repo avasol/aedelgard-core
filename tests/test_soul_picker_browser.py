@@ -34,9 +34,11 @@ def _open(fn, viewport=(1360, 950)):
 
     def wrapped(page):
         def choose(r):
-            resp = client.post("/api/soul/choose", json=r.request.post_data_json)
+            path = "/" + r.request.url.split("/", 3)[3]
+            resp = client.post(path, json=r.request.post_data_json)
             r.fulfill(status=resp.status_code, content_type="application/json", body=resp.get_data(as_text=True))
         page.route("**/api/soul/choose", choose)
+        page.route("**/api/soul/waiver", choose)
         page.wait_for_selector("#sigLead[data-state]")
         page.evaluate("document.querySelector(\"#mayaSidebar [data-door='your_mind']\").click()")
         page.locator("#mayaWorkspaceCanvas [data-open-view='viewSoul']").click()
@@ -131,3 +133,33 @@ def test_how_tokens_work_explains_the_cached_prefix_and_every_card_has_its_art()
     assert errors == []
     assert before and "cached prefix at marginal cost" in explain and "full price" in explain
     assert imgs == len(client.get("/api/soul/gallery").get_json()["templates"]) + 1 and broken == 0
+
+
+def test_the_waiver_stands_above_the_cards_and_using_a_persona_signs_it():
+    def fn(page):
+        shown = page.locator("#spWaiver").inner_text()
+        page.locator("#soulPicker .sp-card[data-id='none']").click()
+        none_label = page.locator("#spUse").inner_text()
+        page.locator("#soulPicker .sp-card[data-id='galadriel']").click()
+        gal_label = page.locator("#spUse").inner_text()
+        page.locator("#spUse").click()
+        page.wait_for_function("document.getElementById('spNote').textContent.indexOf('Galadriel') >= 0")
+        page.locator("#soulPicker .sp-card[data-id='seed']").click()
+        return shown, none_label, gal_label, page.locator("#spWaiver").inner_text(), page.locator("#spUse").inner_text()
+    ((shown, none_label, gal_label, after, seed_label), errors, _), root, client = _open(fn)
+    assert errors == []
+    assert "PERSONA WAIVER" in shown.upper() and "Jarvis" in shown and "Brain & Drone" in shown
+    assert none_label == "Use no persona"                 # None costs nothing: no signature asked
+    assert gal_label == "Sign and use Galadriel"
+    assert after.startswith("Signed ") and "Character it is" in after
+    assert seed_label.startswith("Use ")
+    assert client.get("/api/soul/gallery").get_json()["waiver_signed"]
+
+
+def test_a_signed_waiver_is_not_shown_again():
+    def fn(page):
+        page.locator("#spSign").click()
+        page.wait_for_function("document.getElementById('spWaiver').textContent.indexOf('Signed') === 0")
+        return True
+    (_, errors, _), root, client = _open(fn)
+    assert errors == [] and client.get("/api/soul/gallery").get_json()["waiver_signed"]

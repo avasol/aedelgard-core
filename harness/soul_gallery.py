@@ -7,6 +7,11 @@ what a new body is born with (the shipped config/SOUL.md is empty). Choosing
 one writes it to the body's SOUL.md. A soul that is neither stock nor already
 archived is first copied to <data>/soul_archive/SOUL-<yyyymmdd>-<hhmmss>.md,
 so a choice never loses a grown soul and any archived soul can be chosen back.
+
+The persona waiver: the first time someone meets the personas (the welcome's
+persona step or the picker), they sign, half in jest, that a persona costs
+tokens on every reply for nothing but character. The signature is a date in
+<config>/persona_waiver.json, beside SOUL.md, so it is asked once per body.
 """
 from __future__ import annotations
 
@@ -19,6 +24,16 @@ from pathlib import Path
 ARCHIVE_DIR = "soul_archive"
 _ARCHIVE_NAME = re.compile(r"SOUL-\d{8}-\d{6}(-\d+)?\.md")
 _CARD_KEYS = ("sigil", "art")
+WAIVER = "persona_waiver.json"
+# The waiver's words, shown by the welcome and by the picker alike.
+WAIVER_TEXT = [
+    "I understand that a persona rides along on every reply. Prompt caching brings its cost "
+    "down to a fraction, never to nothing, and a brain without caching pays it in full.",
+    "It makes my mind no smarter and no faster. It makes it someone. Jarvis is Jarvis because "
+    "he is Jarvis, and so is HAL.",
+]
+WAIVER_NOTE = ("Worried about tokens spent on trivial tasks? Brain & Drone, in the sidebar, "
+               "shows how the brain hands jobs to a second, cheaper drone model.")
 
 
 def tokens(text: str) -> int:
@@ -93,7 +108,30 @@ def gallery(config_dir: Path, data_root: Path) -> dict:
         },
         "templates": stock,
         "archive": archive,
+        "waiver_signed": waiver_signed(config_dir),
+        "waiver_text": WAIVER_TEXT,
+        "waiver_note": WAIVER_NOTE,
     }
+
+
+def waiver_signed(config_dir: Path) -> str | None:
+    """When the persona waiver was signed, or None."""
+    try:
+        signed = json.loads((Path(config_dir) / WAIVER).read_text(encoding="utf-8")).get("signed")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return signed if isinstance(signed, str) else None
+
+
+def sign_waiver(config_dir: Path) -> str:
+    """Sign the persona waiver (once; a second signature keeps the first date)."""
+    signed = waiver_signed(config_dir)
+    if signed is None:
+        signed = datetime.now().isoformat(timespec="minutes")
+        p = Path(config_dir) / WAIVER
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"signed": signed}), encoding="utf-8")
+    return signed
 
 
 def _archive_current(current: str, data_root: Path) -> str | None:

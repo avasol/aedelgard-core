@@ -6,6 +6,10 @@
  * first, so every choice can be undone from the "Saved personas" row. Each
  * card shows what it adds to every prompt; "None" adds nothing.
  *
+ * Until the persona waiver is signed (POST /api/soul/waiver, once per body,
+ * shared with the welcome's persona step), it stands above the cards, and
+ * using a persona signs it: "Sign and use <name>".
+ *
  * A signal script (docs/SPEC_signal_convoy.md §0): one IIFE, no dependencies,
  * its own CSS on the livery tokens. aedelgard-nav.js opens it from the
  * Identity & voice card through window.AeSoulPicker.mount(el).
@@ -26,6 +30,10 @@
     ".sp-how:hover,.sp-how:focus-visible{background:rgba(var(--amber-rgb),.1);outline:none}",
     ".sp-explain{background:var(--surface-1);border:1px solid rgba(var(--amber-rgb),.35);border-radius:12px;padding:12px 14px;color:var(--ink);line-height:1.5}",
     ".sp-explain p{color:var(--ink)}",
+    ".sp-waiver{background:var(--surface-1);border:1px solid rgba(var(--amber-rgb),.5);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}",
+    ".sp-waiver p{color:var(--ink);font-family:" + SERIF + ";font-style:italic;font-size:14px;line-height:1.5}",
+    ".sp-waiver small{color:var(--muted);font-size:12px;line-height:1.45}",
+    ".sp-waiver .sp-ghost{align-self:flex-start;height:34px;padding:0 14px;font-size:14px}",
     ".sp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}",
     /* a card: a portrait, a name, and a line in gold */
     ".sp-card{position:relative;padding:0;border:1px solid rgba(var(--amber-rgb),.35);border-radius:14px;overflow:hidden;text-align:center;" +
@@ -143,6 +151,7 @@
       explain.hidden = !explain.hidden; how.setAttribute("aria-expanded", String(!explain.hidden));
     });
 
+    var waiver = h("div", "sp-waiver"); waiver.id = "spWaiver"; waiver.hidden = true; main.appendChild(waiver);
     var grid = h("div", "sp-grid"); main.appendChild(grid);
     var saved = h("div", "sp-box"); main.appendChild(saved);
 
@@ -162,6 +171,33 @@
       preview.hidden = !preview.hidden; view.setAttribute("aria-expanded", String(!preview.hidden));
       view.textContent = preview.hidden ? "View SOUL.md" : "Hide SOUL.md";
     });
+
+    function unsigned() { return state.g && !state.g.waiver_signed; }
+    function costsTokens(p) { return p && !(p.kind === "template" && p.item.id === "none"); }
+
+    function sign() {
+      return fetch("/api/soul/waiver", { method: "POST" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (d) {
+          state.g.waiver_signed = state.signed = d.waiver_signed;
+          waiver.textContent = ""; waiver.appendChild(h("p", "", "Signed " + when(d.waiver_signed) + ". Character it is."));
+        });
+    }
+
+    function drawWaiver(g) {
+      waiver.hidden = !!g.waiver_signed && !state.signed; if (g.waiver_signed) return;
+      waiver.textContent = "";
+      waiver.appendChild(h("div", "sp-eyebrow", "Persona waiver"));
+      (g.waiver_text || []).forEach(function (s) { waiver.appendChild(h("p", "", s)); });
+      if (g.waiver_note) waiver.appendChild(h("small", "", g.waiver_note));
+      var b = h("button", "sp-ghost", "Sign the waiver"); b.type = "button"; b.id = "spSign";
+      b.addEventListener("click", function () {
+        b.disabled = true;
+        sign().then(function () { if (state.pick) select(state.pick.kind, state.pick.item); })
+          .catch(function () { b.disabled = false; b.textContent = "Not signed. Try again"; });
+      });
+      waiver.appendChild(b);
+    }
 
     function label(g) {
       var c = g.current, t = g.templates.filter(function (x) { return x.id === c.template; })[0];
@@ -193,11 +229,12 @@
       use.disabled = isNow;
       use.textContent = isNow ? "This is the current persona"
         : (kind === "template" ? (item.id === "none" ? "Use no persona" : "Use " + item.title) : "Restore this persona");
+      if (!isNow && unsigned() && costsTokens(state.pick)) use.textContent = "Sign and " + use.textContent.charAt(0).toLowerCase() + use.textContent.slice(1);
       note.textContent = "";
     }
 
     function draw(g) {
-      state.g = g; now.textContent = label(g);
+      state.g = g; now.textContent = label(g); drawWaiver(g);
       grid.innerHTML = "";
       g.templates.forEach(function (t) {
         var b = card(t, g.current.template === t.id); t._el = b;
@@ -231,8 +268,10 @@
       var p = state.pick; if (!p || p.kind === "own") return;
       var body = p.kind === "template" ? { template: p.item.id } : { archive: p.item.name };
       use.disabled = true; note.textContent = "Writing…";
-      fetch("/api/soul/choose", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-        .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); })
+      (unsigned() && costsTokens(p) ? sign() : Promise.resolve()).then(function () {
+        return fetch("/api/soul/choose", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+          .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); });
+      })
         .then(function (d) {
           draw(d);
           var msg = p.kind === "template"

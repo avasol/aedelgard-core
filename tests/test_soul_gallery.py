@@ -199,3 +199,22 @@ def test_the_index_lists_every_template_file():
     index = json.loads((TEMPLATES / "index.json").read_text(encoding="utf-8"))
     files = {e["file"] for e in index if e["file"] is not None}
     assert files == {p.name for p in TEMPLATES.glob("*.md")}
+
+
+# ── the persona waiver ───────────────────────────────────────────────────────
+
+def test_the_waiver_is_unsigned_until_signed_and_keeps_its_first_date(body):
+    root, _, client = body
+    g = client.get("/api/soul/gallery").get_json()
+    assert g["waiver_signed"] is None
+    assert any("caching" in p for p in g["waiver_text"]) and "Brain & Drone" in g["waiver_note"]
+    first = client.post("/api/soul/waiver").get_json()["waiver_signed"]
+    assert first and client.get("/api/soul/gallery").get_json()["waiver_signed"] == first
+    (root / "config" / "persona_waiver.json").write_text(json.dumps({"signed": first}), encoding="utf-8")
+    assert client.post("/api/soul/waiver").get_json()["waiver_signed"] == first
+
+
+def test_a_broken_waiver_file_reads_as_unsigned(body):
+    root, _, client = body
+    (root / "config" / "persona_waiver.json").write_text("not json", encoding="utf-8")
+    assert client.get("/api/soul/gallery").get_json()["waiver_signed"] is None

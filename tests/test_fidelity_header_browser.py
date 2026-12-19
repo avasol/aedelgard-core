@@ -9,9 +9,9 @@ def _text(page, sel):
 # F1.1
 def test_brain_chip_names_current_when_catalogue_empty():
     m = dict(MODEL, models=[])
-    txt, errors = run(lambda p: _text(p, "#brainPill"), model=m)
+    (txt, title), errors = run(lambda p: (_text(p, "#brainPill"), p.get_attribute("#brainPill", "title") or ""), model=m)
     assert errors == []
-    assert "claude-x" in txt
+    assert "claude" in txt and "claude-x" in title   # the endpoint on the chip, the model in the hover
     assert "…" not in txt
 
 
@@ -30,8 +30,9 @@ def test_brain_chip_says_unknown_when_no_current():
 
 
 def test_brain_chip_normal_label():
-    txt, _ = run(lambda p: _text(p, "#brainPill"))
-    assert "Claude X" in txt
+    (txt, title), _ = run(lambda p: (_text(p, "#brainPill"), p.get_attribute("#brainPill", "title") or ""))
+    assert "claude" in txt and "Claude X" not in txt
+    assert "Claude X" in title and "/model" in title
 
 
 # F1.2

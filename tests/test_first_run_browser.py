@@ -19,7 +19,7 @@ SCRIPTS = ["signal-bar.js", "signal-aedelgard-key.js", "signal-welcome.js"]
 INIT = ("window.EventSource=class{constructor(u){this.url=u;this.readyState=1;}close(){}};"
         "EventSource.CONNECTING=0;EventSource.OPEN=1;EventSource.CLOSED=2;")
 SEED = (ROOT / "config" / "SOUL.md").read_text(encoding="utf-8")
-PROXIED = ("**/api/first-run", "**/api/soul/choose", "**/api/next-ui/livery", "**/api/backup/preferences")
+PROXIED = ("**/api/first-run", "**/api/soul/choose", "**/api/soul/waiver", "**/api/next-ui/livery", "**/api/backup/preferences")
 
 
 def _newborn():
@@ -228,3 +228,22 @@ def test_the_questions_fit_a_phone():
         return page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
     fits, errors, _, _, _ = _open(fn, viewport=(390, 844))
     assert errors == [] and fits
+
+
+def test_the_persona_step_carries_the_waiver_and_using_a_persona_signs_it():
+    def fn(page):
+        page.wait_for_selector("#aeWelcome .wl-soul")
+        waiver = page.locator("#wlWaiver").inner_text()
+        page.locator("#aeWelcome .wl-soul[data-id='none']").click()
+        none_label = page.locator("#wlNext").inner_text()
+        page.locator("#aeWelcome .wl-soul[data-id='galadriel']").click()
+        gal_label = page.locator("#wlNext").inner_text()
+        page.locator("#wlNext").click()
+        page.wait_for_selector("#aeWelcome .wl-skin")
+        return waiver, none_label, gal_label
+    (waiver, none_label, gal_label), errors, root, client, posts = _open(fn)
+    assert errors == []
+    assert "Jarvis" in waiver and "caching" in waiver and "Brain & Drone" in waiver
+    assert none_label == "Use None" and gal_label == "Sign and use Galadriel"
+    assert [p for p, _ in posts][:2] == ["/api/soul/waiver", "/api/soul/choose"]
+    assert client.get("/api/soul/gallery").get_json()["waiver_signed"]

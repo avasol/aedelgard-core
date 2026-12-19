@@ -141,11 +141,11 @@ def test_the_state_reaches_the_tab_title_and_the_logos_flame():
 
 def test_the_brain_name_is_remembered_but_never_outranks_the_body():
     def fn(page):
-        page.wait_for_function("document.getElementById('brainLabel').textContent.trim() === 'Claude X'")
+        page.wait_for_function("document.getElementById('brainLabel').textContent.trim() === 'claude'")
         return (page.evaluate("localStorage.getItem('ae.brain')"),
                 page.locator("#brainPill").get_attribute("data-unconfirmed"))
     (stored, unconfirmed), errors, _ = _open(fn)
-    assert errors == [] and stored == "Claude X" and unconfirmed is None
+    assert errors == [] and stored == "claude" and unconfirmed is None
 
     # a remembered name must give way when the body cannot name its brain
     def unknown(page):
@@ -159,6 +159,23 @@ def test_the_brain_name_is_remembered_but_never_outranks_the_body():
         viewport=(1280, 900), init_script=INIT + "try{localStorage.setItem('ae.brain','Remembered Brain')}catch(e){}")
     assert errors == []
     assert stored == "Remembered Brain" and unconfirmed is None        # shown as unknown, the memory untouched
+
+
+def test_the_chips_name_the_endpoint_and_the_hover_tells_the_rest():
+    def fn(page):
+        page.wait_for_function("document.getElementById('brainLabel').textContent.trim() === 'claude'")
+        page.wait_for_function("document.getElementById('droneLabel').textContent.trim() === 'nebius'")
+        return page.evaluate("[document.getElementById('brainPill').title, document.getElementById('dronePill').title,"
+                             " !!document.querySelector('#brainMark svg.ep-mark'), !!document.querySelector('#droneMark svg.ep-mark')]")
+    api = _api()
+    api["/api/drone"] = dict(api["/api/drone"], selected={"id": "flash", "model": "deepseek-ai/DeepSeek-V4", "source": "nebius"})
+    (brain_t, drone_t, brain_mark, drone_mark), errors, _ = open_page(
+        "chat.html", "/", fn, ctx={"body_version": "t", "shell_version": ""}, api=api,
+        viewport=(1280, 900), init_script=INIT)
+    assert errors == []
+    assert "Claude X (claude-x) via claude" in brain_t and "/model" in brain_t, brain_t
+    assert "deepseek-ai/DeepSeek-V4 via nebius" in drone_t and "/drone" in drone_t, drone_t
+    assert brain_mark and drone_mark                                  # each endpoint shows its brand mark
 
 
 def test_a_click_on_the_runes_changes_the_livery():
@@ -191,7 +208,7 @@ def test_brain_and_drone_stand_at_the_foot_of_the_sidebar():
     assert errors == []
     assert f["inEngine"] and f["docked"] and f["atFoot"] and f["left"]
     assert f["stacked"] and f["sameWidth"] and all(h >= 34 for h in f["h"])
-    assert f["name"] == "Claude X" and f["nameFits"]
+    assert f["name"] == "claude" and f["nameFits"]                    # the endpoint only; the model is in the hover
     assert "this machine" in f["meta"] and "vt" in f["meta"]         # where it lives, and its version
     assert f["runes"] == f["runesInCog"] and "導" in f["runes"]       # the signature, kept in both places
     assert f["order"]                                                # chips first, then the foot line

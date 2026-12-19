@@ -44,6 +44,9 @@
     ".wl-soul small{color:var(--muted);font-size:12px;line-height:1.4}",
     ".wl-soul .wl-gold{color:var(--amber);font-style:italic}",
     ".wl-soul .wl-cost{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--muted)}",
+    ".wl-waiver{background:var(--surface-1);border:1px solid rgba(var(--amber-rgb),.5);border-radius:12px;padding:12px 14px;margin-bottom:12px}",
+    ".wl-waiver p{color:var(--ink);font-style:italic}",
+    ".wl-waiver small{color:var(--muted);font-size:12px}",
     ".wl-tag{align-self:flex-start;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--amber);border:1px solid rgba(var(--amber-rgb),.5);border-radius:8px;padding:1px 6px}",
     ".wl-dots{display:flex;gap:6px}",
     ".wl-dots i{width:22px;height:22px;border-radius:50%;border:1px solid var(--line)}",
@@ -99,12 +102,21 @@
 
   function soulStep(g) {
     var pick = null;
+    function needsSigning(t) { return !g.waiver_signed && t.id !== "none"; }
+    function useLabel(t) { return (needsSigning(t) ? "Sign and use " : "Use ") + t.title; }
     return {
       title: "Pick a Persona!",
       lede: "A persona is who your mind is and how it speaks. It adds to the prompt, but it stays in " +
             "your cached prefix at marginal cost; None costs nothing. Read any of them in full later " +
             "and change at any time.",
       draw: function (body, ui) {
+        if (!g.waiver_signed && (g.waiver_text || []).length) {
+          // The persona waiver: picking a persona here signs it (POST /api/soul/waiver).
+          var w = h("div", "wl-waiver"); w.id = "wlWaiver"; body.appendChild(w);
+          w.appendChild(h("div", "wl-eyebrow", "Persona waiver"));
+          g.waiver_text.forEach(function (s) { w.appendChild(h("p", "", s)); });
+          if (g.waiver_note) w.appendChild(h("small", "", g.waiver_note));
+        }
         var grid = h("div", "wl-grid"); body.appendChild(grid);
         g.templates.forEach(function (t) {
           var b = btn("wl-soul"); b.dataset.id = t.id;
@@ -116,15 +128,17 @@
           b.addEventListener("click", function () {
             pick = t;
             grid.querySelectorAll(".wl-soul").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
-            ui.next.textContent = "Use " + t.title;
+            ui.next.textContent = useLabel(t);
           });
           grid.appendChild(b);
         });
-        if (pick) ui.next.textContent = "Use " + pick.title;
+        if (pick) ui.next.textContent = useLabel(pick);
       },
       apply: function () {
         if (!pick || (g.current && g.current.template === pick.id)) return Promise.resolve();
-        return postJSON("/api/soul/choose", { template: pick.id }).then(function (d) { g.current = d.current || g.current; });
+        var signing = needsSigning(pick) ? postJSON("/api/soul/waiver", {}) : Promise.resolve();
+        return signing.then(function () { return postJSON("/api/soul/choose", { template: pick.id }); })
+          .then(function (d) { g.current = d.current || g.current; g.waiver_signed = d.waiver_signed; });
       }
     };
   }
