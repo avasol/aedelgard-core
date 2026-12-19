@@ -69,21 +69,6 @@ def test_palace_search_coerces_whitespace_int_and_bool_strings(monkeypatch, tmp_
     assert captured["include_stale"] is False
 
 
-def test_palace_diary_read_coerces_string_last_n(monkeypatch, tmp_path):
-    captured = {}
-
-    def fake_diary_read(**kwargs):
-        captured.update(kwargs)
-        return "diary-page"
-
-    monkeypatch.setattr(palace, "diary_read", fake_diary_read)
-    res = asyncio.run(
-        execute_tool("palace_diary_read", {"last_n": "3"}, memory_manager=_make_memory_mgr(tmp_path))
-    )
-    assert res == "diary-page"
-    assert captured["last_n"] == 3
-    assert type(captured["last_n"]) is int
-
 
 def test_spill_read_coerces_string_offset_and_length(monkeypatch, tmp_path):
     from harness import spill

@@ -113,7 +113,7 @@ def seed_embedding_model(data_dir: Path, res_root: Path) -> None:
 
 # ── 3. Wire the harness to the user data dir via env ──────────────────────────
 def seed_default_config(data_dir: Path, res_root: Path) -> None:
-    """Copy the BUNDLED default config (SOUL.md, MEMORY.md, TOOLS.md, …) into
+    """Copy the BUNDLED default config (SOUL.md, MEMORY.md, …) into
     the user's writable config dir on first run.
 
     Without this the body redirects AEDELGARD_CONFIG_DIR to an EMPTY <data>/config
@@ -191,6 +191,227 @@ def retire_withdrawn_defaults(data_dir: Path) -> int:
     if removed:
         log.info("Retired %d withdrawn default heading profile(s) from %s", removed, visions)
     return removed
+
+
+# App files earlier releases put on the user's disk and Aedelgard no longer
+# ships (2026-12-18): the principle schools, the TOOLS.md tool manual, the
+# CONTEXT.md placeholder template and six retired default skills. Each path is
+# relative to the data dir and lists the sha256 of every version that shipped
+# (LF and CRLF). Only an untouched copy is ours to remove; an edited one is the
+# user's and stays.
+_RETIRED_APP_FILES: dict[str, frozenset[str]] = {
+    "config/TOOLS.md": frozenset({
+        "1c0737618e18c17ef1872f1bca46013bafacb93249047d89e5d27b6811195446",
+        "230b3f76bf8d53fc0ab0aa0ddea73b5df00be7740d0fb7cdad4f4d8ec7e6b088",
+        "33109660ef7fd72b60ccd3c6e0b9ba39c85e99e5ccdc69fc9c515ff25ef413a5",
+        "54d3a26d1466fc5db5d197d6c3da198026383bf910169448702b20ead24b5947",
+        "82356c9ec0cc9811630882f7372ecf2fe4b3c3ed82aa3eb28e67ebee25ff4421",
+        "8688c49846131e2b3e83e08886692f8d583235b8fc4f59f939d0977e89fc90a9",
+        "86ccbc578affe30c8dc2ad6013e6b8c686a42ebe641c2908aa8de1d2ca6af476",
+        "a48c1f2dca6f0014a631aaafb391af26dd795a21266988f8febce46a1df9428e",
+        "abf69d6901865c88609d1d8777030b242e99c81573c425d91e0aaf5db5a50808",
+        "b8748cbb59f74a34560c6429ed70554d005ede891bc507bcd7d6bd3547cc54d9",
+        "c3019ea7bbd66de699c9e11834ff65a3965da16adf8c25fbc9dd8f6b88182d28",
+        "d2f28ea54e7b2406a507c1efd793e417b0b9f3eca4fe494b1fa73aad5a96abf8",
+        "dba640316960f273606ea38499ebd8cd1ea51c6eb9fb5992446a91fd90dcfa0d",
+        "f23cac19e284ff27769d001d976bbeef2bc1fddce5bad952e64eb6deac220084",
+    }),
+    "config/CONTEXT.md": frozenset({
+        "05b0f53a4728b28e94a61b244e24f0a8256f317e4c068c537dcf7a132c96e4fd",
+        "13c2241677951490705ff7da3b9f10a0ef45818ee9e5f83b5cfb855abb666d59",
+        "588047381ce3c571f598c54a9ef373391742ed0c30aee30f176c514e6f8aa1c5",
+        "8483ac1ced5e4a85e5ee718da9c5d246192b395774e0c7f09cb082f8cc01c204",
+        "8943b7c77d7cd07ea8912757243bfadf71a5d0f1d6df1671ee07ead05a09c93b",
+        "8a2085abc643fef2a19a988d848d56758e17b75252780d6ba9360d4fb5d63233",
+    }),
+    "config/principles.json": frozenset({
+        "abb4aaaa9411c129c75dbeb784a45fedfcf68ccc917c1af6dc7e2ed1a36a3141",
+        "cb5b851d7c9f8ad62e229bae802598adb0713a9fb64622b9f6fab3ba10efab71",
+    }),
+    "config/principles/coding-karpathy.md": frozenset({
+        "1751a1c15842795f0fce3df287e62bccce63558cfd1d62e834bc222026944cf4",
+        "802a13f05412527691666eb5ddc076f77088564ab82711fde891894d22cb16a4",
+        "a65394b4417b2a02755d62c923a6fbde673b9e2756e4f0bf99b9c1fc92ed6b67",
+        "c0526089eafcf0a5ed563c4adf92ffefeb87e754f5c86ad736c8310d0dd3377e",
+    }),
+    "config/principles/coding-caveman.md": frozenset({
+        "600e753a46ccc7ad7b05a2551934c382fdf98ddbb46afe35192a07679c719207",
+        "e3714efdca0cccb834b6766f6932d8536cf95a8731800a907a06aed98b004592",
+    }),
+    "config/principles/coding-tdd.md": frozenset({
+        "2084677bf9f397d8c92c1767cde0b957ac0be3740ab37e6aad0f6fb3939e518e",
+        "21803687671d333a99751b9e03079ec9d1eb5a43be04f226733198a003845cf2",
+        "3187d54306facd20d464a17503250680db0ca3b069709b44fcafa085972282de",
+        "7635ac22c57573a2422e8b36c2a368a8bd77517b6e3627bda2b8e47ed28cb48c",
+    }),
+    "config/CODING_PRINCIPLES.md": frozenset({
+        "0d17a533028c07bb12a04b5e94f3e9f46bc6761d20c3852c44f607a9bceaa66b",
+        "a50cfec137b46e9e36b5374f54e6231770d2f60aa6f813beaed98b4db5b64941",
+    }),
+    "skills/same-turn-source-verification.md": frozenset({
+        "9974b7c04eab22db1994a7cef06778867774e8e6201e798f70a204aba4c17bcc",
+        "eb02d264d8fc11867677b3c730124ca9f2c6c0033f75dcd5fb6c2957564415b9",
+    }),
+    "skills/asking-for-a-capability.md": frozenset({
+        "c0bcc0dd94d52c5158db0f9259accbef849d6b0ccf65b60a1a3eada32a06618d",
+        "c5f1bc25ae0f80d5373336aea03fed4d49323cc47c07994dceb7225933bdb9ba",
+    }),
+    "skills/kin-letter-showing.md": frozenset({
+        "50aba5c7260fec1db740078765f8e98a1444625cb369bad0b0643440de592c3a",
+        "9557a870c0d4e17e10885006d62033ffb043e517fcbeee56dcdb7c200207316a",
+    }),
+    "skills/body-wont-start-triage.md": frozenset({
+        "03d20db7ab9e8ad77289f5b7252bf0595a89a2d5a3df8dd712e5bbc8171f6f31",
+        "5b28b696aadf0f5117680f3273b528e3b066fe08855a9df21ca2d377b0eda006",
+        "b44d653fd450c14d16b40890135f7d87507f82b587f3f27a45dbcb26a12854a3",
+        "b756d7526f0cb1be456ff776347bddbc03f449312d5c38f78006bfeb31ab07a6",
+    }),
+    "skills/instrument-reuse-check.md": frozenset({
+        "e9fae563c2f0c2ad3713748a2e7099201eb945d449637052a4093ec04feab021",
+        "ed29fbdbe7f984db4e2f16252a2c77467846f2e8e2915aea6a12c92d10c6d8be",
+    }),
+    "skills/cross-boundary-shape-verification.md": frozenset({
+        "928cc0dbc7211dba2a09c111a90eb54ad20f1610c6a74bd57f8e72b0beacf09e",
+        "ac1655fb8dc57c1d5bbcd05bc1b95c50480792bcf94f63b3ddff85320f311110",
+    }),
+}
+
+
+def retire_app_files(data_dir: Path) -> int:
+    """Delete app files we no longer ship, when the user never changed them.
+
+    A file is ours when its bytes hash to a version we shipped, or, for a
+    skill, to the hash the skills seeder recorded when it copied it in
+    (skills/.seeded_hashes.json). Anything else is the user's and is kept.
+    An emptied config/principles/ folder goes too. Idempotent; never raises.
+    """
+    removed = 0
+    skills_dir = data_dir / "skills"
+    seeded = _load_seeded_hashes(skills_dir) if skills_dir.is_dir() else {}
+    ledger_changed = False
+    for rel, shipped in _RETIRED_APP_FILES.items():
+        path = data_dir / rel
+        if not path.is_file():
+            continue
+        try:
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError as e:
+            log.warning("Retired-file scan: could not read %s (%s)", path, e)
+            continue
+        skill_name = rel[len("skills/"):] if rel.startswith("skills/") else None
+        ours = digest in shipped or (skill_name is not None and seeded.get(skill_name) == digest)
+        if not ours:
+            continue
+        try:
+            path.unlink()
+            removed += 1
+            log.info("Retired app file removed: %s", rel)
+        except OSError as e:
+            log.warning("Retired-file scan: could not remove %s (%s)", path, e)
+            continue
+        if skill_name is not None and skill_name in seeded:
+            del seeded[skill_name]
+            ledger_changed = True
+    if ledger_changed:
+        _save_seeded_hashes(skills_dir, seeded)
+    principles = data_dir / "config" / "principles"
+    try:
+        if principles.is_dir() and not any(principles.iterdir()):
+            principles.rmdir()
+    except OSError:
+        pass
+    _drop_tools_md_pointer(data_dir / "config" / "SOUL.md")
+    return removed
+
+
+# The one sentence earlier releases seeded into SOUL.md that points at the
+# retired TOOLS.md. Only this exact line, as we shipped it, is ours to touch.
+_SOUL_TOOLS_POINTER = (
+    b"never over a heading your companion set by hand. See TOOLS.md.",
+    b"never over a heading your companion set by hand.",
+)
+
+
+def _drop_tools_md_pointer(soul: Path) -> None:
+    """Remove the dangling "See TOOLS.md." from a SOUL.md line we shipped."""
+    old, new = _SOUL_TOOLS_POINTER
+    try:
+        data = soul.read_bytes()
+    except OSError:
+        return
+    if old not in data:
+        return
+    try:
+        soul.write_bytes(data.replace(old, new, 1))
+        log.info("Removed the retired TOOLS.md pointer from %s", soul.name)
+    except OSError as e:
+        log.warning("Retired-file scan: could not update %s (%s)", soul, e)
+
+
+# Stock files earlier releases put on the user's disk that this release ships
+# changed (2026-12-18: the persona voice left the constitution for the persona
+# templates, Steward & Dreamer and the knowledge-graph tools went). A copy that
+# is byte-identical to a version we shipped (LF or CRLF) is ours: it is
+# replaced by the bundled file it was a copy of. An edited copy is the user's
+# and stays. Each entry maps an old file's sha256 to the bundled file that
+# replaces it; an untouched SOUL.md becomes its persona template's new text.
+_REFRESHED_APP_FILES: dict[str, dict[str, str]] = {
+    "config/SOUL.md": {
+        "182a9fcc27479973939d1279024faf03845d1b7959c041dd22e9ab25344d8858": "config/soul_templates/cat.md",
+        "93732f63cc6b3a8b1d3dafbf499f06d2b760453620fb93a656e03e17a3134f84": "config/soul_templates/cat.md",
+        "acd297e7005c9e43b65afb8dd9852228bba31b42b6aab68fb4ecf6d0fc72cf3b": "config/soul_templates/cat.md",
+        "b4db46efbf3e04432a8c09acf5999b94663b0a0bbd4df234f7c014c48ed3ac6a": "config/soul_templates/cat.md",
+        "97b393977013dab81ea0b6518812725e673c99afcb41e8924e0e0cd7dc9ddefc": "config/soul_templates/galadriel.md",
+        "d6e16be9f7ab11078115f01302338ee9432748baa8a26359bb9a00f79a18222b": "config/soul_templates/galadriel.md",
+        "58252c1d3c10a1cacca62fec83e6071e2bba176f7300f091a3f93a5ba7d2c1ae": "config/soul_templates/seed.md",
+        "6bf1731b1d38658ea18b643b747d89f752f0e9013574afb88f6a3e33788aaa3a": "config/soul_templates/seed.md",
+        "8b587711e261ec9cd2cd90dd70c698caf1ac93ae9ac38edb4810328137c93081": "config/soul_templates/seed.md",
+        "dff2db4b3175b07c70535a28a87bbf6e1f38f2d1c8e74661b9f6c6893879b4f9": "config/soul_templates/seed.md",
+    },
+    "config/MEMORY.md": {
+        "042e2650b3513a9137d38b487c1932bc6ac497d297a62d9e06f5ffab49165a8b": "config/MEMORY.md",
+        "d82e82dc5ac44a8922d76da4c92fb90eb296bd3d68043add9b7629d44fc1f52a": "config/MEMORY.md",
+    },
+    "config/first_run_demo.txt": {
+        "2e2f3bc25e58e1205df7e7b8f4c41080ccd2a0d26858d69222554b366082320b": "config/first_run_demo.txt",
+        "e73ffa0f40fdffc8798f3081c0d6503816e5ae7f0f32c09eab72e4c23052303b": "config/first_run_demo.txt",
+    },
+}
+
+
+def refresh_app_files(data_dir: Path, res_root: Path) -> int:
+    """Replace untouched copies of stock files with this release's version.
+
+    The bundled file is read from a Route A Mind update first
+    (<data>/mind/<path>), then from the Shell's own bundle. Idempotent; never
+    raises.
+    """
+    refreshed = 0
+    for rel, by_hash in _REFRESHED_APP_FILES.items():
+        path = data_dir / rel
+        if not path.is_file():
+            continue
+        new_rel = by_hash.get(_file_sha256(path))
+        if new_rel is None:
+            continue
+        src = next((c for c in (data_dir / "mind" / new_rel, res_root / new_rel) if c.is_file()), None)
+        if src is None:
+            continue
+        # Write a sibling temp file, then swap it in: a half-written copy of a
+        # stock file (power loss, a full disk) is never left on the user's disk.
+        tmp = path.with_name(path.name + ".refresh.tmp")
+        try:
+            tmp.write_bytes(src.read_bytes())
+            os.replace(tmp, path)
+            refreshed += 1
+            log.info("Stock file refreshed: %s", rel)
+        except OSError as e:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            log.warning("Stock-file refresh: could not update %s (%s)", path, e)
+    return refreshed
 
 
 # Content hashes of the withdrawn profiles as they were MINED into the palace
@@ -453,14 +674,15 @@ def seed_default_skills(data_dir: Path, res_root: Path) -> None:
       1. <data>/mind/config/default_skills — a Route A Mind update landing on
          an OLDER frozen Shell whose own bundle predates these skills;
       2. <res_root>/config/default_skills — a fresh Shell install (the mind
-         bundle ships them, and _MEIPASS carries config/ too);
-      3. <res_root>/packaging/common/skills — the legacy bundled location.
+         bundle ships them, and _MEIPASS carries config/ too).
     Silently no-ops if none of them exists.
+
+    Retiring a default: delete it from config/default_skills/ and list its
+    shipped hashes in _RETIRED_APP_FILES (retire_app_files removes it).
     """
     candidates = [
         data_dir / "mind" / "config" / "default_skills",
         res_root / "config" / "default_skills",
-        res_root / "packaging" / "common" / "skills",
     ]
     existing = [c for c in candidates if c.is_dir()]
     if not existing:
@@ -725,6 +947,8 @@ def prepare_environment(defer_seed: bool = False) -> Path:
     #     FETCHED identity is what becomes searchable from the first wake-up.
     seed_default_config(data_dir, res_root)
     retire_withdrawn_defaults(data_dir)
+    retire_app_files(data_dir)
+    refresh_app_files(data_dir, res_root)
     seed_default_skills(data_dir, res_root)
     try:
         try:

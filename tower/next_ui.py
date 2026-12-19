@@ -10,7 +10,6 @@ Registers:
 - POST /api/next-ui/prompt-studio (stage/apply/discard toggles)
 - GET /api/next-ui/evidence (unified evidence index)
 - POST /api/next-ui/inheritance (living inheritance add/verify)
-- POST /api/scheduler/rhythms (Steward/Dreamer toggles, tower/scheduler_routes.py)
 """
 
 from __future__ import annotations
@@ -108,19 +107,18 @@ class _FallbackMissionStore:
         return self._data                # nothing was asked, so nothing can be approved
 
 
-# Prompt Studio fallback — 11 layers per SPEC D1
+# Prompt Studio fallback — 10 layers (SPEC D1, less the root line)
 PROMPT_LAYERS = [
     {"order": 1, "id": "constitution", "title": "Constitution", "required": True, "locked": True, "cache_block": "stable", "source": "harness/constitution.py"},
-    {"order": 2, "id": "root_line", "title": "Root Line", "required": True, "locked": True, "cache_block": "stable", "source": "config/ROOT_LINE.md"},
-    {"order": 3, "id": "scars", "title": "Lessons & Scars", "required": False, "locked": False, "cache_block": "stable", "source": "config/scars.json"},
-    {"order": 4, "id": "soul", "title": "Identity & voice", "required": False, "locked": False, "cache_block": "stable", "source": "config/SOUL.md"},
-    {"order": 5, "id": "extensions", "title": "Extensions", "required": False, "locked": False, "cache_block": "stable", "source": "extensions/"},
-    {"order": 6, "id": "memory", "title": "Long-term memory", "required": False, "locked": False, "cache_block": "stable", "source": "config/MEMORY.md"},
-    {"order": 7, "id": "project_context", "title": "Project context", "required": False, "locked": False, "cache_block": "stable", "source": "config/visions/"},
-    {"order": 8, "id": "body_truths", "title": "Body truths", "required": False, "locked": False, "cache_block": "stable", "source": "config/BODY.md"},
-    {"order": 9, "id": "skills_index", "title": "Skill index", "required": False, "locked": False, "cache_block": "stable", "source": "skills/"},
-    {"order": 10, "id": "armory_index", "title": "The Armoury", "required": False, "locked": False, "cache_block": "stable", "source": "commands/"},
-    {"order": 11, "id": "daily_context", "title": "Daily context", "required": False, "locked": False, "cache_block": "dynamic", "source": "memory/"},
+    {"order": 2, "id": "scars", "title": "Lessons & Scars", "required": False, "locked": False, "cache_block": "stable", "source": "config/scars.json"},
+    {"order": 3, "id": "soul", "title": "Identity & voice", "required": False, "locked": False, "cache_block": "stable", "source": "config/SOUL.md"},
+    {"order": 4, "id": "extensions", "title": "Extensions", "required": False, "locked": False, "cache_block": "stable", "source": "extensions/"},
+    {"order": 5, "id": "memory", "title": "Long-term memory", "required": False, "locked": False, "cache_block": "stable", "source": "config/MEMORY.md"},
+    {"order": 6, "id": "project_context", "title": "Project context", "required": False, "locked": False, "cache_block": "stable", "source": "config/visions/ + config/*.md"},
+    {"order": 7, "id": "body_truths", "title": "Body truths", "required": False, "locked": False, "cache_block": "stable", "source": "config/BODY.md"},
+    {"order": 8, "id": "skills_index", "title": "Skill index", "required": False, "locked": False, "cache_block": "stable", "source": "skills/"},
+    {"order": 9, "id": "armory_index", "title": "The Armoury", "required": False, "locked": False, "cache_block": "stable", "source": "commands/"},
+    {"order": 10, "id": "daily_context", "title": "Daily context", "required": False, "locked": False, "cache_block": "dynamic", "source": "memory/"},
 ]
 
 
@@ -467,9 +465,8 @@ def register_next_ui(
     # KEYS & REPOS and THE SECURITY ADJUDICATOR: the setup views under the cog.
     _register_setup_routes(app, agent, data_root_path)
 
-    # THE RHYTHMS: Steward and Dreamer toggled independently (tower/scheduler_routes.py).
-    from tower.scheduler_routes import register_scheduler_routes
-    register_scheduler_routes(app, scheduler)
+    from tower.practices_routes import register_practices_routes
+    register_practices_routes(app, scheduler)  # SHELVES: read, tick and run practices
 
     try:
         from tower.notarize_routes import register_notarize
@@ -479,7 +476,7 @@ def register_next_ui(
 
 
 def _handle_mission_post(mission_store: Any, payload: dict) -> Any:
-    from harness.architect_benchmark import validate_mission_contract
+    from harness.mission_contract import validate_mission_contract
     action = payload.get("action")
     if action == "approve":
         return jsonify(mission_store.approve_decision(payload.get("option_id", "")))
@@ -529,6 +526,9 @@ def _register_setup_routes(app: Flask, agent: Any, data_root_path: Path) -> None
     # THE OPEN DOOR: the page says when it is served off-host over plain HTTP (tower/exposure_routes.py).
     from tower.exposure_routes import register_exposure
     register_exposure(app)
+    # THE LOCKED DOOR: off-host requests need the Tower password (tower/login_routes.py).
+    from tower.login_routes import register_login
+    register_login(app)
     # THE UPSTREAM WATCH: maintainer-only notice when upstream mempalace moves (tower/upstream_routes.py).
     from tower.upstream_routes import register_upstream
     register_upstream(app, data_root_path)
@@ -538,12 +538,17 @@ def _register_setup_routes(app: Flask, agent: Any, data_root_path: Path) -> None
     # THE SCARS, MAPPED: where each scar was earned and its crossings since (tower/scar_map_routes.py).
     from tower.scar_map_routes import register_scar_map
     register_scar_map(app, data_root_path)
+    # THE CHANNEL'S OWN BRAIN: a casual channel on a cheaper model (tower/channel_model_routes.py).
+    from tower.channel_model_routes import register_channel_models
+    register_channel_models(app, agent, data_root_path)
 
 
 def _register_extra_routes(app: Flask, data_root_path: Path) -> None:
     from harness.prompt_studio import RequestInspector
     from harness.livery_picker import LiveryPickerStore
     from harness.mission_events import collect_mission_events, build_mission_canopy_state
+    from tower.github_routes import register_github
+    register_github(app)  # GITHUB WAKE: the signed webhook door; 404 while off
 
     @app.get("/api/mission/events")
     def mission_events_get():
@@ -573,8 +578,7 @@ def _register_extra_routes(app: Flask, data_root_path: Path) -> None:
         (docs/SPEC_signal_convoy.md section 0): chat.html and app.py are both
         at their line ceilings and need not be touched."""
         try:
-            from harness.steward_dreamer import switched_on
-            hidden = {"signal-bar.js"} | (set() if switched_on() else {"signal-background.js"})
+            hidden = {"signal-bar.js"}
             rest = sorted(p.name for p in Path(app.static_folder).glob("signal-*.js")
                           if p.name not in hidden)
         except Exception:

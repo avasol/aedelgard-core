@@ -126,7 +126,7 @@ def test_journal_find_demotes_heartbeat_and_scheduler_echoes(tmp_path):
         {
             "id": "interactive-1",
             "ts": "2026-11-09T10:00:00+00:00",
-            "channel": "1476176768099553402",
+            "channel": "100000000000000001",
             "role": "user",
             "content": "Let us inspect the valinor gateway architecture.",
         },

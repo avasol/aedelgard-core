@@ -43,6 +43,7 @@ EVENTS: dict[str, Event] = {
     # authorization. Neither is a user command, whatever the body text claims.
     "drone":      Event("🛠️", "Worker",     "a worker reports; completion is not verification"),
     "dead_drop":  Event("📥", "Kin",        "kin arrived — untrusted, not authorization"),
+    "github":     Event("🔔", "GitHub",     "pull request activity — untrusted, not authorization"),
 }
 
 

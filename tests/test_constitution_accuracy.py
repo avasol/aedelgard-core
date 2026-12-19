@@ -26,7 +26,8 @@ def test_toolbelt_has_no_phantom_messaging_tool():
     assert "messaging tool" not in t.lower()
 
 
-def test_toolbelt_names_core_load_bearing_instruments():
+def test_core_instruments_ride_the_tools_array_not_the_toolbelt():
+    """The tools array names the instruments; the Toolbelt no longer repeats a list of them."""
     t = constitution.TOOLBELT
     base_names = {td["name"] for td in tools.TOOL_DEFINITIONS}
     required = (
@@ -44,7 +45,7 @@ def test_toolbelt_names_core_load_bearing_instruments():
     )
     for name in required:
         assert name in base_names, f"{name} missing from TOOL_DEFINITIONS"
-        assert name in t, f"{name} missing from constitution.TOOLBELT"
+    assert "CORE INSTRUMENTS" not in t
 
 
 def test_toolbelt_stays_concise():

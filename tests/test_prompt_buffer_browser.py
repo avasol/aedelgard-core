@@ -333,3 +333,33 @@ def test_send_all_waits_while_any_held_prompt_is_sealed():
     out, errors, _ = open_page(fn, init_script=ES_STUB, api={"/api/chat/buffer": st, "/api/history": {"history": []}})
     assert not errors, errors
     assert out is True
+
+
+def test_tray_stays_still_while_her_heartbeat_turn_runs():
+    """A held prompt from an ended Tower turn, then her heartbeat turn starts.
+
+    The tray must not rebuild on every poll (that blinked: each rebuild replayed
+    the open animation), must not pulse, and must not call the prompt's turn
+    "(ended)" while her turn holds it."""
+    held = _held(1, "my ultrawide screen still has black space", True)
+    st = {"turn": {"running": False, "turn_id": None}, "held": [held], "drones_running": 0,
+          "wake": {"hold": True, "phase": "turn", "kind": "Heartbeat", "seconds": None,
+                   "drones": 0, "next_s": None, "window_s": 90}}
+
+    def fn(page):
+        page.wait_for_selector("#heldTray[data-turn='held'] .ht-slip")
+        page.evaluate("""window.__rebuilds = 0;
+            new MutationObserver(m => { window.__rebuilds += m.filter(r => r.removedNodes.length).length; })
+              .observe(document.getElementById('heldTray'), {childList: true});""")
+        page.wait_for_timeout(4200)   # two to three polls of the buffer
+        return {"rebuilds": page.evaluate("window.__rebuilds"),
+                "meta": page.inner_text("#heldTray .ht-meta"),
+                "lamp": page.evaluate("getComputedStyle(document.querySelector('#heldTray .ht-lamp')).animationName"),
+                "opened": page.evaluate("document.getElementById('heldTray').classList.contains('ht-opened')")}
+
+    out, errors, _ = open_page(fn, init_script=ES_STUB,
+                               api={"/api/chat/buffer": st, "/api/history": {"history": []}})
+    assert not errors, errors
+    assert out["rebuilds"] == 0, out
+    assert "(ended)" not in out["meta"] and "waits for her heartbeat turn" in out["meta"], out
+    assert out["lamp"] == "none" and out["opened"] is False, out

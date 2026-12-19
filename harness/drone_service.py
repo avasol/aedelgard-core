@@ -61,8 +61,6 @@ MAX_USD_CEILING = 5.00
 DEFAULT_MAX_STEPS = 100
 MAX_STEPS_CEILING = 200
 
-# Collective convoy sense limit for low-impact drones.
-COLLECTIVE_CONVOY_SENSE_USD = 5.00
 
 
 def _slot_for(source):

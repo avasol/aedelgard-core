@@ -8,8 +8,8 @@ serves them:
     POST /api/soul/choose    {"template": id} or {"archive": name}
 
 Choosing never loses a soul: a SOUL.md that is not already a stock soul or an
-archived one is copied into the archive before it is replaced. Turning the
-soul off altogether stays where it is, in the Prompt Studio.
+archived one is copied into the archive before it is replaced. "None" is a
+card with no file: it leaves SOUL.md empty, and a new body is born with it.
 """
 from __future__ import annotations
 
@@ -58,15 +58,36 @@ def test_the_gallery_ships_galadriel_the_seed_and_at_least_six_more():
         assert len(t["tagline"]) <= 90, t["id"]
 
 
-def test_the_seed_soul_is_the_one_a_new_body_is_born_with():
+def test_none_comes_first_and_is_the_one_a_new_body_is_born_with():
     from harness import soul_gallery
-    seed = next(t for t in soul_gallery.list_templates() if t["id"] == "seed")
-    assert seed["content"] == (ROOT / "config" / "SOUL.md").read_text(encoding="utf-8")
+    stock = soul_gallery.list_templates()
+    assert stock[0]["id"] == "none"
+    assert stock[0]["content"] == "" and stock[0]["tokens"] == 0
+    assert (ROOT / "config" / "SOUL.md").read_bytes() == b""
+    assert soul_gallery.gallery(ROOT / "config", ROOT / "no-data")["current"]["template"] == "none"
+
+
+def test_the_cards_named_by_the_operator_follow_none_in_order():
+    from harness import soul_gallery
+    titles = [t["title"] for t in soul_gallery.list_templates()]
+    assert titles[:4] == ["None", "Galadriel", "Arnold", "Jeeves"]
+    assert len(titles) == 8
+
+
+def test_every_card_carries_its_cost_its_portrait_and_nothing_more():
+    from harness import soul_gallery
+    static = ROOT / "tower" / "static"
+    for t in soul_gallery.list_templates():
+        assert t["tokens"] == (len(t["content"]) + 3) // 4, t["id"]
+        assert t["sigil"] and (static / t["art"].removeprefix("/static/")).is_file(), t["id"]
+        assert not {"rarity", "stats", "special"} & set(t), t["id"]     # a portrait and a name, no game
 
 
 def test_every_stock_soul_keeps_the_floor_every_soul_shares():
     from harness import soul_gallery
     for t in soul_gallery.list_templates():
+        if t["id"] == "none":
+            continue                                     # adds nothing at all
         text = t["content"]
         assert text.startswith("# SOUL.md"), t["id"]
         assert "MEMORY.md" in text, t["id"]              # calls the person by their chosen name
@@ -150,6 +171,14 @@ def test_the_chosen_soul_rides_the_next_prompt(body):
     assert "Galadriel" in text and "I grew this soul" not in text
 
 
+def test_none_archives_the_grown_soul_and_adds_nothing_to_the_prompt(body):
+    root, memory, client = body
+    d = client.post("/api/soul/choose", json={"template": "none"}).get_json()
+    assert _soul(root) == "" and d["current"]["template"] == "none" and d["current"]["tokens"] == 0
+    assert d["archived"] and (root / "soul_archive" / d["archived"]).read_text(encoding="utf-8") == GROWN
+    assert [lid for lid, _ in memory._stable_parts()].count("soul") == 0
+
+
 # ── shipping ─────────────────────────────────────────────────────────────────
 
 def test_the_stock_souls_are_never_seeded_into_the_users_config(tmp_path):
@@ -168,5 +197,5 @@ def test_the_stock_souls_are_never_seeded_into_the_users_config(tmp_path):
 
 def test_the_index_lists_every_template_file():
     index = json.loads((TEMPLATES / "index.json").read_text(encoding="utf-8"))
-    files = {e["file"] for e in index if e["id"] != "seed"}
+    files = {e["file"] for e in index if e["file"] is not None}
     assert files == {p.name for p in TEMPLATES.glob("*.md")}

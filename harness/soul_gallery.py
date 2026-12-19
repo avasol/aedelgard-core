@@ -1,13 +1,12 @@
 """THE SOUL GALLERY — ready-made souls to choose from, and the souls set aside.
 
-Stock souls ship in config/soul_templates/ (index.json names them; the Seed is
-the shipped config/SOUL.md itself). Choosing one writes it to the body's
-SOUL.md. A soul that is neither stock nor already archived is first copied to
-<data>/soul_archive/SOUL-<yyyymmdd>-<hhmmss>.md, so a choice never loses a
-grown soul and any archived soul can be chosen back.
-
-Turning the soul off altogether is not done here: that is the soul layer in
-the Prompt Studio.
+Stock souls ship in config/soul_templates/ (index.json names them, with each
+card's portrait and a sigil for when it has none). "None" has no file: choosing
+it leaves SOUL.md empty, so the soul layer adds nothing to the prompt, and it is
+what a new body is born with (the shipped config/SOUL.md is empty). Choosing
+one writes it to the body's SOUL.md. A soul that is neither stock nor already
+archived is first copied to <data>/soul_archive/SOUL-<yyyymmdd>-<hhmmss>.md,
+so a choice never loses a grown soul and any archived soul can be chosen back.
 """
 from __future__ import annotations
 
@@ -19,6 +18,12 @@ from pathlib import Path
 
 ARCHIVE_DIR = "soul_archive"
 _ARCHIVE_NAME = re.compile(r"SOUL-\d{8}-\d{6}(-\d+)?\.md")
+_CARD_KEYS = ("sigil", "art")
+
+
+def tokens(text: str) -> int:
+    """What a soul adds to every prompt, by the harness's 4-characters rule."""
+    return (len(text) + 3) // 4
 
 
 def templates_dir(data_root: Path | None = None) -> Path:
@@ -48,13 +53,17 @@ def list_templates(data_root: Path | None = None) -> list[dict]:
         return []
     out = []
     for e in index:
-        path = (base / e["file"]).resolve()
-        if base.parent.resolve() not in path.parents:
-            continue
-        text = _read(path)
+        if e.get("file") is None:
+            text = ""
+        else:
+            path = (base / e["file"]).resolve()
+            if base.parent.resolve() not in path.parents:
+                continue
+            text = _read(path)
         if text is not None:
             out.append({"id": e["id"], "title": e["title"], "tagline": e["tagline"],
-                        "chars": len(text), "content": text})
+                        "chars": len(text), "tokens": tokens(text), "content": text,
+                        **{k: e[k] for k in _CARD_KEYS if k in e}})
     return out
 
 
@@ -68,7 +77,8 @@ def list_archive(data_root: Path) -> list[dict]:
         text = _read(p) if _ARCHIVE_NAME.fullmatch(p.name) else None
         if text is not None:
             saved = datetime.strptime(p.name[5:20], "%Y%m%d-%H%M%S").isoformat(timespec="minutes")
-            out.append({"name": p.name, "saved": saved, "chars": len(text), "content": text})
+            out.append({"name": p.name, "saved": saved, "chars": len(text),
+                        "tokens": tokens(text), "content": text})
     return out
 
 
@@ -77,7 +87,7 @@ def gallery(config_dir: Path, data_root: Path) -> dict:
     stock, archive = list_templates(data_root), list_archive(data_root)
     return {
         "current": {
-            "content": current, "chars": len(current),
+            "content": current, "chars": len(current), "tokens": tokens(current),
             "template": next((t["id"] for t in stock if t["content"] == current), None),
             "archive": next((a["name"] for a in archive if a["content"] == current), None),
         },

@@ -39,6 +39,7 @@
 (function(){
   var state = {turn: {running: false, turn_id: null}, held: [], drones_running: 0, wake: null};
   var wasHush = false;
+  var receivedAt = 0;       // when the last poll answered; the wake countdown counts from it
   var down = null;          // when the body stopped answering (a restart), or null
   var offline = [];         // prompts written while it was down, kept on this page
   var riders = [];          // shas the operator chose to insert alongside
@@ -104,13 +105,17 @@
     var woke = wasHush && !hushNow;
     wasHush = hushNow;
     state = d;
-    state._at = Date.now();
+    receivedAt = Date.now();   // kept OFF the state, so it never changes the paint signature
     if(woke && !running) sendWoken();
     var known = {};
     (d.held || []).forEach(function(h){ known[h.sha] = true; });
     riders = riders.filter(function(s){ return known[s]; });
     hintComposer(running || hushNow);
-    var sig = JSON.stringify([d, riders, Date.now() < completeUntil, composerShots(), halt]);
+    // Repaint only when what the tray SHOWS changes. A countdown's seconds tick
+    // in place (tickHead); a full rebuild every poll made the tray blink.
+    var w = d.wake || {};
+    var sig = JSON.stringify([d.turn, d.held, d.drones_running, [w.hold, w.phase, w.kind, w.drones],
+                              riders, Date.now() < completeUntil, composerShots(), halt]);
     if(sig === painted && !opened) return;
     painted = sig;
     render(opened);
@@ -170,7 +175,8 @@
     var w = state.wake || {}, hushed = hush() && !running;
     tray.hidden = !(running || held.length || complete);   // her wake's clock alone: signal-wake-ring.js
     if(tray.hidden) return;
-    tray.setAttribute('data-turn', running || hushed ? 'running' : 'ended');
+    // Her own turn holds the tray steady ('held'): no pulsing lamp, no marching rail.
+    tray.setAttribute('data-turn', running ? 'running' : hushed ? 'held' : 'ended');
     tray.textContent = '';
 
     var head = el('header', 'ht-head');
@@ -223,7 +229,7 @@
 
     if(held.length){
       var stack = el('ol', 'ht-stack');
-      held.forEach(function(h){ stack.appendChild(slip(h, running || hushed)); });
+      held.forEach(function(h){ stack.appendChild(slip(h, running || hushed, hushed)); });
       tray.appendChild(stack);
     }
     if(riders.length){
@@ -251,10 +257,12 @@
       tray.classList.remove('ht-opened');
       void tray.offsetWidth;
       tray.classList.add('ht-opened');
+      // The open sweep plays once. Left on, every later repaint would replay it.
+      setTimeout(function(){ if(tray) tray.classList.remove('ht-opened'); }, 1300);
     }
   }
 
-  function slip(h, running){
+  function slip(h, running, hushed){
     var sealed = !h.ready;
     var li = el('li', 'ht-slip' + (sealed ? ' sealed' : '') + (riders.indexOf(h.sha) >= 0 ? ' riding' : ''));
     li.setAttribute('data-sha', h.sha);
@@ -266,7 +274,8 @@
     meta.appendChild(sha);
     meta.appendChild(el('span', null, ' · written ' + h.written +
       (h.wake ? ' · held for her ' + String(h.wake).toLowerCase() :
-       h.turn_id ? ' · during turn ' + String(h.turn_id).slice(0, 8) + (sealed ? '' : ' (ended)') : ' · between turns') +
+       h.turn_id ? ' · during turn ' + String(h.turn_id).slice(0, 8) + (sealed || hushed ? '' : ' (ended)') : ' · between turns') +
+      (hushed && !sealed ? ' · waits for her ' + String((state.wake || {}).kind || 'own').toLowerCase() + ' turn' : '') +
       (h.image_count ? ' · ' + h.image_count + ' image' + (h.image_count === 1 ? '' : 's') : '')));
     if(sealed) meta.appendChild(el('span', 'ht-seal', ' · sealed'));
     main.appendChild(meta);
@@ -364,11 +373,16 @@
     }).catch(function(e){ say(e.message, true); sync(); });
   }
 
+  // The tray head's countdown, updated in place: no rebuild, no blink.
+  function tickHead(){
+    var st = tray && !tray.hidden && tray.querySelector('.ht-state');
+    if(st && !state.turn.running && st.textContent.indexOf('Held · ') === 0) st.textContent = 'Held · ' + hushLine();
+  }
   function hush(){ return !!(state.wake && state.wake.hold); }
   function hushLine(){
     var w = state.wake || {};
     // Counted from receipt and rounded up, exactly as signal-wake-ring.js does.
-    if(w.phase === 'due') return w.kind + ' in ' + Math.max(0, Math.ceil(w.seconds - (Date.now() - (state._at || Date.now())) / 1000)) + 's';
+    if(w.phase === 'due') return w.kind + ' in ' + Math.max(0, Math.ceil(w.seconds - (Date.now() - (receivedAt || Date.now())) / 1000)) + 's';
     if(w.phase === 'firing') return w.kind + ' starting';
     return (w.kind || 'Her') + ' turn running';
   }
@@ -464,7 +478,7 @@
   }
   function boot(){
     mount(); watchAttach(); sync().then(schedule);
-    setInterval(function(){ if(hush()) hintComposer(true); }, 250);   // the placeholder counts with the ring
+    setInterval(function(){ if(hush()){ hintComposer(true); tickHead(); } }, 250);   // counts with the ring
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

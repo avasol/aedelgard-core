@@ -1,9 +1,7 @@
 """Acceptance suite for the default Aedelgard skill distribution.
 
 Verifies that integral Aedelgard body skills (obsidian-notarize, drone-dispatch,
-heartbeat-monitor, council_consult, kin-letter-showing, investigative-recall,
-architecture-schematic, body-wont-start-triage, same-turn-source-verification,
-cross-boundary-shape-verification, instrument-reuse-check):
+heartbeat-monitor, council_consult, investigative-recall, architecture-schematic):
   1. Ship inside config/default_skills/ (bundled in both Route A mind-*.zip and
      frozen PyInstaller Shells via config/).
   2. Are seeded idempotently into <data_dir>/skills/ by body_launch.seed_default_skills
@@ -33,18 +31,23 @@ from harness.memory import MemoryManager  # noqa: E402
 
 EXPECTED_DEFAULT_SKILLS = {
     "architecture-schematic",
-    "body-wont-start-triage",
     "council_consult",
-    "cross-boundary-shape-verification",
     "drone-dispatch",
     "heartbeat-monitor",
-    "instrument-reuse-check",
     "investigative-recall",
-    "kin-letter-showing",
     "obsidian-notarize",
-    "same-turn-source-verification",
 }
 
+# Retired 2026-12-18: no longer bundled; retire_app_files deletes untouched
+# copies from existing bodies.
+RETIRED_DEFAULT_SKILLS = {
+    "asking-for-a-capability",
+    "body-wont-start-triage",
+    "cross-boundary-shape-verification",
+    "instrument-reuse-check",
+    "kin-letter-showing",
+    "same-turn-source-verification",
+}
 
 def test_default_skills_bundle_contains_integral_aedelgard_skills():
     bundle_dir = REPO_ROOT / "config" / "default_skills"
@@ -77,7 +80,7 @@ def test_all_default_skills_surface_non_empty_trigger_in_skill_index(tmp_path):
         assert trigger.strip(), f"{slug} must extract a non-empty trigger for # Skills — procedural memory"
 
     index_text = mm._load_skill_index() or ""
-    assert "obsidian-notarize (v1.4, active):" in index_text
+    assert "obsidian-notarize (v1.5, active):" in index_text
     assert "Mission documents" in index_text
     assert "Mind -> Mission" in index_text
 
@@ -158,7 +161,7 @@ def test_seed_default_skills_upgrades_unmodified_stock_skill_when_new_version_sh
     body_launch.seed_default_skills(data_dir, REPO_ROOT)
 
     upgraded = notarize_path.read_text(encoding="utf-8")
-    assert "version: 1.4" in upgraded
+    assert "version: 1.5" in upgraded
     assert "Mission documents" in upgraded
 
 
@@ -178,7 +181,7 @@ def test_seed_default_skills_upgrades_pre_ledger_stock_v1_0_obsidian_notarize(tm
     # Also verify that main.py falls back to top-level `import body_launch`
     # (how bundle_mind.py packages body_launch.py at the zip root in <data>/mind/)
     main_src = (REPO_ROOT / "main.py").read_text(encoding="utf-8")
-    assert "from body_launch import seed_default_skills" in main_src
+    assert "from body_launch import retire_app_files as _retire, seed_default_skills" in main_src
 
 
 def test_seeded_default_skills_appear_in_prompt_studio_and_remain_optional_via_lodge(tmp_path):
@@ -208,3 +211,105 @@ def test_seeded_default_skills_appear_in_prompt_studio_and_remain_optional_via_l
     # Unbenching restores it immediately
     assert mm.set_skill_bench("obsidian-notarize", False) is True
     assert "- obsidian-notarize (" in (mm._load_skill_index() or "")
+
+
+def test_bundle_holds_exactly_the_expected_defaults():
+    bundle_dir = REPO_ROOT / "config" / "default_skills"
+    assert {p.stem for p in bundle_dir.glob("*.md")} == EXPECTED_DEFAULT_SKILLS
+
+
+def test_every_retired_skill_is_in_the_cleanup_table():
+    for slug in RETIRED_DEFAULT_SKILLS:
+        assert body_launch._RETIRED_APP_FILES.get(f"skills/{slug}.md"), slug
+
+
+def test_retire_app_files_deletes_untouched_copies_and_keeps_edited_ones(tmp_path):
+    data_dir = tmp_path / "data"
+    skills_dir = data_dir / "skills"
+    skills_dir.mkdir(parents=True)
+    # 1. A stock copy recorded in the seeder's ledger is ours: deleted.
+    stock = "---\nname: kin-letter-showing\nversion: 1.0\nstatus: active\n---\n\n## Trigger\nA kin letter.\n"
+    (skills_dir / "kin-letter-showing.md").write_text(stock, encoding="utf-8")
+    # 2. A user-edited retired skill is theirs: kept.
+    edited = "---\nname: instrument-reuse-check\nversion: 1.0\nstatus: active\n---\n\n## Trigger\nMine now.\n"
+    (skills_dir / "instrument-reuse-check.md").write_text(edited, encoding="utf-8")
+    (skills_dir / ".seeded_hashes.json").write_text(json.dumps({
+        "kin-letter-showing.md": hashlib.sha256(stock.encode("utf-8")).hexdigest(),
+        "instrument-reuse-check.md": "0" * 64,
+        "heartbeat-monitor.md": "1" * 64,
+    }), encoding="utf-8")
+
+    removed = body_launch.retire_app_files(data_dir)
+
+    assert removed == 1
+    assert not (skills_dir / "kin-letter-showing.md").exists()
+    assert (skills_dir / "instrument-reuse-check.md").read_text(encoding="utf-8") == edited
+    ledger = json.loads((skills_dir / ".seeded_hashes.json").read_text(encoding="utf-8"))
+    assert "kin-letter-showing.md" not in ledger
+    assert ledger["heartbeat-monitor.md"] == "1" * 64
+    assert body_launch.retire_app_files(data_dir) == 0  # idempotent
+
+
+def test_retire_app_files_removes_shipped_config_files_by_hash(tmp_path, monkeypatch):
+    # Real cleanup table must register valid SHA-256 digests (LF + CRLF) for retired configs.
+    for rel in ("config/TOOLS.md", "config/CONTEXT.md", "config/principles/coding-karpathy.md"):
+        hashes = body_launch._RETIRED_APP_FILES.get(rel)
+        assert hashes and len(hashes) >= 2, rel
+        assert all(len(h) == 64 and all(c in "0123456789abcdef" for c in h) for h in hashes), rel
+
+    data_dir = tmp_path / "data"
+    cfg = data_dir / "config"
+    (cfg / "principles").mkdir(parents=True)
+
+    # Self-contained fixture bytes (LF + CRLF) so the test does not depend on git history.
+    tools_lf = b"# TOOLS\nLine 1\nLine 2\n"
+    tools_crlf = tools_lf.replace(b"\n", b"\r\n")
+    karpathy_lf = b"# Principles\nKeep it simple.\n"
+    context_stock = b"# Context\nEmpty template.\n"
+
+    monkeypatch.setattr(body_launch, "_RETIRED_APP_FILES", {
+        "config/TOOLS.md": frozenset({
+            hashlib.sha256(tools_lf).hexdigest(),
+            hashlib.sha256(tools_crlf).hexdigest(),
+        }),
+        "config/principles/coding-karpathy.md": frozenset({
+            hashlib.sha256(karpathy_lf).hexdigest(),
+        }),
+        "config/CONTEXT.md": frozenset({
+            hashlib.sha256(context_stock).hexdigest(),
+        }),
+    })
+
+    (cfg / "TOOLS.md").write_bytes(tools_crlf)
+    (cfg / "principles" / "coding-karpathy.md").write_bytes(karpathy_lf)
+    # A CONTEXT.md the user filled in stays.
+    (cfg / "CONTEXT.md").write_text("# My project\nReal notes.\n", encoding="utf-8")
+
+    assert body_launch.retire_app_files(data_dir) == 2
+    assert not (cfg / "TOOLS.md").exists()
+    assert not (cfg / "principles").exists()  # emptied folder goes too
+    assert (cfg / "CONTEXT.md").read_text(encoding="utf-8") == "# My project\nReal notes.\n"
+    assert body_launch.retire_app_files(data_dir) == 0  # idempotent
+
+
+def test_fresh_install_gets_exactly_the_expected_defaults(tmp_path):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    body_launch.seed_default_config(data_dir, REPO_ROOT)
+    body_launch.seed_default_skills(data_dir, REPO_ROOT)
+    assert {p.stem for p in (data_dir / "skills").glob("*.md")} == EXPECTED_DEFAULT_SKILLS
+    assert not (data_dir / "config" / "TOOLS.md").exists()
+    assert not (data_dir / "config" / "CONTEXT.md").exists()
+
+
+def test_retire_app_files_drops_the_tools_md_pointer_from_soul(tmp_path):
+    cfg = tmp_path / "data" / "config"
+    cfg.mkdir(parents=True)
+    line = ("**You hold your own compass.** ... never over a heading your companion "
+            "set by hand. See TOOLS.md.\r\nNext line.\r\n")
+    (cfg / "SOUL.md").write_bytes(line.encode("utf-8"))
+    body_launch.retire_app_files(tmp_path / "data")
+    text = (cfg / "SOUL.md").read_bytes().decode("utf-8")
+    assert "TOOLS.md" not in text
+    assert text.endswith("set by hand.\r\nNext line.\r\n")
+    assert "TOOLS.md" not in (REPO_ROOT / "config" / "SOUL.md").read_text(encoding="utf-8")

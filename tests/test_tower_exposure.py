@@ -18,7 +18,7 @@ def test_loopback_is_quiet_and_an_off_host_http_address_warns(monkeypatch):
     monkeypatch.setenv("TOWER_HOST", "0.0.0.0")
     d = exposure("192.168.1.20:8080", "192.168.1.31", False)
     assert d == {"reached_as": "192.168.1.20", "bind": "0.0.0.0", "off_host": True,
-                 "tls": False, "auth": False, "warn": True}
+                 "tls": False, "auth": True, "warn": True}
 
 
 def test_tls_quiets_it_but_only_a_local_proxy_may_say_so():
@@ -51,7 +51,7 @@ def test_the_chat_page_shows_the_strip_only_when_told_to():
         page.wait_for_timeout(400)
         return page.evaluate(probe)
 
-    warn = {"reached_as": "192.168.1.20", "bind": "0.0.0.0", "off_host": True, "tls": False, "auth": False, "warn": True}
+    warn = {"reached_as": "192.168.1.20", "bind": "0.0.0.0", "off_host": True, "tls": False, "auth": True, "warn": True}
     ctx = {"signal_scripts": ["signal-bar.js", "signal-exposure.js"]}
     out, errors, _ = open_page("chat.html", "/", fn, ctx=ctx, init_script=ES,
                                api={"/api/tower/exposure": warn, "/api/history": {"history": []}})

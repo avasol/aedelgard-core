@@ -144,7 +144,7 @@ FILES = {"config": [{"name": "SOUL.md", "size": 2048, "modified": "2026-11-20 09
 SCHED = {"heartbeat_enabled": True, "heartbeat_interval": 20, "valid_intervals": [5, 10, 20, 30]}
 
 
-def _shell(fn, scripts, api, steward_dreamer=False):
+def _shell(fn, scripts, api):
     base = {
         "/api/history": {"history": history()}, "/api/model": MODEL, "/api/drone": DRONE,
         "/api/drone/tide": {"at_work": 0, "stalled": 0, "groups": []},
@@ -162,8 +162,7 @@ def _shell(fn, scripts, api, steward_dreamer=False):
         page.wait_for_selector("#sigLead[data-state]")
         return fn(page)
     return open_page("chat.html", "/", wrapped, viewport=(1360, 950), api=base,
-                     ctx={"body_version": "t", "shell_version": "", "signal_scripts": ["signal-bar.js"] + scripts,
-                          "steward_dreamer": steward_dreamer})
+                     ctx={"body_version": "t", "shell_version": "", "signal_scripts": ["signal-bar.js"] + scripts})
 
 
 def test_the_mind_page_lists_the_minds_files_and_opens_one_read_only():
@@ -197,7 +196,7 @@ def test_the_mind_page_lists_the_minds_files_and_opens_one_read_only():
 
 
 def test_the_heartbeat_is_switched_and_paced_under_memory():
-    """Steward & Dreamer switched off (the default): Memory's Heartbeat door holds the heartbeat alone."""
+    """Memory's Heartbeat door holds the heartbeat alone."""
     posts, state = [], dict(SCHED)
 
     def sched(args, method="GET"):
@@ -226,11 +225,9 @@ def test_the_heartbeat_is_switched_and_paced_under_memory():
         return (before, page.locator("#rh-heartbeat").inner_text(),
                 page.locator("#mayaSidebar [data-door='rhythms']").inner_text(),
                 page.locator("#mayaViewRhythms").inner_text())
-    rhythms = {"rhythms": [{"key": "steward", "name": "Steward", "enabled": True, "times": "10:00/16:00 CET",
-                            "explain": {}, "spend": {}}]}
     (before, text, door, view), errors, _ = _shell(
         fn, ["signal-rhythms.js"],
-        {"/api/scheduler/rhythms": rhythms, "/api/scheduler": sched, "/api/scheduler/heartbeat": beat})
+        {"/api/scheduler": sched, "/api/scheduler/heartbeat": beat})
     assert errors == []
     assert before == ("true", "20", ["5", "10", "20", "30"])
     assert posts == [{"enabled": True, "interval": 30}, {"enabled": False, "interval": 30}]
@@ -241,12 +238,10 @@ def test_the_heartbeat_is_switched_and_paced_under_memory():
 def test_a_body_without_a_scheduler_shows_no_heartbeat_card():
     def fn(page):
         page.locator("#triadTabs [data-pillar='memory']").click()
-        page.wait_for_selector("#rh-steward")
+        page.locator("#mayaSidebar [data-door='rhythms']").click()
+        page.wait_for_selector("#aeRhythmsView", state="attached")
         page.wait_for_timeout(300)
         return page.locator("#rh-heartbeat").count()
-    rhythms = {"rhythms": [{"key": "steward", "name": "Steward", "enabled": True, "times": "10:00/16:00 CET",
-                            "explain": {}, "spend": {}}]}
     count, errors, _ = _shell(fn, ["signal-rhythms.js"],
-                              {"/api/scheduler/rhythms": rhythms, "/api/scheduler": {"error": "Scheduler not available"}},
-                              steward_dreamer=True)
+                              {"/api/scheduler": {"error": "Scheduler not available"}})
     assert errors == [] and count == 0

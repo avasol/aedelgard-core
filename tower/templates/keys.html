@@ -179,6 +179,17 @@
     <p class="sub" style="font-size:.8rem">Attach several named GitHub tokens. Each <code>/repo</code> binds to one account; a git command inside that tree mints an ephemeral <code>GIT_ASKPASS</code> — the token never enters chat, <code>.env</code>, or <code>GH_TOKEN</code>.</p>
     <div id="githubAccounts"></div>
 
+    <h2>Tower password — for browsers on other machines</h2>
+    <p class="sub" style="font-size:.8rem">Only needed when this Tower is reached from another machine (LAN, VPN, Docker). On this machine it never asks. Setting a new one ends every login made with the old one. It can only be set from this machine.</p>
+    <div class="slot" id="towerPassword">
+      <div class="row"><span id="tpSource" style="color:var(--muted); font-size:.85rem;"></span></div>
+      <div class="row">
+        <input type="password" id="tpNew" placeholder="new Tower password (12+ characters)" autocomplete="new-password">
+        <button class="btn" id="tpSave" type="button">Set password</button>
+      </div>
+      <p class="msg" id="tpMsg"></p>
+    </div>
+
     <p id="msg" class="msg"></p>
     <nav class="aenav bottom">
       <a class="home" href="/chat">← Return to chat</a>
@@ -632,6 +643,7 @@
 
     refresh();
   </script>
+<script src="/static/keys-tower-password.js"></script>
 <script>(function(){fetch('/static/aedelgard-nav.js').then(function(r){var ct=(r.headers.get('content-type')||'');if(r.ok&&ct.indexOf('javascript')!==-1)return r.text();return '';}).then(function(code){if(code){var s=document.createElement('script');s.textContent=code;document.body.appendChild(s);}}).catch(function(){});})();</script>
 </body>
 </html>

@@ -74,6 +74,7 @@ _ORIGIN_LABELS = {
     "wake": "wake (one-shot wake)",
     "drone": "drone (worker review)",
     "dead_drop": "dead drop (kin letter)",
+    "github": "github (pull request activity)",
     "tower": "tower (chat)",
     "default": "chat",
 }
@@ -602,5 +603,25 @@ def pending() -> list:
         # ordinary card's row is unchanged.
         if rec.get("source"):
             row["source"] = rec["source"]
+        # WHICH RECIPE (SPEC_sanctified_recipes.md §3): a red gate opened for a
+        # local command carries its name and the exact SHA-256 the card was
+        # built from, so the page can offer "allow & sanctify" and the Tower can
+        # re-check that the recipe has not changed since (TOCTOU guard).
+        if rec.get("recipe_name"):
+            row["recipe_name"] = rec["recipe_name"]
+        if rec.get("recipe_sha256"):
+            row["recipe_sha256"] = rec["recipe_sha256"]
         rows.append(row)
     return rows
+
+
+def get_pending(approval_id: str) -> dict | None:
+    """One waiting gate as a shallow JSON-safe copy (no future, no loop).
+
+    ``None`` when the gate is unknown, already settled, or expired — the same
+    fail-closed answer ``resolve()`` gives.
+    """
+    rec = _pending.get(approval_id)
+    if not rec:
+        return None
+    return {k: v for k, v in rec.items() if k not in ("fut", "loop")}

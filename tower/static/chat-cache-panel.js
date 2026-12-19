@@ -217,8 +217,12 @@
     var p=document.getElementById('cachepanel'), t=document.getElementById('panelToggle');
     if(!p||!t) return;       // panel markup not parsed yet — DOMContentLoaded retries
     panelWired=true;
+    // the initial fold must land before first paint — no 280ms transition, so
+    // workspace geometry (e.g. #brainStrip) is final immediately
+    p.classList.add('no-anim');
     try{ if(localStorage.getItem('ae_helm_fold')!=='0') p.classList.add('folded'); }catch(_){}
     if(window.innerWidth<=820) p.classList.add('folded');
+    void p.offsetWidth; p.classList.remove('no-anim');
     t.textContent=p.classList.contains('folded')?'⟨':'⟩';
     t.addEventListener('click',function(){ var f=p.classList.toggle('folded'); t.textContent=f?'⟨':'⟩';
       try{ localStorage.setItem('ae_helm_fold',f?'1':'0'); }catch(_){} if(!f) pollUsage(); });

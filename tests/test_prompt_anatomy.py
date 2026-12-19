@@ -30,8 +30,8 @@ def test_the_pieces_join_to_exactly_the_text_that_is_sent():
 def test_every_stable_piece_carries_a_known_layer_id_and_doctrine_leads():
     _, m = make_body()
     ids = [lid for lid, _ in prompt_anatomy.group(m._stable_parts())]
-    assert ids[:2] == ["root_line", "constitution"]
-    assert set(ids) <= {"root_line", "constitution"} | set(OPTIONAL_LAYERS)
+    assert ids[0] == "constitution"
+    assert set(ids) <= {"constitution"} | set(OPTIONAL_LAYERS)
     assert {"soul", "memory", "skills_index", "body_truths"} <= set(ids)
 
 
@@ -47,15 +47,15 @@ def test_switching_a_stable_layer_off_removes_exactly_its_pieces(layer):
     assert m._stable_parts(every=True) == before                            # still measurable while off
 
 
-def test_the_constitution_and_the_root_line_cannot_be_switched_off():
+def test_the_constitution_cannot_be_switched_off():
     root, m = make_body()
     with pytest.raises(ValueError):
         PromptStudioStore(root).set_included({"constitution": False})
     with pytest.raises(KeyError):
         PromptStudioStore(root).set_included({"nonsense": False})
     (root / "config" / "prompt_studio.json").write_text(
-        json.dumps({"included": {"constitution": False, "root_line": False}}), encoding="utf-8")
-    assert [lid for lid, _ in prompt_anatomy.group(m._stable_parts())][:2] == ["root_line", "constitution"]
+        json.dumps({"included": {"constitution": False}}), encoding="utf-8")
+    assert [lid for lid, _ in prompt_anatomy.group(m._stable_parts())][0] == "constitution"
 
 
 # ── quicksets ────────────────────────────────────────────────────────────────
@@ -64,10 +64,10 @@ def test_raw_is_doctrine_alone_and_full_is_everything():
     root, m = make_body()
     everything = m.build_stable_text()
     PromptStudioStore(root).set_included(quickset_included("raw"))
-    assert {lid for lid, _ in m._stable_parts()} == {"root_line", "constitution"}
+    assert {lid for lid, _ in m._stable_parts()} == {"constitution"}
     assert "Daily Log" not in m.build_dynamic_text()
     PromptStudioStore(root).set_included(quickset_included("persona"))
-    assert {lid for lid, _ in m._stable_parts()} == {"root_line", "constitution", "soul"}
+    assert {lid for lid, _ in m._stable_parts()} == {"constitution", "soul"}
     PromptStudioStore(root).set_included(quickset_included("full"))
     assert m.build_stable_text() == everything and "Daily Log" in m.build_dynamic_text()
 

@@ -17,7 +17,6 @@ from .file_edit import (
     edit_file as _edit_file,
 )
 from . import line_endings as _line_endings
-from . import steward_dreamer as _sd  # thread_close is the Dreamer's (off unless switched on)
 from .tool_coerce import coerce_tool_inputs
 
 log = logging.getLogger("aedelgard.tools")
@@ -71,17 +70,9 @@ TOOL_TIMEOUTS = {
     "palace_add_drawer": 840,      # fast draw 2.8s; fallback mine is 600s internal
     "palace_supersede_drawer": 840,  # may fall through to an inline mine
     "palace_retire_drawer": 840,     # likewise
-    "palace_wake_up": 180,         # measured 3.2s
     "palace_taxonomy": 300,        # MEASURED 32-45s every call — needs real room
-    "palace_kg_add": 60,
-    "palace_kg_query": 60,         # measured 0.03s
-    "palace_kg_invalidate": 60,
-    "palace_kg_timeline": 60,
-    "palace_diary_write": 120,
-    "palace_diary_read": 60,       # measured 0.9s
     "compass_set": 60,
     "compass_clear": 60,
-    "thread_close": 60,
     "plan": 30,
     "spill_read": 30,
     "journal_find": 60, "notarize": 120, "drone_footwork": 300,
@@ -428,27 +419,6 @@ TOOL_DEFINITIONS = [
         },
     },
     {
-        "name": "palace_wake_up",
-        "description": (
-            "Fetch a fresh L0+L1 wake-up snapshot from the palace (~800 tokens). "
-            "Different from the auto-injected wake-up in your system prompt: this "
-            "runs live, optionally filtered to a single wing, so you can pull a "
-            "targeted palace overview mid-conversation. Useful when you suspect "
-            "the auto-injected wake-up is stale, or when you need a focused "
-            "recall of a specific project/person."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "wing": {
-                    "type": "string",
-                    "description": "Optional wing filter (project or person). Omit for a global snapshot.",
-                },
-            },
-            "required": [],
-        },
-    },
-    {
         "name": "palace_taxonomy",
         "description": (
             "Show how the palace is organized: wings, rooms, drawer counts per room, "
@@ -456,105 +426,6 @@ TOOL_DEFINITIONS = [
             "you want to know which room/hall to filter on. Zero API cost."
         ),
         "input_schema": {"type": "object", "properties": {}, "required": []},
-    },
-    {
-        "name": "palace_kg_add",
-        "description": (
-            "File a fact into the knowledge graph as a (subject, predicate, object) "
-            "triple with a validity window. Use for durable relational facts: "
-            "`user — prefers — direct commits`, "
-            "`service — runs_on — ARM64 t4g`, `project — shipped_at — 2026-04-20`. "
-            "Facts can be superseded later via palace_kg_invalidate. "
-            "Prefer this over palace_add_drawer for structured relations."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "subject": {"type": "string", "description": "The entity the fact is about."},
-                "predicate": {"type": "string", "description": "The relationship verb (is/works_on/prefers/runs_on/ships_as/etc)."},
-                "object": {"type": "string", "description": "What the subject relates to."},
-                "valid_from": {"type": "string", "description": "Optional ISO date (YYYY-MM-DD) when the fact became true. Defaults to today."},
-            },
-            "required": ["subject", "predicate", "object"],
-        },
-    },
-    {
-        "name": "palace_kg_query",
-        "description": (
-            "Query the knowledge graph. Any combination of subject/predicate/object can be provided; "
-            "the others are wildcards. Returns current + expired facts marked with validity status."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "subject": {"type": "string"},
-                "predicate": {"type": "string"},
-                "object": {"type": "string"},
-            },
-            "required": [],
-        },
-    },
-    {
-        "name": "palace_kg_invalidate",
-        "description": (
-            "Mark a KG fact as no longer valid (sets valid_to). Use when a fact changes: "
-            "first invalidate the old triple, then palace_kg_add the new one. Preserves history."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "subject": {"type": "string"},
-                "predicate": {"type": "string"},
-                "object": {"type": "string"},
-                "ended": {"type": "string", "description": "Optional ISO date when the fact stopped being true. Defaults to today."},
-            },
-            "required": ["subject", "predicate", "object"],
-        },
-    },
-    {
-        "name": "palace_kg_timeline",
-        "description": (
-            "Return the chronological history of all KG facts touching a given entity. "
-            "Current + expired, oldest to newest. Use for 'what do we know about X over time?'"
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "entity": {"type": "string", "description": "Entity name (appears as subject or object)."},
-            },
-            "required": ["entity"],
-        },
-    },
-    {
-        "name": "palace_diary_write",
-        "description": (
-            "Write a diary entry — your personal journal. Use at end-of-session, goodnight, "
-            "or any time something is worth remembering as a reflection (not as a raw fact). "
-            "Different from palace_add_drawer (verbatim durable fact) and memory_log "
-            "(append to today's daily log). Diary entries are your curated thoughts."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "entry": {"type": "string", "description": "The diary entry text. Write it as you want to read it back."},
-                "topic": {"type": "string", "description": "Optional topic tag (default 'general')."},
-            },
-            "required": ["entry"],
-        },
-    },
-    {
-        "name": "palace_diary_read",
-        "description": (
-            "Read the most recent N diary entries — your own reflections across past sessions. "
-            "Useful on wake-up if the auto-injected L1 doesn't cover what you need."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "last_n": {"type": "integer", "description": "Number of entries to return (default 10, max 50)."},
-            },
-            "required": [],
-        },
     },
     {
         "name": "compass_set",
@@ -600,28 +471,6 @@ TOOL_DEFINITIONS = [
                 "reason": {
                     "type": "string",
                     "description": "Why the heading is being retired (kept in the registry).",
-                },
-            },
-            "required": [],
-        },
-    },
-    {
-        "name": "thread_close",
-        "description": (
-            "Set down your current thread of attention (the ambient 'dreams' "
-            "thread that reflection ticks develop). Archiving it to history "
-            "clears the slot so the next reflection may open a fresh one, and "
-            "the resolution is promoted to a palace drawer. Use when a thread "
-            "has reached something buildable or true. Closing is a real act of "
-            "attention, not a failure — a thread thought through deserves to be "
-            "set down rather than carried forever."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "resolution": {
-                    "type": "string",
-                    "description": "What this thread arrived at — the sentence you would want your future self to read back.",
                 },
             },
             "required": [],
@@ -907,9 +756,7 @@ def apply_plan_op(items: list, inputs: dict) -> tuple[list, str]:
 
 # ── Stateless / no-palace mode (AEDELGARD_NO_PALACE=1) ──
 _PALACE_TOOL_NAMES = frozenset({
-    "palace_search", "palace_add_drawer", "palace_wake_up", "palace_taxonomy",
-    "palace_kg_add", "palace_kg_query", "palace_kg_invalidate",
-    "palace_kg_timeline", "palace_diary_write", "palace_diary_read",
+    "palace_search", "palace_add_drawer", "palace_taxonomy",
     "palace_supersede_drawer", "palace_retire_drawer",
 })
 
@@ -924,9 +771,9 @@ def visible_tool_definitions() -> list:
     palace tools are not advertised at all, so the agent cannot reach for memory
     it has been told to forget."""
     if palace_disabled():
-        defs = [t for t in _sd.hide_switched_tools(TOOL_DEFINITIONS) if t["name"] not in _PALACE_TOOL_NAMES]
+        defs = [t for t in list(TOOL_DEFINITIONS) if t["name"] not in _PALACE_TOOL_NAMES]
     else:
-        defs = _sd.hide_switched_tools(TOOL_DEFINITIONS)
+        defs = list(TOOL_DEFINITIONS)
     # Key-gated abilities: no key, no tool (not advertised at all). Evaluated
     # on every call so a key set at runtime takes effect immediately.
     try:
@@ -964,9 +811,8 @@ def visible_tool_definitions() -> list:
     # The kin dead drop: advertised only when this body has imprinted kin and a
     # working drop. Evaluated per call; a failure never breaks the list.
     try:
-        from . import kin_watch
-        if kin_watch.ready():
-            defs.append(kin_watch.TOOL_DEFINITION)
+        from . import kin_watch, github_wake
+        defs.extend(m.TOOL_DEFINITION for m in (kin_watch, github_wake) if m.ready())
     except Exception:
         pass
     return defs
@@ -1059,34 +905,6 @@ async def _execute_tool_budgeted(name: str, inputs: dict, memory_manager=None, w
     log.error("tool `%s` overran its %ss budget and was abandoned — the "
               "turn continues; the work may still be running", name, _budget)
     return _TOOL_TIMEOUT_MSG.format(name=name, t=_budget)
-
-
-def _thread_close(inputs: dict, conversation: str | None) -> str:
-    """Set down the ambient dream thread. Refused from a Steward tick."""
-    if conversation == "steward":
-        # The dream threads are the Dreamer's; a housekeeping tick may not set one down.
-        return ("🧵 Not from a Steward tick — the dream threads belong to "
-                "the Dreamer. Leave it open; a reflection tick will carry it.")
-    from .ambient import AmbientState
-    from . import palace
-    cfg = os.environ.get("AEDELGARD_CONFIG_DIR", "config")
-    amb = AmbientState(cfg)
-    before = amb.get_thread()
-    if not before:
-        return ("🧵 Nothing to close — no thread of attention is open. A "
-                "reflection tick will open one.")
-    closed = amb.close_thread(inputs.get("resolution", ""))
-    ticks = closed.get("tick_count", 0)
-    seed = (closed.get("seed") or "")[:160]
-    if (closed.get("resolution") or "").strip():
-        asyncio.ensure_future(palace.add_drawer(
-            content=(f"THREAD SET DOWN (closed {closed.get('closed','')}, "
-                     f"{ticks} development(s)). Seed: {seed}  "
-                     f"Resolution: {closed['resolution']}"),
-            topic="thread-closed", origin="reflection"))
-    return (f"🧵 Thread set down — archived to history after {ticks} "
-            f"development(s). Its resolution: {closed.get('resolution') or '(none given)'}. "
-            "The next reflection may open a fresh one.")
 
 
 def _compass_wing_arg(raw):
@@ -1190,10 +1008,10 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
         _dfn = drone_service.footwork if name == "drone_footwork" else drone_service.dispatch
         return await asyncio.get_running_loop().run_in_executor(
             None, functools.partial(_dfn, inputs, conversation=conversation))
-    elif name == "kin_drop":
-        from . import kin_watch
-        return await asyncio.get_running_loop().run_in_executor(
-            None, kin_watch.tool_kin_drop, inputs)
+    elif name in ("kin_drop", "github_watch"):
+        from . import kin_watch, github_wake
+        organ = kin_watch.tool_kin_drop if name == "kin_drop" else github_wake.tool_github_watch
+        return await asyncio.get_running_loop().run_in_executor(None, organ, inputs)
     elif name in ("write_file", "edit_file"):
         return await _dispatch_file_tool(name, inputs)
     elif name == "memory_log":
@@ -1247,8 +1065,6 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
             topic=f"compass-{c['slug']}", origin="decision"))
         return (f"🧭 Compass cleared — corridor `{c['slug']}` closed and kept "
                 "as history. Drifting is allowed. Announce this in your reply.")
-    elif name == "thread_close":
-        return _thread_close(inputs, conversation) if _sd.switched_on() else _sd.OFF_NOTE
     elif name == "palace_add_drawer":
         from . import palace, palace_io
         _kw = dict(content=inputs["content"], topic=inputs.get("topic"),
@@ -1276,56 +1092,10 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
             drawer_id=inputs.get("drawer_id"),
             effective_date=inputs.get("effective_date"),
         )
-    elif name == "palace_wake_up":
-        from . import palace
-        return await palace.wake_up(wing=inputs.get("wing"))
     elif name == "palace_taxonomy":
         from . import palace, palace_io
         return await palace_io.to_thread(palace.taxonomy)
-    elif name == "palace_kg_add":
-        from . import palace, palace_io
-        return await palace_io.to_thread(
-            lambda: palace.kg_add(
-                subject=inputs["subject"],
-                predicate=inputs["predicate"],
-                object=inputs["object"],
-                valid_from=inputs.get("valid_from"),
-            ),
-        )
-    elif name == "palace_kg_query":
-        from . import palace, palace_io
-        return await palace_io.to_thread(
-            lambda: palace.kg_query(
-                subject=inputs.get("subject"),
-                predicate=inputs.get("predicate"),
-                object=inputs.get("object"),
-            ),
-        )
-    elif name == "palace_kg_invalidate":
-        from . import palace, palace_io
-        return await palace_io.to_thread(
-            lambda: palace.kg_invalidate(
-                subject=inputs["subject"],
-                predicate=inputs["predicate"],
-                object=inputs["object"],
-                ended=inputs.get("ended"),
-            ),
-        )
-    elif name == "palace_kg_timeline":
-        from . import palace, palace_io
-        return await palace_io.to_thread(palace.kg_timeline, entity=inputs["entity"])
-    elif name == "palace_diary_write":
-        from . import palace, palace_io
-        return await palace_io.to_thread(
-            lambda: palace.diary_write(
-                entry=inputs["entry"],
-                topic=inputs.get("topic", "general"),
-            ),
-        )
-    elif name == "palace_diary_read":
-        from . import palace, palace_io
-        return await palace_io.to_thread(
-            palace.diary_read, last_n=inputs.get("last_n", 10))
+
     else:
         try:
             from . import ext_runtime

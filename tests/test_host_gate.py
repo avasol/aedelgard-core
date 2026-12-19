@@ -41,8 +41,11 @@ def test_rebinding_shape_to_loopback_ip_under_foreign_name_is_refused(tower):
 def test_allowed_hosts_extend_the_gate(monkeypatch):
     monkeypatch.setenv("TOWER_HOST", "0.0.0.0")                 # a wildcard bind adds no name
     monkeypatch.setenv("TOWER_ALLOWED_HOSTS", "192.0.2.49, [fd00::5]")
+    monkeypatch.setenv("TOWER_PASSWORD", "a-password-for-this-test")
     c = create_tower(agent=None, scheduler=None).test_client()
+    # a name off this machine passes the host gate and meets the login (tests/test_tower_login.py)
+    c.post("/login", headers={"Host": "192.0.2.49:8080"}, data={"password": "a-password-for-this-test"})
     assert c.get("/healthz", headers={"Host": "192.0.2.49:8080"}).status_code == 200
-    assert c.get("/healthz", headers={"Host": "[fd00::5]:8080"}).status_code == 200
+    assert c.get("/healthz", headers={"Host": "[fd00::5]:8080"}).status_code == 302   # to its login
     assert c.get("/healthz", headers={"Host": "0.0.0.0:8080"}).status_code == 421
     assert c.get("/healthz", headers={"Host": "evil.example"}).status_code == 421

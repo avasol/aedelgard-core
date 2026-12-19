@@ -29,15 +29,6 @@ PROMPT_LAYERS = (
     },
     {
         "order": 2,
-        "id": "root_line",
-        "title": "Root Line",
-        "required": True,
-        "locked": True,
-        "cache_block": "stable",
-        "source": "harness/root_line.py",
-    },
-    {
-        "order": 3,
         "id": "scars",
         "title": "Lessons & Scars",
         "required": False,
@@ -46,7 +37,7 @@ PROMPT_LAYERS = (
         "source": "config/scars.json",
     },
     {
-        "order": 4,
+        "order": 3,
         "id": "soul",
         "title": "Identity & voice",
         "required": False,
@@ -55,7 +46,7 @@ PROMPT_LAYERS = (
         "source": "config/SOUL.md",
     },
     {
-        "order": 5,
+        "order": 4,
         "id": "extensions",
         "title": "Extensions",
         "required": False,
@@ -64,7 +55,7 @@ PROMPT_LAYERS = (
         "source": "extensions/",
     },
     {
-        "order": 6,
+        "order": 5,
         "id": "memory",
         "title": "Long-term memory",
         "required": False,
@@ -73,16 +64,16 @@ PROMPT_LAYERS = (
         "source": "config/MEMORY.md",
     },
     {
-        "order": 7,
+        "order": 6,
         "id": "project_context",
         "title": "Project context",
         "required": False,
         "locked": False,
         "cache_block": "stable",
-        "source": "config/visions/",
+        "source": "config/visions/ + config/*.md",
     },
     {
-        "order": 8,
+        "order": 7,
         "id": "body_truths",
         "title": "Body truths",
         "required": False,
@@ -91,7 +82,7 @@ PROMPT_LAYERS = (
         "source": "config/BODY.md",
     },
     {
-        "order": 9,
+        "order": 8,
         "id": "skills_index",
         "title": "Skill index",
         "required": False,
@@ -100,7 +91,7 @@ PROMPT_LAYERS = (
         "source": "skills/",
     },
     {
-        "order": 10,
+        "order": 9,
         "id": "armory_index",
         "title": "The Armoury",
         "required": False,
@@ -109,7 +100,7 @@ PROMPT_LAYERS = (
         "source": "commands/",
     },
     {
-        "order": 11,
+        "order": 10,
         "id": "daily_context",
         "title": "Daily context",
         "required": False,

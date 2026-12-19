@@ -23,6 +23,7 @@ import pytest
 
 from harness import keyring as kr
 from harness import local_keyring as lk
+from _tower_login import log_in
 
 OPENAI = "sk-synthetic-openai-0001"
 TAVILY = "tvly-synthetic-0002"
@@ -115,8 +116,9 @@ def test_reveal_refuses_what_it_does_not_hold(body):
         assert c.post("/api/keychain/reveal", json=payload, headers=hdr).status_code in (400, 404), payload
 
 
-def test_reveal_answers_this_machine_only_and_never_a_read_or_another_site(body):
+def test_reveal_answers_this_machine_only_and_never_a_read_or_another_site(body, monkeypatch):
     c, _ = body
+    log_in(c, monkeypatch)   # past the Tower login, reveal still answers this machine only
     hdr = {"X-Aedelgard-Reveal-Token": c.application.config["REVEAL_TOKEN"]}
     ask = {"kind": "slot", "id": "openai"}
     far = c.post("/api/keychain/reveal", json=ask, headers=hdr, environ_base={"REMOTE_ADDR": "192.168.1.20"})

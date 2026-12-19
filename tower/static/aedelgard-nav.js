@@ -161,10 +161,7 @@
     if (!sidebar || !canvas) return;
 
     // The pillar's own default door, opened in-place when a pillar is chosen.
-    // Steward & Dreamer switched off (chat.html's rhythms door carries no data-steward-dreamer):
-    // that door holds only the heartbeat, so Memory opens on the Palace.
-    var STEWARD_DREAMER = !!document.querySelector("[data-steward-dreamer=on]");
-    var PILLAR_DEFAULT_DOOR = { mind: "workspace", memory: STEWARD_DREAMER ? "rhythms" : "palace", knowledge: "skills" };
+    var PILLAR_DEFAULT_DOOR = { mind: "workspace", memory: "palace", knowledge: "skills" };
 
     function setDoorActive(door) {
       sidebar.querySelectorAll("[data-door]").forEach(function (b) {
@@ -547,47 +544,6 @@
         }).catch(function () { gBody.textContent = "The body did not answer."; });
       }
       getJSON("/api/guard-mcp").then(drawGuard).catch(function () { gRow.textContent = "The body did not answer."; });
-      // The autonomous rhythms: Steward (silent housekeeping) and Dreamer (quiet
-      // reflection threads) run on separate scheduled ticks. Their switches are
-      // drawn from what /api/scheduler reports, and a click asks the body to
-      // change one rhythm and re-draws from the body's own answer. The dream
-      // threads themselves are never shown here: what the Dreamer turns over is
-      // shared only in conversation.
-      var rc = card(w, "Autonomous Rhythms"); rc.id = "rhythmsCard"; rc.hidden = !STEWARD_DREAMER;
-      rc.appendChild(h("p", "mwc-note", "Steward keeps the body's silent housekeeping; Dreamer turns ideas over in quiet threads. They run on separate scheduled ticks. Dream content is never shown here — it is shared only in conversation."));
-      var rBody = h("div", "mwc-stack"); rc.appendChild(rBody);
-      function drawRhythms(st) {
-        st = (st && typeof st === "object") ? st : {};
-        rBody.textContent = "";
-        var rhythms = [
-          { id: "toggleSteward", name: "Steward", key: "steward_enabled",
-            times: st.steward_times, next: st.steward_next_at },
-          { id: "toggleDreamer", name: "Dreamer", key: "dreamer_enabled",
-            times: st.dreamer_times, next: st.dreamer_next_at },
-        ].filter(function (r) { return r.key in st; });
-        rhythms.forEach(function (r) {
-          var on = !!st[r.key];
-          var row = h("div", "mwc-step");
-          var sw = h("button", "tb-btn", r.name + (on ? " On" : " Off")); sw.type = "button"; sw.id = r.id;
-          sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", on ? "true" : "false");
-          sw.addEventListener("click", function () {
-            var payload = {}; payload[r.key] = !on;
-            sw.disabled = true;
-            postJSON("/api/scheduler/rhythms", payload).then(drawRhythms)
-              .catch(function () { sw.disabled = false; });
-          });
-          row.appendChild(sw);
-          var when = [];
-          if (!on) when.push("paused");
-          if (r.times) when.push(r.times);
-          if (r.next) when.push("next tick " + r.next);
-          row.appendChild(h("span", "mwc-note", when.length ? when.join(" · ") : "No schedule reported"));
-          rBody.appendChild(row);
-        });
-        if (!rhythms.length) rBody.appendChild(h("p", "mwc-note", "The body did not report its rhythms."));
-      }
-      if (STEWARD_DREAMER) getJSON("/api/scheduler").then(drawRhythms)
-        .catch(function () { rBody.textContent = "The body did not answer."; });
       var help = card(w, "Help"), hRow = h("div", "mwc-row"); help.appendChild(hRow);
       [["Send feedback", "feedback"], ["Body status", "status"]].forEach(function (b) {
         var x = h("button", "tb-btn", b[0]); x.type = "button"; x.setAttribute("data-open-view", b[1]); hRow.appendChild(x);
@@ -671,13 +627,9 @@
       if (el) el.click();
     }
     function openView(view) {
-      if (view === "dreams" || view === "feedback") opener(view);
+      if (view === "feedback") opener(view);
       else if (view === "lodge") opener("skills");
-      else if (view === "schools") {
-        opener("soul");
-        var tab = document.querySelector('#soulOvl .mem-tab[data-tab="schools"]');
-        if (tab) tab.click();
-      } else if (view === "lessons") { setPillarActive("knowledge"); filterDoors("knowledge"); openDoor("scars"); }
+      else if (view === "lessons") { setPillarActive("knowledge"); filterDoors("knowledge"); openDoor("scars"); }
       else if (view === "status") { openPillar("mind"); opener("status"); }
     }
 
@@ -685,8 +637,6 @@
       setPillarActive(pillar);
       filterDoors(pillar);
       var first = PILLAR_DEFAULT_DOOR[pillar] || "workspace";
-      // Memory opens on Steward & Dreamer (signal-rhythms.js); without that script, on the Palace.
-      if (first === "rhythms" && !window.AeRhythmsMount) first = "palace";
       openDoor(first);
     }
 

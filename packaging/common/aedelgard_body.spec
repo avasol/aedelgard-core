@@ -81,14 +81,14 @@ hiddenimports = [
     # harness submodules listed explicitly — collect_submodules() only works for
     # installed packages; harness is a local directory so it returns zero results.
     # Any import inside a function body is also invisible to static analysis.
-    "harness.agent", "harness.ambient", "harness.boot", "harness.boot_healing",
+    "harness.agent", "harness.boot", "harness.boot_healing",
     "harness.cascade", "harness.compaction", "harness.compass",
     "harness.compass_navigator", "harness.compass_profile", "harness.constitution",
     "harness.crier", "harness.error_humanizer", "harness.fresh_narrative",
     "harness.graft", "harness.job_watcher", "harness.journal", "harness.keyring",
     "harness.local_approval", "harness.look", "harness.melious_discovery",
     "harness.memory", "harness.mind_sync", "harness.palace", "harness.palace_diary",
-    "harness.principles", "harness.prompt_trace", "harness.providers",
+    "harness.prompt_trace", "harness.providers",
     "harness.safety", "harness.scars",
     "harness.scheduler", "harness.stdio_guard", "harness.testimony", "harness.tls_trust", "harness.tools",
     "harness.toolshed", "harness.ui_approval", "harness.update_check",

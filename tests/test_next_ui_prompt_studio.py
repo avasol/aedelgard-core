@@ -7,23 +7,20 @@ import pytest
 def test_d1_prompt_layers_registry_order_and_locked_constitution(tmp_path):
     from harness.prompt_studio import PROMPT_LAYERS, PromptStudioStore
 
-    assert len(PROMPT_LAYERS) == 11
+    assert len(PROMPT_LAYERS) == 10
     orders = [layer["order"] for layer in PROMPT_LAYERS]
-    assert orders == list(range(1, 12))
+    assert orders == list(range(1, 11))
 
     by_id = {layer["id"]: layer for layer in PROMPT_LAYERS}
     assert by_id["constitution"]["required"] is True
     assert by_id["constitution"]["locked"] is True
     assert by_id["constitution"]["cache_block"] == "stable"
-    assert by_id["root_line"]["required"] is True
-    assert by_id["root_line"]["locked"] is True
+    assert "root_line" not in by_id
     assert by_id["daily_context"]["cache_block"] == "dynamic"
 
     store = PromptStudioStore(tmp_path)
     with pytest.raises(ValueError, match="Required"):
         store.stage_toggle("constitution", False)
-    with pytest.raises(ValueError, match="Required"):
-        store.stage_toggle("root_line", False)
 
 
 def test_d3_prompt_studio_staging_apply_discard_and_filters(tmp_path):
@@ -36,8 +33,8 @@ def test_d3_prompt_studio_staging_apply_discard_and_filters(tmp_path):
     store = PromptStudioStore(tmp_path)
     initial = store.snapshot()
     assert initial["has_staged_changes"] is False
-    assert len(initial["components"]) == 11
-    assert len(initial["assembled_stack"]) == 11
+    assert len(initial["components"]) == 10
+    assert len(initial["assembled_stack"]) == 10
     assert "does not disable underlying tool permissions" in initial["authority_warning"]
 
     # Stage exclusion of 'memory' and 'extensions'
@@ -49,15 +46,15 @@ def test_d3_prompt_studio_staging_apply_discard_and_filters(tmp_path):
 
     inc = store.list_components("included")
     exc = store.list_components("excluded")
-    assert len(inc) == 9
+    assert len(inc) == 8
     assert [c["id"] for c in exc] == ["extensions", "memory"]
-    assert [s["step"] for s in staged["assembled_stack"]] == list(range(1, 10))
+    assert [s["step"] for s in staged["assembled_stack"]] == list(range(1, 9))
 
-    # Discard reverts to all 11 included
+    # Discard reverts to all 10 included
     store.discard_changes()
     reverted = store.snapshot()
     assert reverted["has_staged_changes"] is False
-    assert len(reverted["assembled_stack"]) == 11
+    assert len(reverted["assembled_stack"]) == 10
 
     # Stage and apply persists to disk
     store.stage_toggle("memory", False)
@@ -66,7 +63,7 @@ def test_d3_prompt_studio_staging_apply_discard_and_filters(tmp_path):
     assert applied["status_label"] == "Applied"
 
     reloaded = PromptStudioStore(tmp_path).snapshot()
-    assert len(reloaded["assembled_stack"]) == 10
+    assert len(reloaded["assembled_stack"]) == 9
     excluded_ids = [c["id"] for c in reloaded["components"] if not c["included"]]
     assert excluded_ids == ["memory"]
 

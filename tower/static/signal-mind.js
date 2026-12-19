@@ -33,7 +33,6 @@
     layers: ["M12 3l9 4.5-9 4.5-9-4.5z", "M3 12l9 4.5 9-4.5", "M3 16.5L12 21l9-4.5"],
     book: ["M12 6.5c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5z", "M12 6.5v13"],
     scar: ["M5 19L19 5", "M6.5 13.5l4 4", "M10 10l4 4", "M13.5 6.5l4 4"],
-    moon: ["M15.5 4.5a7.5 7.5 0 1 0 4 12.5A6.5 6.5 0 0 1 15.5 4.5", "M3 20c3-2 5 1 8-1s4-1 6 0"],
     trash: ["M5 7h14", "M10 7V4.5h4V7", "M7 7l.8 12.5h8.4L17 7", "M10.5 11v5", "M13.5 11v5"],
     lock: ["M6.5 10.5h11a1.5 1.5 0 0 1 1.5 1.5v6.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5V12a1.5 1.5 0 0 1 1.5-1.5z", "M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"],
     check: ["M8 5H6.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H16", "M9 3.5h6v3H9z", "M9 13.5l2.2 2.2 4.3-4.7"],
@@ -158,10 +157,7 @@
     ".mi-file:hover,.mi-file:focus-visible,.mi-file[aria-current='true']{outline:none;border-color:rgba(var(--amber-rgb),.6)}",
     ".mi-view{min-width:0}",
     ".mi-view pre{margin:0;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono,ui-monospace,monospace);font-size:12px;line-height:1.55;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px}",
-    "@media (max-width:760px){.mi-browse{grid-template-columns:minmax(0,1fr)}}",
-    ".mi-moved{display:flex;align-items:center;gap:12px;flex-wrap:wrap}",
-    ".mi-moved .mi-emblem{color:var(--muted);border-color:rgba(var(--ink-rgb),.2)}",
-    ".mi-moved p{flex:1 1 240px;margin:0;font-size:12.5px;line-height:1.5;color:var(--muted)}"
+    "@media (max-width:760px){.mi-browse{grid-template-columns:minmax(0,1fr)}}"
   ].join("");
 
   function h(tag, cls, text) {
@@ -273,8 +269,8 @@
       .filter(function (l) { return l.trim() && !/^\s*(#|---)/.test(l); }).map(plain).filter(Boolean);
     sec.body.textContent = "";
     if (!lines.length) {
-      sec.sub.textContent = "No soul is written yet";
-      sec.body.appendChild(h("p", "mwc-note", "Choose a soul to give this mind a voice."));
+      sec.sub.textContent = "No persona: +0 tokens";
+      sec.body.appendChild(h("p", "mwc-note", "Pick a persona to give this mind a voice."));
       return;
     }
     sec.sub.textContent = "The soul this mind speaks from, in its own words";
@@ -478,8 +474,7 @@
 
     var identity = section("mind-identity", "soul", "Identity & voice");
     identity.el.classList.add("mi-hero");
-    if (window.AeSoulPicker) identity.tools.appendChild(button("Choose a soul", "viewSoul"));
-    identity.tools.appendChild(button("Schools of practice", "schools"));
+    if (window.AeSoulPicker) identity.tools.appendChild(button("Pick a persona", "viewSoul"));
 
     var prompt = section("mind-prompt", "layers", "Prompt");
     prompt.tools.appendChild(button("Open Prompt Studio", "viewPromptStudio"));
@@ -493,20 +488,9 @@
     var lessons = section("mind-lessons", "scar", "Lessons");
     lessons.tools.appendChild(button("Scars & grafts", "lessons"));
 
-    var moved = h("div", "mwc-card mi-moved"); moved.id = "mind-moved";
-    moved.appendChild(emblem("moon"));
-    moved.appendChild(h("p", "", "Dreams and the Steward are kept under Memory now, each with its own switch, model and spend."));
-    var go = button("Open Steward & Dreamer");
-    go.addEventListener("click", function () {
-      var tab = document.querySelector('#triadTabs [data-pillar="memory"]');
-      if (tab) tab.click();
-    });
-    moved.appendChild(go);
-
     var files = section("mind-files", "doc", "Files");
 
     [identity, prompt, skills, lessons, files].forEach(function (s) { root.appendChild(s.el); });
-    if (document.querySelector("[data-steward-dreamer=on]")) root.appendChild(moved);
     host.appendChild(root);
 
     getJSON("/api/next-ui/live").then(function (d) { drawIdentity(identity, d); }).catch(function () { silent(identity); });

@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from harness import constitution  # noqa: E402
-from harness.memory import ESSENCE, MemoryManager  # noqa: E402
+from harness.memory import MemoryManager  # noqa: E402
 from tower.app import create_tower  # noqa: E402
 
 TPL = (ROOT / "tower" / "templates" / "chat.html").read_text(encoding="utf-8")
@@ -55,7 +55,7 @@ def _mm(tmp_path):
 
 def test_articles_and_pin():
     ids = [a["id"] for a in constitution.ARTICLES]
-    assert ids == ["authority", "essence", "sovereignty", "palace_protocol", "toolbelt", "pills", "links", "skill_doctrine", "scar_doctrine", "workshop"]
+    assert ids == ["authority", "palace_protocol", "toolbelt", "pills", "links", "skill_doctrine", "scar_doctrine", "workshop"]
     h = constitution.text_hash()
     assert len(h) == 64 and int(h, 16)  # sha256 hex
     assert constitution.text_hash() == h  # stable
@@ -64,13 +64,12 @@ def test_articles_and_pin():
     assert constitution.ARTICLE_IDS == frozenset(ids)
     pills = next(a for a in constitution.ARTICLES if a["id"] == "pills")
     assert pills["text"] == constitution.PILLS
-    assert constitution.ESSENCE == ESSENCE  # one home, re-exported
 
 
 def test_palace_protocol_rides_the_stable_block(tmp_path):
     mm = _mm(tmp_path)
     text = mm.build_stable_text()
-    assert text.startswith("導 · करुणा · 誠 · 冒 · 助 · विवेक")  # opening precedes doctrine
+    assert text.startswith("# The Authority")  # the Authority precedes every article
     assert "# The Constitution — The Palace Protocol" in text
     assert "palace_search" in text  # the discipline itself, in the prompt
     # and it is there even with NO soul file at all — code-owned:
@@ -176,7 +175,7 @@ def test_api_lodge(tmp_path):
     d = r.get_json()
     assert d["constitution"]["hash"] == constitution.text_hash()
     assert [a["id"] for a in d["constitution"]["articles"]] == \
-        ["authority", "essence", "sovereignty", "palace_protocol", "toolbelt", "pills", "links", "skill_doctrine", "scar_doctrine", "workshop"]
+        ["authority", "palace_protocol", "toolbelt", "pills", "links", "skill_doctrine", "scar_doctrine", "workshop"]
     assert d["skills"][0]["slug"] == "demo-skill"
 
 

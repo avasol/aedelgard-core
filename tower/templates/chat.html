@@ -16,6 +16,7 @@
 <title>Aedelgard — your mind</title>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/aedelgard-chat.css">
+<script src="/static/chat-width.js?v=1"></script><!-- Reading | Wide | Full column width (dataset.colWidth before first paint) -->
 <link rel="stylesheet" href="/static/aedelgard-uniform.css"><!-- shared chat DNA (vendored; the same file the web app wears) -->
 <link rel="stylesheet" href="/static/tide.css"><!-- THE TIDE (T2): the chip + docked panel of the drones at work -->
 <link rel="stylesheet" href="/static/remembered.css"><!-- THE REMEMBERED CHIPS: the memories a reply drew on -->
@@ -612,7 +613,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     <button type="button" data-door="your_mind" data-pillar="mind">Identity &amp; Soul</button>
     <button type="button" data-door="prompt_studio" data-pillar="mind">Prompt Studio</button>
     <button type="button" data-door="connections" data-pillar="mind">Brain &amp; Drone</button>
-    <button type="button" data-door="rhythms" data-pillar="memory"{% if steward_dreamer %} data-steward-dreamer="on"{% endif %} hidden>{% if steward_dreamer %}Steward &amp; Dreamer{% else %}Heartbeat{% endif %}</button>
+    <button type="button" data-door="rhythms" data-pillar="memory" hidden>Heartbeat</button>
     <button type="button" data-door="shelves" data-pillar="memory" hidden>Shelves</button>
     <button type="button" data-door="palace" data-pillar="memory" hidden>Palace</button>
     <button type="button" data-door="memory" data-pillar="memory" hidden>Timeline &amp; Recall</button>
@@ -648,7 +649,8 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       <!-- ROW 2 — Show thinking | Heading (right-aligned) -->
       <button class="tb-btn think-btn" id="thinkToggle" title="Thinking — how much the mind reasons before it answers. Higher levels add output tokens on every step, so this is a cost, not a saving. Click to choose a level."><svg class="ae-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2"/></svg>Thinking <span id="thinkLevel">—</span><span class="chip-caret" aria-hidden="true">⌄</span></button>
       <div class="kf" id="headingField">
-        <a class="tb-btn" id="missionModeLink" href="#mission" style="text-decoration:none">Mission</a><button type="button" id="tideChip" hidden></button>
+        <div class="col-width-seg" id="colWidthToggle" role="group" aria-label="Conversation column width"><button type="button" class="cw-btn" data-col-width="reading" aria-pressed="false" title="Reading — a narrow, book-like column (960px)">Reading</button><button type="button" class="cw-btn" data-col-width="wide" aria-pressed="true" title="Wide — the full desktop column (84% of the pane, up to 2000px)">Wide</button><button type="button" class="cw-btn" data-col-width="full" aria-pressed="false" title="Full — use almost the whole screen (94% of the pane, up to 2800px)">Full</button></div>
+          <a class="tb-btn" id="missionModeLink" href="#mission" style="text-decoration:none">Mission</a><button type="button" id="tideChip" hidden></button>
         <label class="kf-label" for="compassDial">Heading:</label>
         <select class="compass-dial" id="compassDial" title="Heading — the open palace corridor. Change to switch the mind's focus."
                 style="display:none">
@@ -667,7 +669,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         <button type="button" class="tb-btn" id="quitBody" title="Stop the body without the tray. Use this if the menu-bar icon is missing — then relaunch from Applications.">⏻ Quit Aedelgard</button>
       </div>
     </div>
-    <div class="ephemeral" id="statusLine" role="status"><span class="sl-dot" id="slDot"></span><span id="slOnline">…</span><span aria-hidden="true">·</span><span id="slHost" title="conversation{% if steward_dreamer %}, memory, and dreams{% else %} and memory{% endif %} live on this disk — nothing leaves this machine except what you send to your chosen brain."></span><span aria-hidden="true">·</span><span id="slReady">checking…</span><span aria-hidden="true">·</span><span id="slWhose"></span><button type="button" id="slMore" aria-label="Open the status report" title="Open the status report">›</button></div>
+    <div class="ephemeral" id="statusLine" role="status"><span class="sl-dot" id="slDot"></span><span id="slOnline">…</span><span aria-hidden="true">·</span><span id="slHost" title="conversation and memory live on this disk — nothing leaves this machine except what you send to your chosen brain."></span><span aria-hidden="true">·</span><span id="slReady">checking…</span><span aria-hidden="true">·</span><span id="slWhose"></span><button type="button" id="slMore" aria-label="Open the status report" title="Open the status report">›</button></div>
 
     <!-- The unfold: on the body there is no locked state — the mind is yours. -->
     <div class="ae-menu" id="aeMenu" role="menu" aria-label="Aedelgard">
@@ -677,7 +679,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       <div class="ae-mrunes" title="導 · करुणा · 誠 · 冒 · 助 · विवेक">導 · करुणा · 誠 · 冒 · 助 · विवेक</div>
     </div>
     <!-- The cog holds setup and config only. These openers are never shown: the panels (and the Memory door) are wired to them, and each opens from its own page now. -->
-    <div id="aeOpeners" hidden><div class="ae-item" id="aspChat"><div class="ae-ico">❯</div><div class="ae-it"><b>Converse</b><span>speak with your mind — woven into memory</span></div></div><div class="ae-item" id="aspMemory"><div class="ae-ico">▦</div><div class="ae-it"><b>Memory</b><span>inspect, search, and export what your mind keeps</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspMedia" onclick="window.location.href='/media'"><div class="ae-ico">▣</div><div class="ae-it"><b>Media</b><span>everything your mind made or was given, by day</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspSoul"><div class="ae-ico">❋</div><div class="ae-it"><b>Soul</b><span>see who your mind is — and choose its schools</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspSkills"><div class="ae-ico">⚒</div><div class="ae-it"><b>Skills</b><span>procedural playbooks — and the constitution beneath them</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspScars"><div class="ae-ico">&#129657;</div><div class="ae-it"><b>Scars</b><span>gates earned by failure - and the skills they drafted, awaiting your blessing</span></div><span class="ae-soon live" id="scarBadge">live</span></div>{% if steward_dreamer %}<div class="ae-item" id="aspDreams"><div class="ae-ico">🌙</div><div class="ae-it"><b>Dreams</b><span id="dreamSub">the mind turns ideas over between conversations</span></div><span class="ae-soon live">live</span></div>{% endif %}<div class="ae-item" id="aspWorkspace" onclick="var d=document.querySelector('#mayaSidebar [data-door=mission]');if(d)d.click();"><div class="ae-ico">*</div><div class="ae-it"><b>Mission &amp; Workspace</b><span>mission, decision and agreement workspace</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspPromptStudio" onclick="var d=document.querySelector('#mayaSidebar [data-door=prompt_studio]');if(d)d.click();"><div class="ae-ico">+</div><div class="ae-it"><b>Prompt Studio</b><span>inspect and toggle prompt layers</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspFeedback"><div class="ae-ico">✉</div><div class="ae-it"><b>Feedback</b><span>report an issue, want, or thought to Aedelgard</span></div></div><div class="ae-item" id="aspStatus"><div class="ae-ico">⌖</div><div class="ae-it"><b>Status</b><span>the body testifies — brain, context, ledger, rhythms</span></div><span class="ae-soon live">live</span></div></div>
+    <div id="aeOpeners" hidden><div class="ae-item" id="aspChat"><div class="ae-ico">❯</div><div class="ae-it"><b>Converse</b><span>speak with your mind — woven into memory</span></div></div><div class="ae-item" id="aspMemory"><div class="ae-ico">▦</div><div class="ae-it"><b>Memory</b><span>inspect, search, and export what your mind keeps</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspMedia" onclick="window.location.href='/media'"><div class="ae-ico">▣</div><div class="ae-it"><b>Media</b><span>everything your mind made or was given, by day</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspSoul"><div class="ae-ico">❋</div><div class="ae-it"><b>Soul</b><span>see who your mind is</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspSkills"><div class="ae-ico">⚒</div><div class="ae-it"><b>Skills</b><span>procedural playbooks — and the constitution beneath them</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspScars"><div class="ae-ico">&#129657;</div><div class="ae-it"><b>Scars</b><span>gates earned by failure - and the skills they drafted, awaiting your blessing</span></div><span class="ae-soon live" id="scarBadge">live</span></div><div class="ae-item" id="aspWorkspace" onclick="var d=document.querySelector('#mayaSidebar [data-door=mission]');if(d)d.click();"><div class="ae-ico">*</div><div class="ae-it"><b>Mission &amp; Workspace</b><span>mission, decision and agreement workspace</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspPromptStudio" onclick="var d=document.querySelector('#mayaSidebar [data-door=prompt_studio]');if(d)d.click();"><div class="ae-ico">+</div><div class="ae-it"><b>Prompt Studio</b><span>inspect and toggle prompt layers</span></div><span class="ae-soon live">live</span></div><div class="ae-item" id="aspFeedback"><div class="ae-ico">✉</div><div class="ae-it"><b>Feedback</b><span>report an issue, want, or thought to Aedelgard</span></div></div><div class="ae-item" id="aspStatus"><div class="ae-ico">⌖</div><div class="ae-it"><b>Status</b><span>the body testifies — brain, context, ledger, rhythms</span></div><span class="ae-soon live">live</span></div></div>
   </div>
 
   <div class="stage" id="stage">
@@ -2743,7 +2745,9 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         +esc(ev.reason||'It is a destructive action on this machine.')+'</div>'
         +'<pre>'+esc(ev.command||'')+'</pre>'
         +'<div class="ac-note">unanswered requests are denied after '+(ev.timeout_minutes||30)+' minutes (fail-closed)</div>'
-        +'<button class="ac-allow">allow</button><button class="ac-deny">deny</button></div>';
+        +'<button class="ac-allow">allow</button>'
+        +(ev.recipe_name?'<button class="ac-sanctify" title="pin this exact recipe so intact runs skip the card">allow &amp; sanctify</button>':'')
+        +'<button class="ac-deny">deny</button></div>';
     }
     // The card only settles/folds once the server confirms resp.ok. On a 403
     // (non-loopback caller) or a network failure the gate is still open, so the
@@ -2763,7 +2767,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     }
     function post(allow){
       return fetch('/api/approval/'+ev.approval_id,{method:'POST',
-        headers:approvalHeaders(),body:JSON.stringify({allow:allow})});
+        headers:approvalHeaders(),body:JSON.stringify(d._sanctify?{allow:allow,sanctify:true}:{allow:allow})});
     }
     function send(allow){
       var btns=d.querySelectorAll('button');for(var i=0;i<btns.length;i++)btns[i].disabled=true;
@@ -2775,7 +2779,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         .then(function(r){
           if(r.ok){
             var oe=d.querySelector('.ac-err');if(oe&&oe.parentNode)oe.parentNode.removeChild(oe);
-            settleApprovalCard({approval_id:ev.approval_id,allowed:allow,verdict:allow?'\u2713 allowed':'\u2717 denied'});
+            settleApprovalCard({approval_id:ev.approval_id,allowed:allow,verdict:allow?(d._sanctify?'\u2713 allowed & sanctified':'\u2713 allowed'):'\u2717 denied'});
             return;
           }
           return r.text().then(function(txt){
@@ -2792,8 +2796,9 @@ body.maya-shell #missionModeLink{display:none !important}</style>
           acReenable();
         });
     }
-    d.querySelector('.ac-allow').onclick=function(){send(true);};
-    d.querySelector('.ac-deny').onclick=function(){send(false);};
+    d.querySelector('.ac-allow').onclick=function(){d._sanctify=false;send(true);};
+    d.querySelector('.ac-deny').onclick=function(){d._sanctify=false;send(false);};
+     var sq=d.querySelector('.ac-sanctify');if(sq)sq.onclick=function(){d._sanctify=true;send(true);};
      var sumEl=d.querySelector('.ac-summary');
      if(sumEl){sumEl.onclick=function(){if(!d._settled)return;d.classList.toggle('folded');var fh=d.querySelector('.ac-fold-hint');if(fh)fh.textContent=d.classList.contains('folded')?'\u25b8 details':'\u25be hide';};}
     if(dc){
@@ -3588,12 +3593,6 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     setInterval(paintDrone,5000);
   })();
 
-  // ── dreams: only the count — the screen tempts; the mind reveals ──
-  if(document.getElementById('dreamSub')) fetch('/api/dreams').then(function(r){return r.json();}).then(function(d){
-    if(d&&d.count){ var el=document.getElementById('dreamSub');
-      if(el) el.textContent='the mind has turned over '+d.count+' quiet thread'+(d.count===1?'':'s')+' — ask it about them'; }
-  }).catch(function(){});
-
   loadCascadeCounts().then(function(){ loadHistory(true); });
   refresh();
   // THE QUIET WINDOW: the only popups are notices (malfunction / urgent
@@ -4066,12 +4065,12 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     }
   }
 
-  /* ── Soul overlay — anatomy view + THE SCHOOLS switchboard ── */
+  /* ── Soul overlay — anatomy view ── */
   function _initSoulOvl(){
     var ovl=document.getElementById('soulOvl');
     if(!ovl) return;
     var trig=document.getElementById('aspSoul');
-    if(trig) trig.addEventListener('click', function(){ ovl.classList.add('open'); loadSoul(); loadSchools(); });
+    if(trig) trig.addEventListener('click', function(){ ovl.classList.add('open'); loadSoul(); });
     document.getElementById('soulClose').addEventListener('click', function(){ ovl.classList.remove('open'); });
     ovl.addEventListener('click', function(e){ if(e.target===ovl) ovl.classList.remove('open'); });
     var tabs=ovl.querySelectorAll('.mem-tab'), panes=ovl.querySelectorAll('.mem-pane');
@@ -4093,72 +4092,6 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         show(files[0]);
       }).catch(function(e){ out.textContent='error: '+e.message; });
     }
-    var box=document.getElementById('soulSchools'), note=document.getElementById('soulSchoolNote');
-    function renderSchools(mods){
-      box.innerHTML='';
-      if(!mods.length){ note.textContent='No principle modules found — drop a .md into config/principles/.'; return; }
-      mods.forEach(function(m){
-        var d=document.createElement('div'); d.className='mem-row';
-        var b=document.createElement('button'); b.className='mem-btn'+(m.enabled?' ok':'');
-        b.textContent=m.enabled?'enabled':'off'; b.style.minWidth='84px';
-        var lbl=document.createElement('div'); lbl.style.cssText='flex:1;font-size:12.5px;color:#c8bfae;align-self:center';
-        var shelf=(m.shelf==='evidenced')
-          ?'<span style="color:var(--amber)">[evidenced'+(m.grade?' \u00b7 '+m.grade:'')+']</span>'
-          :'<span style="color:var(--muted)">[experimental'+(m.grade?' \u00b7 '+m.grade:'')+']</span>';
-        lbl.innerHTML='<b style="color:var(--ink-strong)">'+m.title+'</b> '+shelf+' <span style="color:var(--muted)">('+m.name+')</span>';
-        if(m.provenance) lbl.title=m.provenance;
-        b.addEventListener('click', function(){
-          fetch('/api/soul/principles',{method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({name:m.name,enabled:!m.enabled})})
-            .then(function(r){return r.json();})
-            .then(function(d){ renderSchools((d&&d.modules)||[]); note.textContent='Woven anew — the mind practices by this from its next reply.'; })
-            .catch(function(e){ note.textContent='error: '+e.message; });
-        });
-        d.appendChild(lbl); d.appendChild(b); box.appendChild(d);
-      });
-    }
-    function loadSchools(){
-      fetch('/api/soul/principles').then(function(r){return r.json();})
-        .then(function(d){ renderSchools((d&&d.modules)||[]); note.textContent='\u2014'; })
-        .catch(function(e){ note.textContent='error: '+e.message; });
-    }
-  }
-
-  /* ── Dreams overlay — schedule and count, never content ── */
-  function _initDreamOvl(){
-    var ovl=document.getElementById('dreamOvl');
-    if(!ovl) return;
-    var out=document.getElementById('dreamOut'), timer=null;
-    function paint(d){
-      var lines=[];
-      lines.push(d.enabled ? 'dreaming: on' : 'dreaming: off');
-      lines.push('quiet threads turned over: '+(d.count||0)+(d.thread_open?' (one is open right now)':''));
-      if(d.enabled && d.next_at){
-        var t=new Date(d.next_at);
-        function tick(){
-          var ms=t-new Date();
-          var when=t.toLocaleString([],{weekday:'short',hour:'2-digit',minute:'2-digit'});
-          var cd=ms>0?(Math.floor(ms/3600000)+'h '+Math.floor(ms%3600000/60000)+'m'):'any moment now';
-          out.textContent=lines.join('\n')+'\nnext quiet thread: '+when+' \u2014 in '+cd;
-        }
-        tick(); if(timer)clearInterval(timer); timer=setInterval(tick,30000);
-      } else {
-        out.textContent=lines.join('\n');
-      }
-    }
-    var trig=document.getElementById('aspDreams');
-    if(trig) trig.addEventListener('click', function(){
-      ovl.classList.add('open');
-      fetch('/api/dreams').then(function(r){return r.json();}).then(paint)
-        .catch(function(){ out.textContent='could not read the dream state.'; });
-    });
-    document.getElementById('dreamClose').addEventListener('click', function(){ ovl.classList.remove('open'); });
-    ovl.addEventListener('click', function(e){ if(e.target===ovl) ovl.classList.remove('open'); });
-    document.getElementById('dreamAsk').addEventListener('click', function(){
-      var inp=document.getElementById('input');
-      if(inp){ inp.value='What have you been turning over in your quiet threads lately? I\u2019d like to hear about them.'; inp.focus(); }
-      ovl.classList.remove('open');
-    });
   }
 
   /* -- THE BLESSING - scars + their drafted skills, one click to bless -- */
@@ -4238,7 +4171,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     fetch('/api/scars').then(function(r){return r.json();}).then(function(d){ setBadge(((d&&d.drafts)||[]).length); }).catch(function(){});
   }
 
-  function _initHeadingCanopy(){var link=document.getElementById('missionModeLink'),can=document.getElementById('headingCanopy');if(!link||!can)return;function load(){fetch('/api/mission/canopy').then(function(r){return r.json();}).then(function(d){if(!d||!d.heading)return;document.getElementById('canopyHeadingTitle').textContent='🧭 '+d.heading.name;document.getElementById('canopyHeadingBearing').textContent=d.heading.bearing||'';var st=d.as_it_stands||{};var repos=(st.repos||[]).map(function(x){return x.slug||x.path||'';}).join(', ');document.getElementById('canopyStandsBody').textContent='Brain: '+(st.brain||'')+' · Drone: '+(st.drone||'')+' · Scars: '+(st.scars_summary||'')+' · Repos: '+repos;var go=d.as_it_is_going||{};document.getElementById('canopyWaymarks').textContent='Waymarks: '+(go.waymarks_summary||'');var evBox=document.getElementById('canopyEvents');evBox.innerHTML='';(go.events||[]).forEach(function(ev){var row=document.createElement('div');row.className='canopy-ev';row.textContent=(ev.badge?ev.badge+' · ':'')+(ev.title||'')+' — '+(ev.detail||'');evBox.appendChild(row);});var en=d.where_it_ends||{};document.getElementById('canopyEndsBody').textContent=(en.transition_hint||'')+' · Gates: '+((en.gates||[]).join(', '));}).catch(function(){});}link.addEventListener('click',function(e){if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();can.hidden=!can.hidden;link.setAttribute('aria-expanded',String(!can.hidden));if(!can.hidden)load();});var dis=document.getElementById('canopyDismissBtn');if(dis)dis.addEventListener('click',function(){can.hidden=true;link.setAttribute('aria-expanded','false');});var cls=document.getElementById('canopyCloseBtn');if(cls)cls.addEventListener('click',function(){fetch('/api/compass',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:''})}).then(function(){load();}).catch(function(){});});}function _initAspects(){ _initHeadingCanopy(); _initMemOvl(); _initSoulOvl(); _initSkillsOvl(); _initScarsOvl(); _initDreamOvl(); window._aeLocal.initChart(); window._aeLocal.initOracle(); }
+  function _initHeadingCanopy(){var link=document.getElementById('missionModeLink'),can=document.getElementById('headingCanopy');if(!link||!can)return;function load(){fetch('/api/mission/canopy').then(function(r){return r.json();}).then(function(d){if(!d||!d.heading)return;document.getElementById('canopyHeadingTitle').textContent='🧭 '+d.heading.name;document.getElementById('canopyHeadingBearing').textContent=d.heading.bearing||'';var st=d.as_it_stands||{};var repos=(st.repos||[]).map(function(x){return x.slug||x.path||'';}).join(', ');document.getElementById('canopyStandsBody').textContent='Brain: '+(st.brain||'')+' · Drone: '+(st.drone||'')+' · Scars: '+(st.scars_summary||'')+' · Repos: '+repos;var go=d.as_it_is_going||{};document.getElementById('canopyWaymarks').textContent='Waymarks: '+(go.waymarks_summary||'');var evBox=document.getElementById('canopyEvents');evBox.innerHTML='';(go.events||[]).forEach(function(ev){var row=document.createElement('div');row.className='canopy-ev';row.textContent=(ev.badge?ev.badge+' · ':'')+(ev.title||'')+' — '+(ev.detail||'');evBox.appendChild(row);});var en=d.where_it_ends||{};document.getElementById('canopyEndsBody').textContent=(en.transition_hint||'')+' · Gates: '+((en.gates||[]).join(', '));}).catch(function(){});}link.addEventListener('click',function(e){if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();can.hidden=!can.hidden;link.setAttribute('aria-expanded',String(!can.hidden));if(!can.hidden)load();});var dis=document.getElementById('canopyDismissBtn');if(dis)dis.addEventListener('click',function(){can.hidden=true;link.setAttribute('aria-expanded','false');});var cls=document.getElementById('canopyCloseBtn');if(cls)cls.addEventListener('click',function(){fetch('/api/compass',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:''})}).then(function(){load();}).catch(function(){});});}function _initAspects(){ _initHeadingCanopy(); _initMemOvl(); _initSoulOvl(); _initSkillsOvl(); _initScarsOvl();  window._aeLocal.initChart(); window._aeLocal.initOracle(); }
   if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded', _initAspects);}
   else{_initAspects();}
 </script>
@@ -4444,7 +4377,6 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     </div>
     <div class="mem-tabs">
       <div class="mem-tab on" data-tab="anatomy">who your mind is</div>
-      <div class="mem-tab" data-tab="schools">schools</div>
     </div>
     <div class="mem-body">
       <div class="mem-pane" data-pane="anatomy">
@@ -4452,30 +4384,9 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         <div class="mem-row" id="soulFiles"></div>
         <div class="mem-out" id="soulOut">Pick a file to read.</div>
       </div>
-      <div class="mem-pane" data-pane="schools" style="display:none">
-        <p class="mem-note">Principle schools &mdash; modular, switchable guidelines for how work gets done. Schools of <em>practice</em> switch freely; who your mind <em>is</em> does not. A change reaches the mind on its next reply. <b style="color:#c8bfae">Two shelves:</b> <em>evidenced</em> schools say why they work and carry a dated grade; <em>experimental</em> schools are honestly unproven &mdash; try them anyway. Hover a school for its provenance.</p>
-        <div id="soulSchools"></div>
-        <div class="mem-out" id="soulSchoolNote">&mdash;</div>
-      </div>
     </div>
   </div>
 </div>
-
-<!-- Dreams panel: the schedule, the count — never the content. -->
-{% if steward_dreamer %}<div class="mem-ovl" id="dreamOvl">
-  <div class="mem-box">
-    <div class="mem-head">
-      <b>Dreams</b>
-      <span class="mem-sub">the screen tempts; the mind reveals</span>
-      <span class="mem-x" id="dreamClose">&times;</span>
-    </div>
-    <div class="mem-body">
-      <p class="mem-note">Between conversations the mind turns ideas over in silence, filing what matters to its own memory. Dreams may <em>propose</em>; they never act. And they are deliberately not shown on this screen &mdash; they are shared in conversation, if you ask.</p>
-      <div class="mem-out" id="dreamOut">&mdash;</div>
-      <div class="mem-row"><button class="mem-btn ok" id="dreamAsk">ask the mind about its dreams</button></div>
-    </div>
-  </div>
-</div>{% endif %}
 
 <!-- THE ORACLE MODAL — /supreme (v0.25.16) -->
 <div class="oracle-ovl" id="oracleOvl">

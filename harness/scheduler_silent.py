@@ -19,7 +19,7 @@ SILENT_SENTINELS = frozenset({"[silent]", "heartbeat_ok"})
 # Channels driven by the scheduler rather than by a person. Only these may be
 # silenced by a bare sentinel: a chat reply of "[SILENT]" from a human-shaped
 # conversation must still be spoken.
-SCHEDULED_CHANNEL_IDS = frozenset({"heartbeat", "morning", "goodnight", "dead_drop"})
+SCHEDULED_CHANNEL_IDS = frozenset({"heartbeat", "morning", "goodnight", "dead_drop", "github"})
 
 # Non-Claude providers often refuse to emit 0 tokens after thinking and leak a
 # suppression artifact instead. Keep the window small so a real update that

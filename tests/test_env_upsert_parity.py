@@ -54,7 +54,7 @@ def test_env_upsert_mirrors_into_process_env(isolated_env, monkeypatch):
     not just .env on disk. Otherwise any subprocess spawned in the same
     turn (run_shell echoing $AGENT_MODEL) sees the stale boot value."""
     from tower.app import create_tower
-    from harness.constitution import ESSENCE  # noqa: F401 — force module load
+    from harness.constitution import AUTHORITY  # noqa: F401 — force module load
 
     agent = MagicMock()
     agent.memory = MagicMock()

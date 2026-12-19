@@ -210,8 +210,9 @@ def test_dehydrate_is_idempotent(tmp_path):
 
 def test_agent_wires_ingest_replay_and_rollover():
     src = (ROOT / "harness" / "agent.py").read_text(encoding="utf-8")
+    replay_src = (ROOT / "harness" / "journal_replay.py").read_text(encoding="utf-8")
     assert "ingest_content" in src
-    assert src.count("dehydrate(") >= 2        # replay + rollover carry
+    assert (src + "\n" + replay_src).count("dehydrate(") >= 2  # replay + rollover carry
 
 
 # ── §4 look by reference ───────────────────────────────────────────────

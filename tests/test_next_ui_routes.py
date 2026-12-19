@@ -67,7 +67,7 @@ def test_next_ui_mission_prompt_studio_and_evidence_endpoints(tmp_path):
 
     # Prompt studio GET & POST stage/apply + locked constitution error
     ps0 = client.get("/api/next-ui/prompt-studio").get_json()
-    assert len(ps0["components"]) == 11
+    assert len(ps0["components"]) == 10
     bad = client.post("/api/next-ui/prompt-studio", json={"action": "stage", "layer_id": "constitution", "included": False})
     assert bad.status_code == 400
 

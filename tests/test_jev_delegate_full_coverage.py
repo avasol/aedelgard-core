@@ -126,8 +126,6 @@ def test_drone_test_cmd_gate_routes_green_cmd_to_jev_in_delegate_mode(tmp_path):
     ("memory_log", {"entry": "hi"}),
     ("palace_search", {"query": "hi"}),
     ("palace_add_drawer", {"content": "hi"}),
-    ("palace_kg_query", {"subject": "x"}),
-    ("palace_diary_read", {"last_n": 3}),
     ("compass_set", {"name": "proj", "bearing": "x"}),
     ("plan", {"op": "set", "items": ["a", "b", "c"]}),
     ("notarize", {"title": "t", "body": "b"}),

@@ -34,7 +34,7 @@ MIND_SOURCES = [
     # Tower — Flask UI
     ("tower",                           "tower"),
     ("extensions_builtin",              "extensions_builtin"),
-    # Default config (SOUL.md, MEMORY.md, TOOLS.md, …)
+    # Default config (SOUL.md, MEMORY.md, …)
     ("config",                          "config"),
     # Harness entry point
     ("main.py",                         "main.py"),

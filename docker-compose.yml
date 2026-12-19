@@ -16,9 +16,11 @@ services:
     container_name: galadriel
     env_file: .env
     ports:
-      # SECURITY: the Tower UI has NO authentication. It is bound to localhost
-      # only. Do NOT change this to "8080:8080" (which listens on 0.0.0.0) on a
-      # public server — put an authenticated reverse proxy or SSH tunnel in front.
+      # SECURITY: bound to localhost only. Through a port mapping the Tower
+      # asks for its password (TOWER_PASSWORD in .env, or the generated one:
+      # docker compose exec galadriel cat /app/tower_password). Do NOT change
+      # this to "8080:8080" on a public server without TLS in front: the
+      # password would cross the network in the clear.
       - "127.0.0.1:8080:8080"
     volumes:
       - palace:/data                 # memory palace + archive (persists)

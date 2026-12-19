@@ -79,6 +79,7 @@ from .tools import TOOL_DEFINITIONS, execute_tool
 from .safety import classify_command, format_safety_notice
 from harness import ext_runtime
 from harness import adjudicator, progress_pipe, tier_routing, tool_signals
+from harness import shell_discipline
 
 log = logging.getLogger("aedelgard")
 
@@ -118,8 +119,36 @@ _DISCOVERED_CONTEXT_WINDOWS: dict = {}
 # Aedelsten's `caching` per model id ("automatic" / "explicit_unwired" / "none").
 _DISCOVERED_CACHING: dict = {}
 
-WARN_TIER_ATTENTION = "attention"  # 90%
-WARN_TIER_URGENT = "urgent"        # 95%
+# THE S1 + S2 SEAMS: harness/turn_advisories.py owns the turn advisories and
+# harness/prompt_assembly.py owns the prompt-assembly surface. Both are
+# imported here — never redefined — so every `from harness.agent import ...`
+# and every monkeypatch hook reaches the SAME function objects the seam
+# modules own.
+from .turn_advisories import (  # noqa: F401  (re-exported surface)
+    WARN_TIER_ATTENTION,
+    WARN_TIER_URGENT,
+    _build_trim_receipt,
+    _estimate_msg_tokens,
+    _format_context_warning,
+    _render_honest_stop,
+    _render_max_tokens_advisory,
+    _render_recovery_advisory,
+    _resolve_history_token_budget,
+    _resolve_max_tokens_ceiling,
+    _strip_output_limit_nudges,
+    _truncated_tool_name,
+)
+from .prompt_assembly import (  # noqa: F401  (re-exported surface)
+    _IMAGE_BLOCK_TYPES,
+    _IMAGE_LIVE_WINDOW,
+    _age_out_stale_images,
+    _attach_trailing_cache_control,
+    _build_cached_tools,
+    _current_turn_start,
+    _image_age_placeholder,
+    _is_human_message,
+    _serialize_content,
+)
 _TIER_RANK = {WARN_TIER_ATTENTION: 1, WARN_TIER_URGENT: 2}
 
 
@@ -412,6 +441,7 @@ async def call_planner(
     history: list | None = None,
     provider: str | None = None,
     model: str | None = None,
+    memory_dir=None,
 ) -> tuple[str, str]:
     """Fire a single focused call to the supreme (highest-ranked) model.
 
@@ -421,7 +451,8 @@ async def call_planner(
 
     ``provider``/``model`` let a caller (THE COMMON TONGUE's /supreme) name the
     ranked provider and model explicitly; when omitted the historical
-    scope/heuristic resolution is used unchanged.
+    scope/heuristic resolution is used unchanged. ``memory_dir`` names the
+    cost ledger the planner call is written to (none given: not ledgered).
     """
     scope = provider if provider is not None else _aedelsten_provider_scope()
     supreme = model if model is not None else _get_supreme_model()
@@ -431,7 +462,7 @@ async def call_planner(
     context_section = (
         "\n\n---\n\n## WHO YOU ARE PLANNING FOR\n\n"
         "The executor that will carry out this plan is the current body agent. "
-        "Its identity, soul, constitution, config, and coding principles follow.\n\n"
+        "Its identity, soul, constitution, and config follow.\n\n"
         + stable_context
     ) if stable_context else ""
 
@@ -505,6 +536,7 @@ async def call_planner(
             )
             usage_line = (f"input={response.usage.input_tokens} "
                           f"output={response.usage.output_tokens}")
+            ledger_row = ("anthropic", response)
         else:
             # THE DOCTRINE, WIDENED (2026-08-29): no Anthropic access at all
             # for this body (no aedk, no direct ANTHROPIC_API_KEY) — fall
@@ -525,6 +557,11 @@ async def call_planner(
             u = resp.usage
             usage_line = (f"input={getattr(u, 'input_tokens', 0)} "
                           f"output={getattr(u, 'output_tokens', 0)}")
+            ledger_row = (getattr(provider, "serving_provider_name", None)
+                          or getattr(provider, "name", "") or scope, resp)
+        if memory_dir is not None:
+            from . import cost_ledger
+            cost_ledger.record_response(memory_dir, supreme, ledger_row[0], ledger_row[1], "supreme")
         log.info(f"/supreme: plan received from {supreme} ({usage_line})")
         return plan_text, supreme
     except Exception as exc:
@@ -532,389 +569,16 @@ async def call_planner(
         return f"(planner failed: {exc})", supreme
 
 
-def _estimate_msg_tokens(msg) -> int:
-    """Rough token estimate for one API-format message.
-
-    Text: JSON length / 4 (4 chars ≈ 1 token).
-    Images: each base64 image_url / image block is counted as a FLAT
-    800 tokens regardless of actual size — the real cost is billed by
-    pixel-area by the API, but for RETENTION decisions (should this
-    message be kept?) a fixed cost avoids the pathological case where
-    a single screenshot drives the JSON-char estimate into the millions
-    and triggers an immediate trim of the entire history.
-
-    Deliberately cheap — retention decisions need the right order of
-    magnitude, not tokenizer precision. Never raises."""
-    try:
-        import json as _json, re as _re
-        # Serialize to JSON but replace base64 image data with a fixed
-        # sentinel so the char-count isn't dominated by raw image bytes.
-        raw = _json.dumps(msg, default=str)
-        # Strip base64 data URLs: "data:image/...;base64,<payload>"
-        stripped = _re.sub(r'data:image/[^;]+;base64,[A-Za-z0-9+/=]+',
-                           'IMAGE_PLACEHOLDER', raw)
-        # Also strip bare base64 blocks (Anthropic vision API format):
-        # ""data":"<long-base64>"" inside image source blocks
-        stripped = _re.sub(r'"data":\s*"[A-Za-z0-9+/=]{100,}"',
-                           '"data": "IMAGE_PLACEHOLDER"', stripped)
-        text_tokens = max(1, len(stripped) // 4)
-        # Each IMAGE_PLACEHOLDER in stripped = one image removed.
-        # Flat cost: 800 tokens ≈ medium-resolution screenshot (vision pricing).
-        image_tokens = stripped.count('IMAGE_PLACEHOLDER') * 800
-        return text_tokens + image_tokens
-    except Exception:
-        return max(1, len(str(msg)) // 4)
+# ── S1 seam: harness/turn_advisories.py ─────────────────────────────────────
+# The token estimate, the trim receipt + recovery advisory, the max_tokens
+# smaller-steps nudge, the honest stop, the transient-nudge stripper, and the
+# ceiling / budget / context-warning resolvers are imported at the top of this
+# module and re-exported by identity. Nothing is redefined here.
 
 
-def _build_trim_receipt(tag: str, batch_dir, count: int) -> dict:
-    """THE UNBROKEN THREAD (v0.21.0): a trim receipt — everything a future
-    turn needs to recover dropped content by TARGETED READ, not expedition."""
-    from pathlib import Path as _P
-    from datetime import datetime as _dt, timezone as _tz
-    now = _dt.now(_tz.utc)
-    return {
-        "tag": tag,
-        "count": count,
-        "archive_file": str(_P(batch_dir) / f"{_P(batch_dir).name}.md"),
-        "journal_day": now.strftime("%Y-%m-%d"),
-        "at": now.strftime("%H:%M UTC"),
-    }
-
-
-def _render_recovery_advisory(receipt) -> str:
-    """Render the post-trim advisory. Rich dict receipts (routine trims) name
-    exact readable paths — closing the race between trim and mine. Legacy
-    string tags (max_tokens recovery path) keep the original wording."""
-    if isinstance(receipt, dict):
-        return (
-            f"[SYSTEM:TRIM-RECEIPT] At {receipt['at']} a routine token-budget "
-            f"trim dropped {receipt['count']} earlier message(s) from this "
-            f"conversation. Their verbatim text is readable RIGHT NOW — no "
-            f"search required: (1) archive file `{receipt['archive_file']}` "
-            f"(read_file works even if mining hasn't finished); (2) journal "
-            f"day-file `memory/journal/{receipt['journal_day']}.jsonl`. Mined "
-            f"drawers (may lag by seconds) are under palace tag "
-            f"`{receipt['tag']}`. If the user references content you cannot "
-            f"see, PREFER these receipt paths over exploratory searching."
-        )
-    return (
-        f"[SYSTEM:POST-RECOVERY-ADVISORY] An earlier max_tokens "
-        f"cascade in this channel trimmed/reset the conversation. "
-        f"The pre-incident exchange was archived to the palace. "
-        f"If the user references earlier content you cannot see, "
-        f"recall it with `palace_search` — the archive is filed "
-        f"under channel tag `{receipt}`."
-    )
-
-
-def _render_max_tokens_advisory(max_tokens: int, tool_name: str = "") -> str:
-    """The smaller-steps nudge injected after a max_tokens truncation.
-
-    A max_tokens stop means the ANSWER ran long — not that the context is
-    full. The recovery is therefore behavioural, not destructive: keep the
-    history, tell the model to emit smaller steps, retry. This string is
-    delivered as a same-channel USER turn (never a system block), so the
-    frozen prefix stays byte-stable for thinking preservation + cache.
-    """
-    where = f" while emitting `{tool_name}`" if tool_name else ""
-    return (
-        f"[SYSTEM:OUTPUT-LIMIT] Your previous response was cut off at the "
-        f"output ceiling ({max_tokens} tokens){where}. The conversation is "
-        f"INTACT — nothing was lost. Continue, but emit SMALLER STEPS: patch "
-        f"instead of rewriting whole files, split large writes into several "
-        f"calls, and finish this response more compactly."
-    )
-
-
-def _truncated_tool_name(content) -> str:
-    """Best-effort name of the tool that was mid-emission when the output
-    ceiling hit — for the advisory only. '' when the truncation was text."""
-    try:
-        for b in content or []:
-            if getattr(b, "type", None) == "tool_use":
-                return getattr(b, "name", "") or ""
-    except Exception:
-        pass
-    return ""
-
-
-def _render_honest_stop(reason: str, tool_name: str = "", partial: str = "") -> str:
-    """THE HONEST STOP (2026-09-30): the reply for a stop_reason the loop cannot
-    continue from -- a provider `refusal`, or any reason it does not know.
-
-    Before this, such a stop fell through `while True` and called the API again
-    at once: the half-emitted tool_use was patched by _sanitize_tool_pairs as
-    "interrupted", the mind was never told a refusal happened (it guessed
-    max_tokens and promoted a scar on that false premise), and nothing bounded
-    the loop if the refusal repeated. Now: nothing from the stopped reply is
-    executed, nothing is retried automatically, the history is kept, and the
-    real reason is named -- to the human and, via history, to the mind.
-    """
-    where = f" while writing `{tool_name}`" if tool_name else ""
-    if reason == "refusal":
-        what = f"The provider stopped my reply with a refusal{where}."
-    else:
-        what = f"My reply ended with a stop reason I cannot continue from ({reason!r}){where}."
-    note = (
-        f"\u26a0\ufe0f *({what} Nothing from that step was executed or written, "
-        "and I did not retry it automatically. The conversation is intact. I can "
-        "rephrase or split the step, or you can tell me how to proceed.)*"
-    )
-    return f"{partial}\n\n{note}" if partial else note
-
-
-def _strip_output_limit_nudges(messages: list) -> int:
-    """Remove any injected [SYSTEM:OUTPUT-LIMIT] user turns from history.
-
-    These nudges are transient scaffolding, not conversation: left in place
-    they (a) accumulate one per retry and (b) put user turns back-to-back,
-    which Anthropic merges but stricter seams (Gemini role alternation) may
-    reject. Called before re-injecting a fresh nudge so at most ONE is ever
-    present, and on the success path once the retry has landed. Returns the
-    number removed."""
-    n = 0
-    keep = []
-    for m in messages:
-        c = m.get("content")
-        if (m.get("role") == "user" and isinstance(c, str)
-                and "[SYSTEM:OUTPUT-LIMIT]" in c):
-            n += 1
-            continue
-        keep.append(m)
-    if n:
-        messages[:] = keep
-    return n
-
-
-def _resolve_max_tokens_ceiling(model: str) -> int:
-    """The output ceiling a max_tokens recovery may escalate TO (once).
-
-    An escalation cap, not a default: the goal is that a too-tight
-    AGENT_MAX_TOKENS stops recurring without unbounded growth. Override via
-    AGENT_MAX_TOKENS_CEILING. Cross-provider safe — all our providers accept
-    well above this, and the Bedrock path clamps to its own limit anyway.
-    """
-    env = os.environ.get("AGENT_MAX_TOKENS_CEILING")
-    if env and env.isdigit():
-        return int(env)
-    return 32_000
-
-
-def _resolve_history_token_budget(context_window: int, model: str | None = None) -> int:
-    """How many estimated tokens of conversation history to KEEP.
-
-    THE MEASURED KEEP (v0.20.0): retention used to be count-based
-    (max_messages=100 every turn) — token-blind. One tool-heavy coding
-    cascade is 20-40 messages, so the working window covered ~3 turns while
-    98% of a 1M-token context sat unused, and same-day content silently left
-    the window. Retention now trims on a TOKEN budget instead.
-
-    Default 150k, override via AGENT_HISTORY_TOKEN_BUDGET. Clamped to 70% of
-    the model's context window (headroom for system prompt + tools + output)
-    and to a floor of 8192 so pathological configs cannot starve the mind.
-    THE MEASURED CEILING (harness/context_ceiling.py): with `model` and an
-    Aedelsten row, the ceiling sits under the model's price step, or at a
-    share of its real window.
-    """
-    return _context_ceiling.budget(context_window, model)[0]
-
-
-def _format_context_warning(pct: int, tier: str, tokens_used: int, window: int) -> str:
-    if tier == WARN_TIER_ATTENTION:
-        return (
-            f"📚 *Context window is at **{pct}%** "
-            f"({tokens_used:,} / {window:,} tokens). "
-            f"Still plenty sharp — but a quick `/compact` or `/new` would keep "
-            f"future turns fast and cheap.*"
-        )
-    return (
-        f"🔥 *Context window is at **{pct}%** "
-        f"({tokens_used:,} / {window:,} tokens) — nearing the cliff where "
-        f"responses risk truncation. Consider `/compact` or `/new` before the "
-        f"next exchange.*"
-    )
-
-
-def _serialize_content(content):
-    """Convert SDK ContentBlock objects to plain dicts for reliable serialization."""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        serialized = []
-        for block in content:
-            if hasattr(block, "model_dump"):
-                d = block.model_dump(exclude_none=True)
-                # Belt to the emitter's braces: an empty reply must never be
-                # PERSISTED as an empty text block either (see
-                # _strip_empty_text_blocks).
-                if isinstance(d, dict) and d.get("type") == "text" \
-                        and not str(d.get("text") or "").strip():
-                    continue
-                serialized.append(d)
-            elif isinstance(block, dict):
-                if block.get("type") == "text" \
-                        and not str(block.get("text") or "").strip():
-                    continue
-                serialized.append(block)
-            else:
-                text = str(block)
-                if text.strip():
-                    serialized.append({"type": "text", "text": text})
-        return serialized
-    if hasattr(content, "model_dump"):
-        return content.model_dump(exclude_none=True)
-    return str(content)
-
-
-def _build_cached_tools() -> list[dict]:
-    """Attach cache_control to the last tool so the tools prefix gets cached.
-
-    Cache breakpoints themselves are free — they only affect what gets
-    hashed into a cache entry. Placing one on the last tool means the
-    entire `tools` array forms its own cache prefix, which survives
-    unchanged across every call (tools never change at runtime).
-    """
-    # Stateless / no-palace mode: filter palace tools out entirely so the agent
-    # isn't offered memory it's been told to forget.
-    from .tools import visible_tool_definitions
-    defs = visible_tool_definitions()
-    if not defs:
-        return []
-    cached = [dict(t) for t in defs]
-    cached[-1] = {**cached[-1], "cache_control": {"type": "ephemeral"}}
-    return cached
-
-
-# THE FADING SIGHT: an image block living in the live thread is re-sent to the
-# API on EVERY call for the life of the conversation — a looked-at screenshot
-# costs its bytes (or its flat 800-token estimate) on every turn, long after it
-# is relevant. Beyond a small recent window, replace the payload with a short
-# text placeholder naming the attachment. The journal keeps the full record;
-# only the live thread is disciplined. Complements compaction (which strips only
-# top-level images and misses the tool-result-nested shape these tools produce).
-_IMAGE_LIVE_WINDOW = 4  # messages whose images stay live (~the last turn or two)
-_IMAGE_BLOCK_TYPES = ("image", "image_url", "input_image")
-
-
-def _image_age_placeholder(block: dict) -> dict:
-    """The honest text that replaces an aged-out image payload."""
-    src = block.get("source") or block.get("image_url") or {}
-    if isinstance(src, str):
-        media = "image"
-    else:
-        media = src.get("media_type") or src.get("type") or "image"
-    return {
-        "type": "text",
-        "text": (
-            f"[{media} seen earlier in this conversation — no longer re-sent to "
-            f"save context; the full record is retained in the journal]"
-        ),
-    }
-
-
-def _is_human_message(msg) -> bool:
-    """A user message that is not purely tool_result blocks (i.e. a real turn)."""
-    if not isinstance(msg, dict) or msg.get("role") != "user":
-        return False
-    content = msg.get("content")
-    if isinstance(content, str):
-        return True
-    if not isinstance(content, list):
-        return False
-    return any(not (isinstance(b, dict) and b.get("type") == "tool_result") for b in content)
-
-
-def _current_turn_start(messages: list) -> int:
-    """Index of the human message that opened the current turn (0 if none)."""
-    for idx in range(len(messages) - 1, -1, -1):
-        if _is_human_message(messages[idx]):
-            return idx
-    return 0
-
-
-def _age_out_stale_images(messages: list, keep_recent: int = _IMAGE_LIVE_WINDOW) -> int:
-    """Age out image payloads older than the last ``keep_recent`` messages.
-
-    Walks the message list and, for every message beyond the recent window,
-    replaces each image block — at the top level of a content list AND nested
-    inside a ``tool_result`` (where the look/generate tools put them) — with a
-    short text placeholder. Images in the most recent ``keep_recent`` messages
-    are left intact, so the mind can still see what it just looked at.
-
-    Idempotent (a replaced block is text and is skipped next time), cheap, and
-    never raises. Mutates ``messages`` in place. Returns the number of image
-    payloads aged out.
-    """
-    if not messages:
-        return 0
-    aged = 0
-    # The window is counted in MESSAGES, but one agentic turn adds two per
-    # tool round (tool_use + tool_result). Counted alone, an image the human
-    # attached THIS turn aged out after two tool calls -- mid-turn, while the
-    # mind was still working on it (2026-10-01: a field report's two Edge
-    # screenshots vanished on the 4th API call of the turn that was about them). So the
-    # cutoff never reaches past the start of the CURRENT human turn.
-    cutoff = min(max(0, len(messages) - keep_recent), _current_turn_start(messages))
-    for idx in range(cutoff):
-        msg = messages[idx]
-        if not isinstance(msg, dict):
-            continue
-        content = msg.get("content")
-        if not isinstance(content, list):
-            continue
-        for j, block in enumerate(content):
-            if not isinstance(block, dict):
-                continue
-            if block.get("type") in _IMAGE_BLOCK_TYPES:
-                content[j] = _image_age_placeholder(block)
-                aged += 1
-            elif block.get("type") == "tool_result":
-                inner = block.get("content")
-                if isinstance(inner, list):
-                    for k, ib in enumerate(inner):
-                        if isinstance(ib, dict) and ib.get("type") in _IMAGE_BLOCK_TYPES:
-                            inner[k] = _image_age_placeholder(ib)
-                            aged += 1
-    return aged
-
-
-def _attach_trailing_cache_control(messages: list) -> list:
-    """Return a shallow copy of `messages` with cache_control on the last block.
-
-    The stored `messages` list is left untouched — we only attach cache_control
-    to the version sent to the API. This way the persistent conversation
-    history in self.conversations never contains cache_control markers
-    (which would complicate serialization / history display).
-
-    If the last message's content is:
-      - a list of blocks: add cache_control to the last block (most common).
-      - a plain string: wrap it in a text block with cache_control.
-      - empty/malformed: return messages unchanged.
-    """
-    if not messages:
-        return messages
-
-    out = list(messages)
-    last = out[-1]
-    content = last.get("content")
-
-    if isinstance(content, list) and content:
-        new_content = list(content[:-1]) + [
-            {**content[-1], "cache_control": {"type": "ephemeral"}}
-        ]
-        out[-1] = {**last, "content": new_content}
-    elif isinstance(content, str):
-        out[-1] = {
-            **last,
-            "content": [
-                {
-                    "type": "text",
-                    "text": content,
-                    "cache_control": {"type": "ephemeral"},
-                }
-            ],
-        }
-    return out
+# ── S2 seam: harness/prompt_assembly.py ────────────────────────────────────
+# Block serialization, the cached-tools prefix, image aging, and the trailing
+# cache_control breakpoint are re-exported from that module by identity.
 
 
 def _dump_prompt_to_file(memory: "MemoryManager", tools: list, debug_dir: str = "debug"):
@@ -1051,7 +715,7 @@ async def ask_without_pipe(agent, text, tier) -> bool:
     return False
 
 
-async def ask_human(agent, command, tier, progress, *, reason: str | None = None, source: str | None = None) -> str:
+async def ask_human(agent, command, tier, progress, *, reason: str | None = None, source: str | None = None, card: dict | None = None) -> str:
     """ONE ASKING (SPEC_convoy5 A1.7): the mind asks one way, everywhere.
 
     Returns ``"allowed" | "denied" | "timed_out" | "failed" | "no_surface" |
@@ -1073,7 +737,7 @@ async def ask_human(agent, command, tier, progress, *, reason: str | None = None
     Fail-closed: only an explicit allow is 'allowed'.
     """
     from .channels import ChannelHub
-    from . import ui_approval
+    from . import sanctified, ui_approval
     if is_background_channel(source):
         log.info(f"⛔ Background turn ({source}) is non-interactive — no approval card for this {tier}-tier command: {command[:120]}")
         return "background_refused"
@@ -1103,7 +767,8 @@ async def ask_human(agent, command, tier, progress, *, reason: str | None = None
                 ui_approval.timeout_minutes() * 60.0,
                 _WATCHDOG_APPROVAL_TIMEOUT_SECONDS)
         # ask_everywhere is request_approval_outcome plus the hub's channels.
-        _card = {k: v for k, v in (("reason", reason), ("source", ui_approval.format_origin(source))) if v}
+        _card = sanctified.approval_card(
+            reason, ui_approval.format_origin(source), card)
         return await ui_approval.ask_everywhere(
             command, tier, emit, capable_hub, card=_card or None, **_ask_kwargs)
     if not can_ask and progress is not None:
@@ -1516,73 +1181,9 @@ class MindAgent:
             return None
 
     def _replay_journal(self):
-        """THE UNBROKEN THREAD: replay the journal into conversations so
-        history survives a restart. Roles/channels round-trip verbatim;
-        system rows are skipped (not API-sendable). Event rows are honoured
-        per channel: '[conversation cleared]' empties that channel's list and
-        a '[rollover]' event reseeds it from meta['carry']. Best-effort — a
-        corrupt day file must never block startup.
-
-        Cross-day fix (v0.21.29): journal filenames are UTC-dated
-        (datetime.now(timezone.utc)), but the previous code read only
-        date.today() — local date. On cold boot in CET the morning,
-        yesterday's late-evening conversations live in a UTC file from
-        yesterday. We now read: yesterday UTC + today UTC (both), so
-        history is never lost on an overnight restart.
-        """
-        try:
-            import datetime as _dt_mod, json as _json_mod
-            _now_utc = _dt_mod.datetime.now(_dt_mod.timezone.utc).date()
-            _yesterday_utc = (_now_utc - _dt_mod.timedelta(days=1)).isoformat()
-            _today_utc = _now_utc.isoformat()
-            _by_turn = {}  # (channel, turn) -> the rows replayed for that turn
-            for _day in (_yesterday_utc, _today_utc):
-                for _item in self.journal.read_day(_day):
-                    _role = _item.get("role")
-                    _ch   = _item.get("channel", "default")
-                    if _role == "event":
-                        _content = _item.get("content", "")
-                        if _content == "[turn rolled back]":
-                            # The live turn dropped its rows; so does replay.
-                            _rows = _by_turn.pop((_ch, (_item.get("meta") or {}).get("turn")), [])
-                            _msgs = self._get_messages(_ch)
-                            _msgs[:] = [m for m in _msgs if not any(m is r for r in _rows)]
-                        elif _content == "[conversation cleared]":
-                            self.conversations[_ch] = []
-                        elif isinstance(_content, str) and _content.startswith("[rollover]"):
-                            _carry = (_item.get("meta") or {}).get("carry")
-                            if isinstance(_carry, list):
-                                self.conversations[_ch] = list(_carry)
-                        continue
-                    if _role not in ("user", "assistant"):
-                        continue
-                    _content = _item.get("content", "")
-                    # Content stored as JSON string for multimodal — try to
-                    # restore the list so the API receives the right shape.
-                    if isinstance(_content, str) and _content.startswith("["):
-                        try:
-                            _content = _json_mod.loads(_content)
-                        except Exception:
-                            pass
-                    # THE REFERENCE: old inline media becomes references so a
-                    # replay never re-sends base64. Failure keeps the original.
-                    try:
-                        from . import media as _media
-                        _content, _ = _media.dehydrate(
-                            self.memory.memory_dir, _content, "replay")
-                    except Exception:
-                        pass
-                    _msg = {"role": _role, "content": _content}
-                    self._get_messages(_ch).append(_msg)
-                    _turn = (_item.get("meta") or {}).get("turn")
-                    if _turn:
-                        _by_turn.setdefault((_ch, _turn), []).append(_msg)
-            _counts = {k: len(v) for k, v in self.conversations.items()}
-            if _counts:
-                log.info("Journal replay: restored %s",
-                         ", ".join(f"{ch}:{n}" for ch, n in _counts.items()))
-        except Exception as _e:
-            log.warning("Journal replay failed (non-fatal): %s", _e)
+        """S5 delegate → harness.journal_replay.replay_journal (THE UNBROKEN THREAD)."""
+        from . import journal_replay as _journal_replay
+        return _journal_replay.replay_journal(self)
 
     def _trim_history(
         self,
@@ -1631,7 +1232,14 @@ class MindAgent:
             budget, hard_cap = getattr(self, "history_token_budget", 150_000), getattr(self, "history_max_messages", 1000)
             sizes = [_estimate_msg_tokens(m) for m in messages]
             from . import compaction as _compaction
-            sizes, total = _compaction.maybe_auto_compact_for_trim(messages, sizes, sum(sizes), budget, _estimate_msg_tokens)
+            _before = sum(sizes)
+            sizes, total = _compaction.maybe_auto_compact_for_trim(messages, sizes, _before, budget, _estimate_msg_tokens)
+            if total != _before:   # the history was rewritten: say so in the record
+                try:
+                    self.journal.append("event", "[context auto-compacted]", channel=channel_id,
+                                        meta={"tokens_before": _before, "tokens_after": total})
+                except Exception as e:
+                    log.warning(f"Auto-compact: journal event failed: {e}")
             if total <= budget and len(messages) <= hard_cap:
                 return
             # THE MEASURED CEILING: cut DEEP, to the low-water mark, so the next
@@ -1726,148 +1334,41 @@ class MindAgent:
 
     def _prepare_fallback_history(self, provider, model, history, *, system, tools,
                                   max_tokens, channel_id):
-        """Estimated pre-dispatch guard; never split a tool exchange to fit."""
-        resolver = getattr(self, "capacity_resolver", None)
-        capacity = (resolver(model, provider.name) if resolver else
-                    _resolve_context_window(model, provider.name))
-        fixed = _estimate_msg_tokens(system) + _estimate_msg_tokens(tools) + max_tokens
-        hard_available = capacity - fixed - 1024
-        available = min(_resolve_history_token_budget(capacity, model), hard_available)
-        if available <= 0:
-            raise ValueError("Destination context cannot accommodate fixed prompt and output allowance")
-        from harness import inflight as _inflight
-        sizes = [_estimate_msg_tokens(m) for m in history]
-        # FIT ONCE PER RUNG (THE MEASURED CEILING): while the history up to the
-        # last cut is unchanged, reuse it, so every call of the turn reads the same
-        # cached prefix instead of a front that moves on each call.
-        memo = self.__dict__.setdefault("_ladder_cuts", {})
-        key = (channel_id, getattr(provider, "name", None), model)
-        held = memo.get(key)
-        if (held and held[0] < len(history) and sum(sizes[held[0]:]) <= hard_available
-                and _context_ceiling.fingerprint(history[:held[0] + 1]) == held[1]):
-            return history[held[0]:]
-        total = sum(sizes)
-        soft = available if total <= available else _context_ceiling.low_water(available)
-        cut, prepared = _inflight.fit_fallback_history(
-            history, sizes, soft, hard_available, _contains_tool_result
-        )
-        memo.pop(key, None)
-        if cut:
-            self._stage_fallback_archive(history[:cut], channel_id)
-            if len(prepared) == len(history) - cut:
-                memo[key] = (cut, _context_ceiling.fingerprint(history[:cut + 1]))
-            log.info("Ladder fit (%s %s): ~%d -> ~%d est. tokens (ceiling %d, low-water %d), "
-                     "cut %d message(s)", getattr(provider, "name", "?"), model, total,
-                     sum(_estimate_msg_tokens(m) for m in prepared), available, soft, cut)
-        return prepared
+        """S3 delegate → harness.history_archive.prepare_fallback_history."""
+        from . import history_archive as _history_archive
+        return _history_archive.prepare_fallback_history(
+            self, provider, model, history, system=system, tools=tools,
+            max_tokens=max_tokens, channel_id=channel_id)
 
     def _record_fallback_capacity(self, provider, model):
-        """Publish capacity only for the provider that actually answered."""
-        resolver = getattr(self, "capacity_resolver", None)
-        capacity = resolver(model, provider.name) if resolver else _resolve_context_window(model, provider.name)
-        self.context_window = capacity
-        self.history_token_budget = _resolve_history_token_budget(capacity, model)
+        """S3 delegate → harness.history_archive.record_fallback_capacity."""
+        from . import history_archive as _history_archive
+        return _history_archive.record_fallback_capacity(self, provider, model)
 
     def _stage_fallback_archive(self, dropped: list, channel_id: str | None) -> None:
-        """PURE: remember a slice to archive IF the forthcoming call lands.
-
-        Called from `_prepare_fallback_history`, which runs per rung attempt of
-        every API call — writing durable memory here is the I-017 wound. The
-        write happens in `_flush_fallback_archive`, on success only.
-        """
-        if not dropped or channel_id is None:
-            return
-        try:
-            identity = hashlib.sha256(
-                json.dumps(dropped, sort_keys=True, default=str).encode("utf-8")
-            ).hexdigest()
-        except Exception:
-            identity = None
-        self._fallback_archive_stage[channel_id] = (identity, list(dropped))
+        """S3 delegate → harness.history_archive.stage_fallback_archive (PURE)."""
+        from . import history_archive as _history_archive
+        return _history_archive.stage_fallback_archive(self, dropped, channel_id)
 
     def _flush_fallback_archive(self, channel_id: str | None) -> None:
-        """Commit a staged slice once a call has LANDED. At most once per prefix.
-
-        Idempotent on (channel, prefix identity): the same dropped prefix is
-        never archived twice, however many API calls re-derive it.
-        """
-        if channel_id is None:
-            return
-        staged = self._fallback_archive_stage.pop(channel_id, None)
-        if not staged:
-            return
-        identity, dropped = staged
-        if identity is not None:
-            seen = self._fallback_archived.setdefault(channel_id, set())
-            if identity in seen:
-                return
-            # Bounded: a long-lived channel must not accumulate identities
-            # forever. Prefixes at the ceiling are few and stable, so a cap
-            # this high never loses a live one in practice.
-            if len(seen) >= 256:
-                seen.clear()
-            seen.add(identity)
-        self._archive_trim_slice(dropped, channel_id)
+        """S3 delegate → harness.history_archive.flush_fallback_archive."""
+        from . import history_archive as _history_archive
+        return _history_archive.flush_fallback_archive(self, channel_id)
 
     def _on_fallback_success(self, provider, model, channel_id: str | None = None) -> None:
-        """A rung answered: publish its capacity, then commit the staged archive."""
-        self._record_fallback_capacity(provider, model)
-        self._flush_fallback_archive(channel_id)
+        """S3 delegate → harness.history_archive.on_fallback_success."""
+        from . import history_archive as _history_archive
+        return _history_archive.on_fallback_success(self, provider, model, channel_id)
 
     def _archive_trim_slice(self, dropped: list, channel_id: str | None) -> None:
-        """Archive the slice of messages about to be dropped by routine trim.
-
-        The trim-path name for :meth:`_archive_dropped_slice`, which owns the
-        automated-channel guard so every dropped-slice caller shares it.
-        """
-        self._archive_dropped_slice(channel_id, dropped)
+        """S3 delegate → harness.history_archive.archive_trim_slice."""
+        from . import history_archive as _history_archive
+        return _history_archive.archive_trim_slice(self, dropped, channel_id)
 
     def _archive_dropped_slice(self, channel_id: str | None, dropped: list) -> None:
-        """Archive a dropped message slice, unless the channel is automated.
-
-        Mirrors the max_tokens recovery path: fire-and-forget palace archive
-        of the dropped slice, plus a post-recovery advisory so a later turn
-        knows the lost exchange is recallable via palace_search. Automated
-        channels (drone/heartbeat/reflection/steward and their trim_/413/
-        max_tokens_ wrappers) are skipped — no archive task, no receipt tag,
-        since archive_conversation would refuse them anyway and a receipt
-        pointing at a directory that is never written is a dangling promise.
-        Never raises — archiving must not break trimming.
-        """
-        if not dropped:
-            return
-        tag = f"trim_{channel_id or 'default'}"
-        try:
-            from . import palace
-            excluded = palace.is_excluded_archive_channel(tag)
-        except Exception as e:
-            log.warning(f"Routine trim: palace archive queue failed: {e}")
-            palace, excluded = None, True
-        if not excluded:
-            try:
-                snapshot = list(dropped)  # defensive copy before del
-                batch_dir = palace.plan_archive_dir(tag)
-                asyncio.create_task(palace.archive_conversation(
-                    tag, snapshot, batch_dir=batch_dir, keep_readable=True))
-                if channel_id is not None:
-                    # Rich receipt: recovery by targeted read, not expedition.
-                    self._post_recovery_archive_tag[channel_id] = \
-                        _build_trim_receipt(tag=tag, batch_dir=batch_dir,
-                                            count=len(snapshot))
-                log.info(
-                    f"Routine trim: queued palace archive of {len(snapshot)} "
-                    f"dropped message(s) (channel={channel_id}, tag={tag})"
-                )
-            except Exception as e:
-                log.warning(f"Routine trim: palace archive queue failed: {e}")
-        # TRIM MARKER: write a visible event into the journal so the chat UI
-        # can render a divider at the exact point context left the window.
-        try:
-            self.journal.append("event", "[context trimmed]",
-                                channel=channel_id,
-                                meta={"trim_count": len(dropped)})
-        except Exception as e:
-            log.warning(f"Routine trim: journal event failed: {e}")
+        """S3 delegate → harness.history_archive.archive_dropped_slice."""
+        from . import history_archive as _history_archive
+        return _history_archive.archive_dropped_slice(self, channel_id, dropped)
 
     def _hard_reset(self, messages: list, user_message: str | list):
         """Nuclear option: clear conversation and start fresh with the user message.
@@ -1879,96 +1380,14 @@ class MindAgent:
         log.warning("Hard reset: cleared entire conversation, re-seeded with original user message")
 
     async def _maybe_warn_context(self, response, channel_id: str):
-        """Nudge the user toward /compact or /new when input context crosses
-        90% or 95% of the model's context window. One nudge per tier crossing
-        per channel; dropping below 90% clears the tracker so future crossings
-        re-fire. Silent no-op if no callback is wired up.
-        """
-        if not self.context_warning_callback or self.context_window <= 0:
-            return
-
-        usage = getattr(response, "usage", None)
-        if usage is None:
-            return
-
-        tokens = (
-            getattr(usage, "input_tokens", 0) or 0
-        ) + (
-            getattr(usage, "cache_read_input_tokens", 0) or 0
-        ) + (
-            getattr(usage, "cache_creation_input_tokens", 0) or 0
-        )
-        if tokens <= 0:
-            return
-
-        pct = int(100 * tokens / self.context_window)
-
-        if pct >= 95:
-            new_tier = WARN_TIER_URGENT
-        elif pct >= 90:
-            new_tier = WARN_TIER_ATTENTION
-        else:
-            # Below threshold — reset so future crossings re-warn
-            self._last_warn_tier.pop(channel_id, None)
-            return
-
-        last = self._last_warn_tier.get(channel_id)
-        if last is not None and _TIER_RANK[new_tier] <= _TIER_RANK[last]:
-            # Already warned at this tier (or a higher one) — stay quiet
-            return
-
-        self._last_warn_tier[channel_id] = new_tier
-        msg = _format_context_warning(pct, new_tier, tokens, self.context_window)
-        try:
-            await self.context_warning_callback(channel_id, msg)
-            log.info(f"Context warning fired ({new_tier}, {pct}%) for channel {channel_id}")
-        except Exception as e:
-            log.warning(f"Context warning callback failed: {e}")
+        """S4 delegate → harness.turn_warnings.maybe_warn_context."""
+        from . import turn_warnings as _turn_warnings
+        return await _turn_warnings.maybe_warn_context(self, response, channel_id)
 
     async def _maybe_warn_output_ceiling(self, response, channel_id: str):
-        """Warn when output_tokens repeatedly comes within 100 of max_tokens.
-
-        Two consecutive near-ceiling outputs is the usual precursor to the
-        max_tokens recovery cascade (trim → trim → hard_reset). Firing the
-        warning gives the user a chance to /compact or steer toward brevity
-        BEFORE the cascade starts eating conversation history. Silent no-op
-        if no callback is wired up.
-        """
-        if not self.context_warning_callback or self.max_tokens <= 0:
-            return
-        usage = getattr(response, "usage", None)
-        if usage is None:
-            return
-        out = getattr(usage, "output_tokens", 0) or 0
-        if out == 0:
-            return
-
-        near_ceiling = out >= (self.max_tokens - 100)
-        streak = self._output_ceiling_streak.get(channel_id, 0)
-
-        if not near_ceiling:
-            # Any response comfortably below the ceiling resets the streak
-            self._output_ceiling_streak.pop(channel_id, None)
-            return
-
-        streak += 1
-        self._output_ceiling_streak[channel_id] = streak
-
-        # Fire the nudge exactly once per streak, at 2.
-        if streak == 2:
-            msg = (
-                f"⚠️ **Output-ceiling streak.** Two responses in a row hit near "
-                f"the `max_tokens` ceiling ({out}/{self.max_tokens}). "
-                f"A third near-ceiling response will start the recovery cascade "
-                f"(trim → trim → hard reset), which archives to the palace but "
-                f"breaks conversational flow. Consider `/compact` now, or steer "
-                f"the agent toward more concise responses."
-            )
-            try:
-                await self.context_warning_callback(channel_id, msg)
-                log.info(f"Output-ceiling warning fired for channel {channel_id} (streak={streak}, out={out})")
-            except Exception as e:
-                log.warning(f"Output-ceiling warning callback failed: {e}")
+        """S4 delegate → harness.turn_warnings.maybe_warn_output_ceiling."""
+        from . import turn_warnings as _turn_warnings
+        return await _turn_warnings.maybe_warn_output_ceiling(self, response, channel_id)
 
     def _log_usage(self, response, channel_id=None, prefix_fp=None):
         """Log token usage fields so caching behavior is observable.
@@ -2990,8 +2409,8 @@ class MindAgent:
                         log.warning("knock policy: withheld %s on %s", tool_name, channel_id)
 
                     # THE ASKING, factored (SPEC_convoy5 A1.7): one routing for every red gate.
-                    async def _ask(text, tier):
-                        return (await ask_human(self, text, tier, progress, source=channel_id)) == "allowed"
+                    async def _ask(text, tier, card=None):
+                        return (await ask_human(self, text, tier, progress, source=channel_id, card=card)) == "allowed"
 
                     _own_verdict = {"decision": "allow", "tier": "green", "reason": None}
                     _ask_approval_cb = None
@@ -3018,6 +2437,9 @@ class MindAgent:
                             _dcount = adjudicator.record_denial(_sess_key)
                             denial = f"{_adj_reason} Command: {command}{adjudicator.format_denial_breaker_suffix(_dcount)}"
                             _own_verdict = {"decision": "blocked", "tier": "deny", "reason": denial}
+                        elif tier != "defcon" and (_disc := shell_discipline.check_for_memory(
+                                command, self.memory.memory_dir, tier=tier)):
+                            _own_verdict = {"decision": "blocked", "tier": "deny", "reason": _disc}
                         elif tier in ("red", "defcon"):
                             _own_verdict = {"decision": "require_approval", "tier": tier, "reason": _adj_reason}
 
@@ -3050,8 +2472,7 @@ class MindAgent:
 
                     elif tool_name == "run_command":
                         async def _exec_run_command():
-                            from harness import reflex_arc
-                            from harness import extensions
+                            from harness import extensions, reflex_arc, sanctified
                             from harness.tools import _run_shell
                             _ldir = self.memory.memory_dir / "command_ledger"
                             _name = tool_input.get("name", "")
@@ -3078,15 +2499,11 @@ class MindAgent:
                                     adjudicate=self._adjudicate_step,
                                 )
                             _cdir = reflex_arc.commands_dir(self.memory.memory_dir)
-                            return await reflex_arc.run_recipe(
-                                _cdir, _ldir,
-                                _name,
+                            return await sanctified.run_local_recipe(
+                                self.memory.memory_dir, _ldir, _name,
                                 tool_input.get("args") or {},
-                                run_step=_run_shell,
-                                ask=_ask,
-                                os_key=reflex_arc.os_key(),
-                                adjudicate=self._adjudicate_step,
-                            )
+                                run_step=_run_shell, ask=_ask,
+                                adjudicate=self._adjudicate_step, commands_dir=_cdir)
                         _exec_tool_cb = _exec_run_command
 
                     elif tool_name in ("write_file", "edit_file"):
@@ -3414,6 +2831,10 @@ class MindAgent:
                 messages=[{"role": "user", "content":
                            "Distill this conversation:\n\n" + transcript}],
             )
+            from . import cost_ledger
+            cost_ledger.record_response(
+                getattr(getattr(self, "memory", None), "memory_dir", None),
+                self.model, self._serving_vendor()[0], resp, "compress")
             summary = "".join(getattr(b, "text", "") for b in resp.content
                               if getattr(b, "type", "") == "text").strip()
         except Exception as e:

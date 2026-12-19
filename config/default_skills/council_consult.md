@@ -1,9 +1,9 @@
 ---
 name: council_consult
-version: 2.0
+version: 2.1
 origin: procedure
 status: active
-description: Consult an independent frontier model from another vendor slot (anthropic, gemini, openai, mistral, berget, nebius, melious) via the council_consult tool for an adversarial second opinion.
+description: Consult an independent frontier model from another vendor's slot via the council_consult tool for an adversarial second opinion.
 ---
 
 # Skill: The Council (`council_consult`)
@@ -17,7 +17,7 @@ Mid-conversation, when a decision, architecture, security boundary, or claim gen
 Do **not** invoke for routine questions that local code inspection, tests, or Palace search already answer.
 
 ## Mechanism (`harness/council.py` & `council_consult`)
-`ADVISOR_SLOTS = ("anthropic", "gemini", "openai", "mistral", "berget", "nebius", "melious")`
+- The available slots are named in the tool's `advisor` parameter; a slot works only when its key is in the keyring.
 - Uses the operator's own keys sealed in `local-keyring.enc` and selects the top reasoning model for each slot via Aedelsten (`COUNCIL_MODEL_<SLOT>` overrides if set).
 - The advisor sees **only** the `question` and optional `context` passed in the tool call—never the conversation thread, Palace, or `SOUL.md`.
 

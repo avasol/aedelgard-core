@@ -273,9 +273,9 @@ def primary_accepts_model(provider, model_id) -> bool:
     return provider_accepts_model(provider, model_id)
 
 
-# The channels a rhythm may run on its own model: the two silent rhythms
-# (harness/steward_dreamer.py) plus the heartbeat tick.
-_RHYTHM_CHANNELS = frozenset({"steward", "reflection", "heartbeat"})
+# The channels a rhythm may run on its own model: the heartbeat tick
+# (heartbeat_model in scheduler_state.json).
+_RHYTHM_CHANNELS = frozenset({"heartbeat"})
 
 
 def rhythm_model(agent, channel_id) -> str | None:
@@ -393,10 +393,19 @@ def resolve_turn_route(agent, origin, channel_id, user_message, *, env=None):
     base_model = getattr(agent, "model", None)
     base_thinking = _agent_thinking(agent)
 
-    # A rhythm's own model (chosen on the Memory screen) outranks the tier env.
-    picked = rhythm_model(agent, channel_id)
-    if picked and _label(channel_id) == "steward":
-        return picked, None  # housekeeping on a small model: no thinking budget
+    # A channel's own brain (harness/channel_models.py), e.g. a casual Discord
+    # room on a cheaper model, outranks the tier env and the legacy rhythm
+    # pick: it is the choice the user made last. Like a rhythm's pick, only the
+    # primary provider may run it; otherwise the channel keeps the brain.
+    from .channel_models import model_for as _channel_model
+    picked = _channel_model(agent, channel_id, environ)
+    if picked and not primary_accepts_model(getattr(agent, "provider", None), picked):
+        picked = None
+
+    # A rhythm's legacy own model (agent.rhythm_models) is the fallback for a
+    # channel the Tower was not given a model for; it also outranks the env.
+    if not picked:
+        picked = rhythm_model(agent, channel_id)
 
     prefix = "AGENT_" + tier.upper()
     requested_model = picked or _env_value(environ, prefix + "_MODEL")

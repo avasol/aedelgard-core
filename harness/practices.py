@@ -26,8 +26,8 @@ The flags (front matter, ``key: value``; settings live on the practice)
     spend_cap_usd_month  the most it may spend in a calendar month; a
                  practice without a cap never runs
     persona      steward (the bookkeeper's office) | mind (the mind's own voice)
-    results      log | palace | diary: where what it finds is kept (every run
-                 is in the run log either way)
+    results      log | palace | diary: where what it finds is kept (diary is
+                 the daily log; every run is in the run log either way)
     objective    the person's objective it answers, in their words
     touches      what it may read or change, in plain words
 
@@ -50,10 +50,47 @@ import json
 import logging
 import re
 import threading
-from datetime import date, datetime, time
+import time as _time
+from datetime import date, datetime, time, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 log = logging.getLogger("aedelgard.practices")
+
+try:
+    CET = ZoneInfo("Europe/Stockholm")
+except Exception:
+    # Windows/minimal builds may lack the IANA tz db (no `tzdata`): anchor the
+    # times to UTC rather than crash the launch.
+    log.warning("Europe/Stockholm tz unavailable; falling back to UTC")
+    CET = timezone.utc
+
+# The Steward's office (persona: steward): introduced by its own short persona,
+# without the mind's identity, its project context or its extensions. It keeps
+# what it needs to check the books: lessons, long-term memory, body truths, the
+# skill index and the daily log. The Constitution rides every turn.
+STEWARD_PERSONA = (
+    "# The Steward\n\n"
+    "You are the Steward of this Aedelgard body. This is a separate office "
+    "from the mind that converses with its person: you are its bookkeeper and "
+    "auditor. You have no voice to develop and nothing to express. You check, "
+    "count, compare and record, and you report in plain figures.\n\n"
+    "You act under the same Constitution and the same lessons as the mind, "
+    "and with the same tools. You never speak to the person. You never touch "
+    "the mind's identity files. When a matter needs judgement rather than "
+    "checking, you file a note for the mind and leave it.\n\n"
+    "Your office runs strictly non-interactively, at green tier only. There is "
+    "nobody on the other end of a tick to approve anything, and you never page "
+    "the operator. Any action above green — any red- or DEFCON-gated step — is "
+    "refused automatically; when you meet one, file a palace note and move "
+    "on.\n\n"
+    "You never touch keyring, credential or secret material: no reading, "
+    "stat'ing, listing or inspecting local-keyring.enc, .local-keyring-secret, "
+    ".env, token files or SSH/AWS keys. Seals and vaults mean the notarized "
+    "Mission documents, not secret storage."
+)
+STEWARD_SHAPE = {"exclude": ("soul", "extensions", "project_context", "armory_index"),
+                 "persona": STEWARD_PERSONA}
 
 CHANNEL_PREFIX = "practice:"
 MAX_BYTES = 65536
@@ -374,8 +411,8 @@ def _release(pid: str) -> None:
 
 _RESULT_LINES = {
     "log": "Keep what you find in your reply: its first lines go into the run log the person reads.",
-    "palace": "File what is worth keeping with palace_add_drawer (palace_kg_add for a fact), then say in a line what you filed.",
-    "diary": "If something is worth keeping, write it with palace_diary_write in your own voice, then say in a line what you kept.",
+    "palace": "File what is worth keeping with palace_add_drawer, then say in a line what you filed.",
+    "diary": "If something is worth keeping, write it to today's daily log with memory_log in your own voice, then say in a line what you kept.",
 }
 
 
@@ -405,10 +442,46 @@ def prompt(practice: dict) -> str:
 
 
 def _shape(practice: dict):
-    if practice["persona"] != "steward":
-        return None
-    from .steward_dreamer import PROMPT_SHAPES
-    return PROMPT_SHAPES["steward"]
+    return STEWARD_SHAPE if practice["persona"] == "steward" else None
+
+
+async def send_agent_silent(scheduler, prompt: str, channel_id: str, shape=None) -> str:
+    """Run a prompt for its side effects only and return what the mind said.
+
+    Nothing is spoken to any channel. ``shape`` (the Steward's office, or None
+    for the mind's own prompt) rides this turn alone.
+    """
+    from . import memory as _memory
+    from .agent import watchdog_progress
+    from .scheduler import _agent_deadline
+
+    shaped = _memory.PROMPT_SHAPE.set(shape)
+    try:
+        clock = {"t": None}
+
+        # An ACTIVITY WATCHDOG, not a human surface: it only feeds
+        # `_agent_deadline` (I-015), and marks the turn surface-less so a red
+        # gate fail-closes at once instead of waiting on a card nobody sees.
+        def _beat(*a, **k):
+            clock["t"] = _time.monotonic()
+        _beat = watchdog_progress(_beat)
+
+        resp = await _agent_deadline(
+            scheduler.agent.respond(prompt, channel_id=channel_id, progress=_beat,
+                                    origin="system"),
+            f"silent turn [{channel_id}]",
+            activity=lambda: clock["t"])
+        if resp is None:
+            log.warning(f"Practice [{channel_id}] DID NOT COMPLETE — abandoned by the "
+                        f"watchdog; its turn was dropped.")
+            return ""
+        log.info(f"Practice [{channel_id}] complete")
+        return resp or ""
+    except Exception as e:
+        log.exception(f"Practice [{channel_id}] error: {e}")
+        return ""
+    finally:
+        _memory.PROMPT_SHAPE.reset(shaped)
 
 
 async def run(scheduler, practice: dict, data_root, why: str = "scheduled") -> dict:
@@ -438,7 +511,6 @@ async def _run_claimed(scheduler, practice: dict, data_root, why: str) -> dict:
     if before >= practice["spend_cap_usd_month"]:
         return log_run(data_root, pid, "skipped",
                        f"Spend cap reached: ${before:.2f} of ${practice['spend_cap_usd_month']:.2f} this month.")
-    from .steward_dreamer import send_agent_silent
     if practice["model"]:
         _MODELS[channel] = practice["model"]
     try:
@@ -470,7 +542,6 @@ def due(practices: list, state: dict, now: datetime) -> list:
 
 async def loop(scheduler, data_root):
     """Once a minute: run each ticked practice whose slot has come, one at a time."""
-    from .steward_dreamer import CET
     try:
         await asyncio.sleep(BOOT_GRACE_SEC)
         while True:

@@ -4,9 +4,8 @@ Covers:
 1. tower/static/next-ui-client.js — live fetch() client for /api/next-ui/* endpoints
 2. harness/request_inspector_hook.py — live turn-assembly hook into RequestInspector & PromptStudioStore
 3. harness/livery_picker.py — Track G3 Livery L4/L5/UI-6 skin picker, communal sha256 provenance & WCAG contrast guard
-4. harness/discord_whose_move.py — Track G4 Discord 4-part whose-move surface (⏳->✅ reaction, DM status, footer chip, typing cadence)
 5. harness/index_zero_welcome.py — Track G6 Temporal-Index-Zero welcome card & live SQLite/log sediment strata counter
-6. harness/architect_benchmark.py — Track E5 One-Turn Architect contract validator & single-agent vs architect benchmark comparator
+6. harness/mission_contract.py — Track E5 mission contract validator
 """
 from __future__ import annotations
 
@@ -92,25 +91,6 @@ def test_drone3_livery_picker_l4_l5_ui6_skins_and_communal_import(tmp_path):
     assert imported["contrast_ratio"] >= 4.5
 
 
-def test_drone4_discord_whose_move_four_surfaces():
-    from harness.discord_whose_move import format_discord_whose_move
-    from harness.workspace_evidence import ActivityLeaseRegistry
-
-    reg = ActivityLeaseRegistry()
-    idle = format_discord_whose_move(reg.snapshot(now=100.0))
-    assert idle["reaction"] == "✅"
-    assert idle["typing"] is False
-    assert "Your move" in idle["footer_chip"]
-    assert "Ready" in idle["dm_status"]
-
-    reg.acquire("discord", "turn-42", ttl_sec=60, now=100.0)
-    reg.heartbeat("discord", "turn-42", seq=3, ttl_sec=60, now=105.0)
-    busy = format_discord_whose_move(reg.snapshot(now=110.0))
-    assert busy["reaction"] == "⏳"
-    assert busy["typing"] is True
-    assert "working" in busy["footer_chip"].lower() or "mind" in busy["footer_chip"].lower()
-    assert busy["typing_refresh_seconds"] == 8
-
 
 def test_drone5_index_zero_welcome_and_live_sqlite_sediment(tmp_path):
     from harness.index_zero_welcome import inspect_mind_sediment
@@ -139,8 +119,8 @@ def test_drone5_index_zero_welcome_and_live_sqlite_sediment(tmp_path):
     assert "2 KG facts" in s1["badge_label"]
 
 
-def test_drone6_architect_benchmark_validator_and_comparator():
-    from harness.architect_benchmark import compare_architect_runs, validate_mission_contract
+def test_drone6_mission_contract_validator():
+    from harness.mission_contract import validate_mission_contract
 
     valid_contract = {
         "goal": "Prepare the next release",
@@ -167,11 +147,3 @@ def test_drone6_architect_benchmark_validator_and_comparator():
     bad_res = validate_mission_contract(bad_contract)
     assert bad_res["valid"] is False
     assert len(bad_res["errors"]) >= 3
-
-    cmp_res = compare_architect_runs(
-        single_agent={"tokens": 48000, "usd": 0.42, "repairs": 3, "latency_sec": 95.0},
-        architect={"tokens": 19000, "usd": 0.14, "repairs": 0, "latency_sec": 38.0},
-    )
-    assert cmp_res["winner"] == "architect"
-    assert cmp_res["usd_saved"] == pytest.approx(0.28)
-    assert cmp_res["repairs_delta"] == -3

@@ -57,6 +57,10 @@ def test_the_built_in_shelves_carry_the_steward_and_the_dreamer_unticked(tmp_pat
     assert books["times"] == ["10:00", "16:00"] and books["spend_cap_usd_month"] == 1.0
     assert "aedelgard-shelves/dreamer/free-play" in found
     assert "aedelgard-shelves/dreamer/architecture-image" in found
+    audit = found["aedelgard-shelves/steward/audit-the-stable-block"]
+    assert audit["problems"] == [] and audit["persona"] == "steward"
+    assert audit["days"] == ["mon"] and audit["spend_cap_usd_month"] == 0.5
+    assert "never edits the prompt" in audit["what"] and "read only" in audit["touches"]
     state = pr.read_state(tmp_path)
     assert all(pr.tick_state(p, state) == "unticked" for p in found.values())
 
@@ -145,7 +149,7 @@ def _fake_silent(monkeypatch, seen):
         seen.append({"prompt": prompt, "channel": channel_id, "shape": shape,
                      "model": tier_routing.rhythm_model(scheduler.agent, channel_id)})
         return "Bin: 3 files, 2 MB."
-    monkeypatch.setattr("harness.steward_dreamer.send_agent_silent", fake)
+    monkeypatch.setattr("harness.practices.send_agent_silent", fake)
 
 
 def _sched():
@@ -282,7 +286,7 @@ def test_concurrent_run_of_same_practice_is_skipped_without_clearing_model(tmp_p
                 await release.wait()
             return "done"
 
-        monkeypatch.setattr("harness.steward_dreamer.send_agent_silent", fake_silent)
+        monkeypatch.setattr("harness.practices.send_agent_silent", fake_silent)
         t1 = asyncio.create_task(pr.run(_sched(), p1, tmp_path))
         await started.wait()
 
@@ -319,7 +323,7 @@ def test_in_flight_lock_releases_after_error(tmp_path, monkeypatch):
     async def boom(scheduler, prompt, channel_id, shape=None):
         raise RuntimeError("transient error")
 
-    monkeypatch.setattr("harness.steward_dreamer.send_agent_silent", boom)
+    monkeypatch.setattr("harness.practices.send_agent_silent", boom)
     with pytest.raises(RuntimeError, match="transient error"):
         asyncio.run(pr.run(_sched(), p, tmp_path))
     assert pr.is_running(p["id"]) is False

@@ -1,4 +1,5 @@
 .env
+tower_password
 __pycache__/
 *.pyc
 *.pyo

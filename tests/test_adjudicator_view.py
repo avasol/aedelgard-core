@@ -16,6 +16,7 @@ import pytest
 
 from harness import adjudicator_view as av
 from harness.safety import classify_command
+from _tower_login import log_in
 
 
 def _row(decision, reasons, *, tier="red", mode="delegate", ago_s=60, cmd="rm -rf build", **assess):
@@ -99,6 +100,7 @@ def test_the_routes_read_freely_and_switch_only_from_this_machines_browser(root,
     j = c.get("/api/adjudicator").get_json()
     assert j["mode"] == "delegate" and j["switch_allowed"] is True
     origin = {"Origin": "http://localhost"}
+    log_in(c, monkeypatch)   # past the Tower login, the switch still refuses another device
     assert c.post("/api/adjudicator/mode", json={"mode": "shadow"}).status_code == 403          # no Origin: not a browser
     assert c.post("/api/adjudicator/mode", json={"mode": "shadow"}, headers=origin,
                   environ_base={"REMOTE_ADDR": "192.168.1.20"}).status_code == 403              # another device

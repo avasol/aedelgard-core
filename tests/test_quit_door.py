@@ -10,6 +10,7 @@ Run: python -m pytest tests/test_quit_door.py -q
 from unittest.mock import patch
 
 from tower.app import create_tower
+from _tower_login import log_in
 
 
 def _client(tmp_path, monkeypatch):
@@ -22,6 +23,7 @@ def _client(tmp_path, monkeypatch):
 def test_quit_is_refused_from_a_non_loopback_caller(tmp_path, monkeypatch):
     """A page on the internet must never be able to stop a user's body."""
     c = _client(tmp_path, monkeypatch)
+    log_in(c, monkeypatch, "8.8.8.8")   # past the Tower login, quit still answers loopback only
     with patch("threading.Thread") as T:
         r = c.post("/api/quit", environ_base={"REMOTE_ADDR": "8.8.8.8"})
     assert r.status_code == 403

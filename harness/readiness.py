@@ -1,6 +1,6 @@
 """UI-1 · THE LIVE STATUS LINE — the body's own readiness check (pure).
 
-``check`` answers one honest question: is memory, are the dreams (the
+``check`` answers one honest question: is memory, is the scheduler (its
 scheduler's rhythms), are the tools, and is the disk holding the data root
 actually ready right now? It never raises: a check whose inputs explode
 reports ``"check failed"`` and moves on, because the caller is a status line
@@ -30,7 +30,7 @@ try:
 except Exception:
     DISK_WARN_PCT = 85
 
-_NAMES = ("memory", "dreams", "tools", "disk")
+_NAMES = ("memory", "scheduler", "tools", "disk")
 
 # ── I-061: the readiness poll must not re-load HNSW on every tick ────────────
 # `/api/readiness` polls every 20s. Reloading the HNSW segment metadata on an
@@ -365,15 +365,8 @@ def _memory(palace_path, palace_off: bool) -> dict:
     return _entry("memory", True, f"palace readable ({n} drawers)")
 
 
-def _rhythms_name() -> str:
-    """'dreams' while Steward & Dreamer are switched on; otherwise the check is
-    named for what it measures, the scheduler (heartbeat, wakes, crons)."""
-    from .steward_dreamer import switched_on
-    return "dreams" if switched_on() else "scheduler"
-
-
-def _dreams(scheduler) -> dict:
-    name = _rhythms_name()
+def _scheduler(scheduler) -> dict:
+    name = "scheduler"
     # A missing scheduler is a legitimate "not running", not a failure.
     if scheduler is None:
         return _entry(name, False, "rhythms not running")
@@ -418,7 +411,7 @@ def _disk(data_root, disk_usage) -> dict:
 
 def check(palace_path, palace_off: bool = False, scheduler=None,
           tool_defs=None, data_root=None, disk_usage=None) -> dict:
-    """Return ``{"ready", "checks", "summary"}`` — checks in memory/dreams/tools/disk
+    """Return ``{"ready", "checks", "summary"}`` — checks in memory/scheduler/tools/disk
     order. This function never raises."""
     if tool_defs is None:
         tool_defs = []
@@ -427,14 +420,14 @@ def check(palace_path, palace_off: bool = False, scheduler=None,
     try:
         checks = [
             _memory(palace_path, palace_off),
-            _dreams(scheduler),
+            _scheduler(scheduler),
             _tools(tool_defs),
             _disk(data_root, disk_usage),
         ]
     except Exception:
         # Belt-and-braces: the individual checks already guard themselves, but
         # the status line must be able to trust this call unconditionally.
-        checks = [_entry(_rhythms_name() if n == "dreams" else n, False, "check failed")
+        checks = [_entry(n, False, "check failed")
                   for n in _NAMES]
     failing = [c for c in checks if not c["ok"]]
     ready = not failing

@@ -2,9 +2,10 @@
  * THE OPEN DOOR — a warning strip when this Tower is served off-host over
  * plain HTTP (GET /api/tower/exposure, tower/exposure_routes.py).
  *
- * The Tower has no login of its own. Opening it to a network is the
- * operator's choice and keeps working; the page just says plainly what that
- * means. The strip can be hidden, but only until the next load. Loaded like
+ * Off-host, the Tower asks for its password (tower/login_routes.py), but a
+ * password over plain HTTP crosses the network in the clear. Opening it to a
+ * network is the operator's choice and keeps working; the page just says
+ * plainly what that means. The strip can be hidden, but only until the next load. Loaded like
  * every other signal-<name>.js (tower/next_ui.py signal_scripts), so chat.html
  * is untouched. Every string lands through textContent, never as markup.
  */
@@ -33,14 +34,16 @@
     var head = document.createElement("b");
     head.textContent = "This Tower is open to the network over plain HTTP. ";
     text.appendChild(head);
-    text.appendChild(document.createTextNode(
-      "It answers at " + d.reached_as + " with no login, so anyone who can reach that address can run turns " +
-      "with shell access and read what passes here. For one machine, keep "));
+    text.appendChild(document.createTextNode(d.auth
+      ? "It answers at " + d.reached_as + " behind a password, but the password and everything after it " +
+        "cross the network unencrypted, so anyone on the path can read them or reuse the login. For one machine, keep "
+      : "It answers at " + d.reached_as + " with no login, so anyone who can reach that address can run turns " +
+        "with shell access and read what passes here. For one machine, keep "));
     var code = document.createElement("code");
     code.textContent = "TOWER_HOST=127.0.0.1";
     text.appendChild(code);
     text.appendChild(document.createTextNode(
-      " and reach it through an SSH tunnel. To share it on purpose, put TLS and a login in front of it."));
+      " and reach it through an SSH tunnel. To share it on purpose, put TLS in front of it."));
     bar.appendChild(text);
     var hide = document.createElement("button");
     hide.type = "button";

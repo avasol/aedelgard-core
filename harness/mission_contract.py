@@ -197,3 +197,20 @@ class MissionStore:
         ]
         self._save()
         return self._mission
+
+
+def validate_mission_contract(contract: dict) -> dict:
+    errors = []
+    if not contract.get("goal", "").strip():
+        errors.append("goal is empty")
+    if not contract.get("decision", {}).get("authority_note", "").strip():
+        errors.append("decision.authority_note is empty")
+    if not contract.get("agreement", {}).get("outcome", "").strip():
+        errors.append("agreement.outcome is empty")
+    cap = contract.get("agreement", {}).get("spending_limit", {}).get("cap", 0)
+    if cap <= 0:
+        errors.append("spending_limit.cap must be > 0")
+    for check in contract.get("agreement", {}).get("completion_checks", []):
+        if check.get("passed") and not check.get("artifact_ref", "").strip():
+            errors.append(f"completion_check {check.get('id')} passed but artifact_ref is empty")
+    return {"valid": len(errors) == 0, "errors": errors}

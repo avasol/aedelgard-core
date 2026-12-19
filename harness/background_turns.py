@@ -59,6 +59,7 @@ FOREGROUND = {
     "wake": "Wake",
     "drone": "Drone",
     "dead_drop": "Dead drop",
+    "github": "GitHub",
 }
 
 # Discord reaches us as the bare channel name, a `discord:...` suffix, or a raw

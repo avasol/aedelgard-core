@@ -55,17 +55,20 @@ def test_the_identity_card_opens_the_gallery_of_stock_souls():
     ids, text = ids_text
     assert errors == []
     stock = [t["id"] for t in client.get("/api/soul/gallery").get_json()["templates"]]
-    assert ids == stock
+    assert ids == stock + ["own"]             # the grown soul is shown as "Your own"
     assert "Galadriel" in text
-    assert "Prompt Studio" in text           # where to go for no personality at all
+    assert "Pick a persona" in text and "Nothing added" in text   # None comes first, with its line
 
 
 def test_picking_a_soul_previews_it_then_writes_it_and_keeps_the_old_one():
     def fn(page):
         page.locator("#soulPicker .sp-card[data-id='galadriel']").click()
+        hidden = page.locator("#spPreview").is_hidden()
+        page.locator("#spView").click()                  # the SOUL.md text opens on request
         preview = page.locator("#spPreview").inner_text()
         page.locator("#spUse").click()
         page.wait_for_selector("#soulPicker .sp-arch")
+        assert hidden
         return preview, page.locator("#spNote").inner_text(), page.locator("#soulPicker").inner_text()
     ((preview, note, text), errors, _), root, _ = _open(fn)
     assert errors == []
@@ -98,3 +101,33 @@ def test_the_picker_fits_a_phone():
         return page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
     (fits, errors, _), _, _ = _open(fn, viewport=(390, 844))
     assert errors == [] and fits
+
+
+def test_none_empties_the_soul_and_the_grown_one_shows_as_your_own_card_until_then():
+    def fn(page):
+        own = page.locator("#soulPicker .sp-card[data-id='own']").count()
+        page.locator("#soulPicker .sp-card[data-id='none']").click()
+        preview = page.locator("#spSide").inner_text()
+        page.locator("#spUse").click()
+        page.wait_for_selector("#soulPicker .sp-card[data-id='none'][aria-current=true]")
+        return own, preview, page.locator("#spNote").inner_text(), page.locator("#soulPicker .sp-card[data-id='own']").count()
+    ((own_before, preview, note, own_after), errors, _), root, _ = _open(fn)
+    assert errors == []
+    assert own_before == 1 and own_after == 0
+    assert "Nothing is added to the prompt" in preview
+    assert "+0 tokens" in note
+    assert (root / "config" / "SOUL.md").read_text(encoding="utf-8") == ""
+    assert list((root / "soul_archive").glob("*.md"))[0].read_text(encoding="utf-8") == GROWN
+
+
+def test_how_tokens_work_explains_the_cached_prefix_and_every_card_has_its_art():
+    def fn(page):
+        before = page.locator("#spExplain").is_hidden()
+        page.locator("#spHow").click()
+        page.wait_for_function("[...document.querySelectorAll('#soulPicker .sp-card img')].every(i => i.complete)")
+        broken = page.evaluate("[...document.querySelectorAll('#soulPicker .sp-card img')].filter(i => !i.naturalWidth).length")
+        return before, page.locator("#spExplain").inner_text(), broken, page.locator("#soulPicker .sp-card img").count()
+    ((before, explain, broken, imgs), errors, _), _, client = _open(fn)
+    assert errors == []
+    assert before and "cached prefix at marginal cost" in explain and "full price" in explain
+    assert imgs == len(client.get("/api/soul/gallery").get_json()["templates"]) + 1 and broken == 0

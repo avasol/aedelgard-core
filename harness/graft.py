@@ -126,13 +126,19 @@ def _naked_user_prompt(scar: dict, evidence: list[str]) -> str:
 async def _draft(system: str, user: str) -> str:
     from .providers import make_provider
     provider = make_provider()
+    model = os.environ.get("AGENT_MODEL", "claude-opus-4-6")
     resp = await provider.complete(
-        model=os.environ.get("AGENT_MODEL", "claude-opus-4-6"),
+        model=model,
         max_tokens=DRAFT_MAX_TOKENS,
         system=[{"type": "text", "text": system}],
         tools=[],
         messages=[{"role": "user", "content": user}],
     )
+    from . import cost_ledger
+    cost_ledger.record_response(
+        _scars._memory_dir(), model,
+        getattr(provider, "serving_provider_name", None) or getattr(provider, "name", ""),
+        resp, "graft")
     return "".join(
         b.text for b in resp.content if getattr(b, "type", "") == "text"
     ).strip()

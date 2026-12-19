@@ -15,6 +15,7 @@ import pytest
 from harness import keyring as kr
 from harness.safety import classify_command
 from tower.app import create_tower
+from _tower_login import log_in
 
 OPENAI = "sk-proj-reveal-hardening-secret-9876543210"
 AEDK = "aedk_live_hardening_secret_00112233445566778899"
@@ -90,8 +91,9 @@ def test_keychain_reveal_requires_valid_reveal_token(hardened_body):
     assert "no-store" in r_ok.headers.get("Cache-Control", "")
 
 
-def test_get_aedk_requires_token_loopback_same_origin_and_no_store(hardened_body):
+def test_get_aedk_requires_token_loopback_same_origin_and_no_store(hardened_body, monkeypatch):
     app, client = hardened_body
+    log_in(client, monkeypatch)   # past the Tower login, /api/aedk still answers this machine only
     token = app.config.get("REVEAL_TOKEN")
     assert isinstance(token, str) and len(token) >= 24
 

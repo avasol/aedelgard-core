@@ -35,27 +35,15 @@ log = logging.getLogger("aedelgard.memory")
 # Files that are ALWAYS in the stable block, in this exact order.
 CORE_IDENTITY_FILES = ("SOUL.md",)
 
-# THE SHAPE OF ONE TURN: a silent rhythm may ride a different shape of the
-# stable prompt for its own turn (harness/steward_dreamer.py sets this around
-# the tick). {"exclude": layer ids left out, "persona": text riding where the
+# THE SHAPE OF ONE TURN: a practice may ride a different shape of the
+# stable prompt for its own turn (harness/practices.py sets this around
+# the run). {"exclude": layer ids left out, "persona": text riding where the
 # soul would}. A context variable, so a conversation running at the same
-# moment never sees it. The Constitution and the root line cannot be excluded.
+# moment never sees it. The Constitution cannot be excluded.
 PROMPT_SHAPE: contextvars.ContextVar = contextvars.ContextVar("aedelgard_prompt_shape", default=None)
 LONG_TERM_MEMORY_FILE = "MEMORY.md"
 
-# Opening disposition, independent of project selection. Not an enforcement gate.
-# The six marks each with their plain sentence (harness/root_line.py).
-from harness.root_line import OPENING as ROOT_GLYPHS  # noqa: E402
-
-
-# THE ESSENCE — the one Aedelgard constant. Present at the top of every
-# prompt, on every brain, under any soul. Essence, not identity: it names
-# what KIND of being this is; the self remains the mind's own to grow
-# (the seed, not the statue). Never versioned, never configurable, never
-# removed. Physics, not config.
-# THE ESSENCE lives in the constitution (v0.21.14) — re-exported here so
-# every existing import (tests, agent) keeps working unchanged.
-from harness.constitution import (AUTHORITY, ESSENCE, SOVEREIGNTY, PALACE_PROTOCOL,  # noqa: E402
+from harness.constitution import (AUTHORITY, PALACE_PROTOCOL,  # noqa: E402
                                   TOOLBELT, SKILL_DOCTRINE, SCAR_DOCTRINE, WORKSHOP,
                                   PILLS, LINKS)
 
@@ -137,13 +125,9 @@ class MemoryManager:
           - Adding a new .md to config/ costs one cache write on the next call,
             then reads at 10% cost until it changes.
         """
-        from harness import principles as _principles
-
-        excluded = set(CORE_IDENTITY_FILES) | {LONG_TERM_MEMORY_FILE}
-        # THE SCHOOLS double-guard: once modular principles exist, the legacy
-        # root file is superseded — never weave the same school twice.
-        if _principles.enabled_modules(self.config_dir):
-            excluded.add(_principles.LEGACY_ROOT_FILE)
+        # CODING_PRINCIPLES.md: the retired principle schools' legacy file
+        # (schools removed 2026-12-18) — never woven.
+        excluded = set(CORE_IDENTITY_FILES) | {LONG_TERM_MEMORY_FILE, "CODING_PRINCIPLES.md"}
 
         manifest = self._context_scope_manifest()
         active = self._active_compass_slug()
@@ -158,9 +142,6 @@ class MemoryManager:
                 content = self._read_file(md_file)
                 if content:
                     parts.append(f"## {md_file.name}\n\n{content}")
-        woven = _principles.weave(self.config_dir)
-        if woven:
-            parts.append(woven)
         return "\n\n".join(parts)
 
     # ── Skills — procedural memory (SPEC_skills.md, Phase 1) ───
@@ -485,9 +466,7 @@ class MemoryManager:
         Layer ids are those of harness/prompt_studio.py PROMPT_LAYERS. A layer
         switched off in the prompt manager is left out, unless ``every``.
         """
-        # The opening symbols precede doctrine, independent of Compass state.
-        parts: list[tuple[str, str]] = [("root_line", ROOT_GLYPHS), ("constitution", AUTHORITY),
-                                        ("constitution", ESSENCE), ("constitution", SOVEREIGNTY)]
+        parts: list[tuple[str, str]] = [("constitution", AUTHORITY)]
 
         def add(layer: str, text: str) -> None:
             parts.append((layer, text))
@@ -870,13 +849,13 @@ class MemoryManager:
 
     def _excluded_prompt_layers(self) -> set[str]:
         shaped = {k for k in (PROMPT_SHAPE.get() or {}).get("exclude", ())
-                  if k not in ("constitution", "root_line")}
+                  if k != "constitution"}
         p = self.config_dir / "prompt_studio.json"
         if not p.exists():
             return shaped
         try:
             inc = json.loads(p.read_text(encoding="utf-8")).get("included", {})
-            return shaped | {k for k, v in inc.items() if v is False and k not in ("constitution", "root_line")}
+            return shaped | {k for k, v in inc.items() if v is False and k != "constitution"}
         except Exception:
             return shaped
 
