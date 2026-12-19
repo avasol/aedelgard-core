@@ -42,6 +42,11 @@ CORE_IDENTITY_FILES = ("SOUL.md",)
 # moment never sees it. The Constitution cannot be excluded.
 PROMPT_SHAPE: contextvars.ContextVar = contextvars.ContextVar("aedelgard_prompt_shape", default=None)
 LONG_TERM_MEMORY_FILE = "MEMORY.md"
+# THE CORE (2026-12-19): a small mind-owned file that rides every turn even when
+# Long-term memory is switched off — who the person is, the armoury, the active
+# track. Hard-capped so it can never regrow into MEMORY.md.
+CORE_FILE = "CORE.md"
+CORE_MAX_BYTES = 2048
 
 from harness.constitution import (AUTHORITY, PALACE_PROTOCOL,  # noqa: E402
                                   TOOLBELT, SKILL_DOCTRINE, SCAR_DOCTRINE, WORKSHOP,
@@ -127,7 +132,7 @@ class MemoryManager:
         """
         # CODING_PRINCIPLES.md: the retired principle schools' legacy file
         # (schools removed 2026-12-18) — never woven.
-        excluded = set(CORE_IDENTITY_FILES) | {LONG_TERM_MEMORY_FILE, "CODING_PRINCIPLES.md"}
+        excluded = set(CORE_IDENTITY_FILES) | {LONG_TERM_MEMORY_FILE, CORE_FILE, "CODING_PRINCIPLES.md"}
 
         manifest = self._context_scope_manifest()
         active = self._active_compass_slug()
@@ -599,10 +604,35 @@ class MemoryManager:
         if armoury:
             add("armory_index", armoury)
 
+        # THE CORE rides last in the stable block: the mind edits its active
+        # track often, and a change here re-writes only this tail of the cache.
+        core = self._core_text()
+        if core:
+            add("core", core)
+
         if every:
             return parts
         off = self._excluded_prompt_layers()
         return [piece for piece in parts if piece[0] not in off]
+
+    def _core_text(self) -> str:
+        """config/CORE.md as a prompt layer, cut at CORE_MAX_BYTES; '' if absent."""
+        content = (self._read_file(self.config_dir / CORE_FILE) or "").strip()
+        if not content:
+            return ""
+        raw = content.encode("utf-8")
+        if len(raw) > CORE_MAX_BYTES:
+            if getattr(self, "_core_warned", None) != len(raw):
+                self._core_warned = len(raw)  # once per size, not every turn
+                log.warning("config/%s is %d bytes, over its %d-byte cap; only the "
+                            "first %d bytes ride the prompt. Trim it.",
+                            CORE_FILE, len(raw), CORE_MAX_BYTES, CORE_MAX_BYTES)
+            content = (raw[:CORE_MAX_BYTES].decode("utf-8", errors="ignore").rstrip()
+                       + f"\n\n[CORE.md is {len(raw)} bytes, over its {CORE_MAX_BYTES}-byte "
+                       "cap: the rest was cut. Trim it.]")
+        return ("# Core — config/CORE.md (yours to keep current; hard cap "
+                f"{CORE_MAX_BYTES} bytes; config/MEMORY.md is the long archive, "
+                f"read it on demand)\n\n{content}")
 
     def _context_scope_manifest(self) -> dict:
         """Load config/context_scope.json; missing or corrupt fails open."""

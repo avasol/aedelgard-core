@@ -13,7 +13,7 @@
   "use strict";
 
   var HUES = { tools: 215, constitution: 36, scars: 8, soul: 328, extensions: 268,
-               memory: 190, project_context: 158, body_truths: 96, skills_index: 232, armory_index: 20,
+               memory: 190, project_context: 158, body_truths: 96, skills_index: 232, armory_index: 20, core: 48,
                heading: 60, wake_up: 176, first_run: 300, daily_context: 204, clock: 0 };
   /* Cache series colors are livery-independent on purpose: a semantic green for
      reads can never collide with the violet write bars, whatever the skin does

@@ -101,6 +101,15 @@ PROMPT_LAYERS = (
     },
     {
         "order": 10,
+        "id": "core",
+        "title": "Core",
+        "required": False,
+        "locked": False,
+        "cache_block": "stable",
+        "source": "config/CORE.md",
+    },
+    {
+        "order": 11,
         "id": "daily_context",
         "title": "Daily context",
         "required": False,
@@ -122,11 +131,11 @@ OPTIONAL_LAYERS = tuple(layer["id"] for layer in PROMPT_LAYERS if not layer["req
 QUICKSETS = (
     {"id": "raw", "title": "Raw", "layers": (),
      "summary": "The constitution and the root line. Nothing else."},
-    {"id": "persona", "title": "Persona", "layers": ("soul",),
-     "summary": "Raw, plus identity and voice."},
+    {"id": "persona", "title": "Persona", "layers": ("soul", "core"),
+     "summary": "Raw, plus identity and voice and the core."},
     {"id": "working", "title": "Working",
-     "layers": ("scars", "soul", "extensions", "body_truths", "skills_index", "armory_index"),
-     "summary": "Persona, plus lessons, extensions, body truths, skills and commands. No memory, no daily log."},
+     "layers": ("scars", "soul", "extensions", "body_truths", "skills_index", "armory_index", "core"),
+     "summary": "Persona, plus lessons, extensions, body truths, skills, commands and the core. No memory, no daily log."},
     {"id": "full", "title": "Full", "layers": OPTIONAL_LAYERS,
      "summary": "Every layer."},
 )

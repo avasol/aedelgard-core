@@ -1,14 +1,12 @@
 {
-  "version": "1.30.0-mind",
-  "name": "Plain constitution, 19 tools, GitHub wake & clean core",
-  "codename": "Plain constitution, 19 tools, GitHub wake & clean core",
-  "date": "2026-12-18",
-  "summary": "Trims the constitution and toolbelt to 19 core tools, adds optional GitHub PR watch wakes (off by default), removes Steward/Dreamer and unused modules, refreshes untouched stock files atomically on boot, and defaults shell discipline off.",
+  "version": "1.30.1-mind",
+  "name": "Core block, clean L1 & bounded daily context",
+  "codename": "Core block, clean L1 & bounded daily context",
+  "date": "2026-12-19",
+  "summary": "Adds an optional always-loaded Core block (config/CORE.md, 2 KB cap), keeps L1 recent palace notes free of pill lines and duplicate titles, and caps yesterday's digest plus marathon daily logs so prompt context stays lean and stable.",
   "lines": [
-    "Plain constitution trims the stable prompt block (~11.8k -> ~7.5k chars) and simplifies stock MEMORY.md (#96).",
-    "Toolbelt narrows to 19 core tools, retiring overlapping KG/diary/wake_up/thread_close tools (#96).",
-    "Removes Steward, Dreamer, and test-only dead modules (-5,234 net lines) and archives build specs (#96).",
-    "Atomically refreshes untouched stock files on boot, prioritizes per-channel heartbeat model selection, and defaults shell discipline off (#96).",
-    "GitHub wake (off by default) lets a watched PR wake the mind on new comments, reviews, and failed checks via webhook or poll with a monthly cap (#97)."
+    "Core block (config/CORE.md) rides every turn with a 2 KB cap for live operator/self notes (#98).",
+    "L1 recent palace summary strips trailing [[options: ...]] pill lines and drops near-duplicate titles (#98).",
+    "Yesterday's daily digest is capped at 30 lines / 4,000 chars and long today logs compact gracefully without growing past budget (#99)."
   ]
 }

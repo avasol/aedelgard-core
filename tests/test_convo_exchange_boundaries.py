@@ -206,3 +206,22 @@ async def test_archive_conversation_uses_exchange_extract_mode_and_writes_transc
     assert "> What port does Tower listen on?" in written
     assert "## user" not in written
     assert "## assistant" not in written
+
+
+def test_transcript_leaves_out_the_replys_pill_line():
+    """The pill line is the reply's buttons: filed, a long answer's last chunk
+    became a drawer holding only the pills. Tool output keeps its text."""
+    transcript = palace._format_conversation_transcript(
+        "tower",
+        [
+            {"role": "user", "content": "ship it?"},
+            {"role": "assistant", "content": "Suite is green.\n\n[[options: Merge | Wait]]"},
+            {"role": "user", "content": "[[options: A | B]]"},
+            {"role": "assistant", "content": "[[options: Only | Buttons]]"},
+        ],
+        "2026-12-19T10:00:00",
+    )
+    assert "Suite is green." in transcript
+    assert "Merge | Wait" not in transcript
+    assert "Only | Buttons" not in transcript
+    assert "> [[options: A | B]]" in transcript  # the human's words stay verbatim

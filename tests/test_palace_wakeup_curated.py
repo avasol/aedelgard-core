@@ -283,3 +283,34 @@ def test_palace_worker_uses_curated_l1_when_chroma_db_exists(tmp_path, capsys, m
     captured = capsys.readouterr()
     assert "Worker subprocess curated L1 output." in captured.out
     assert "No identity configured" not in captured.out
+
+
+def test_curated_l1_drops_pill_lines_and_repeated_texts(tmp_path):
+    """A pills-only drawer is buttons, not memory; one diary text filed under two
+    rooms rides once (field: 4 of 9 L1 lines were pills, 2 were the same diary)."""
+    from harness import palace_wakeup
+
+    palace_dir = tmp_path / "palace"
+    _create_chroma_db(
+        palace_dir,
+        [
+            {"id": 10, "room": "general", "source_file": "a.md",
+             "doc": "Diary: closed the garden month, two receipts wait for Tester."},
+            {"id": 11, "room": "technical", "source_file": "b.md",
+             "doc": "Diary:  closed the GARDEN month,  two receipts wait for Tester."},
+            {"id": 12, "room": "general", "source_file": "c.md",
+             "doc": "[[options: Release | Fix | Go UI-2]]"},
+            {"id": 13, "room": "general", "source_file": "d.md",
+             "doc": "**[[options: Yes | No]]**"},
+            {"id": 14, "room": "general", "source_file": "e.md",
+             "doc": "Patched the gate and ran the suite.\n\n[[options: Merge | Wait]]"},
+        ],
+    )
+
+    text = palace_wakeup.build_curated_l1(palace_dir)
+    lines = text.splitlines()[1:]
+    assert "options:" not in text
+    assert "- [general] Patched the gate and ran the suite." in lines
+    assert sum("closed the" in line.lower() for line in lines) == 1
+    assert "- [technical] Diary: closed the GARDEN month, two receipts wait for Tester." in lines
+    assert len(lines) == 2

@@ -1999,8 +1999,9 @@ def create_tower(agent, scheduler=None) -> Flask:
 
     @app.route("/api/model", methods=["POST"])
     def api_model_set():
-        """Switch the brain. Pass {"id": "<model-id>"}. Persists to .env
-        (AGENT_MODEL) and swaps agent.model live — effective on the next turn.
+        """Switch the brain. Pass {"id": "<model-id>"}. Persists to the keyring
+        (the boot authority; a local ring's .env AGENT_MODEL mirror is stripped,
+        never written) and swaps agent.model live — effective on the next turn.
         The mind (soul + palace) is untouched: same self, different brain power."""
         data = request.get_json(silent=True) or {}
         mid = (data.get("id") or "").strip()

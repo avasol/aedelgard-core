@@ -36,6 +36,8 @@ import os
 import re
 from pathlib import Path
 
+from . import pills
+
 _B64_RUN = re.compile(r"[A-Za-z0-9+/=]{300,}")
 
 # Background/scheduler channels whose outcomes are filed deliberately
@@ -473,6 +475,12 @@ def _format_conversation_transcript(channel_id: str, messages: list[dict],
                     break
             lines.append("\n".join(rendered))
         else:
+            # A pill line is the reply's buttons, not its memory: left in, a
+            # long answer's last chunk became a drawer holding only the pills.
+            if msg.get("role") == "assistant":
+                body = pills.split(body)[0]
+                if not body.strip():
+                    continue
             lines.append(body)
         lines.append("")
     return "\n".join(lines).rstrip("\n") + "\n"
