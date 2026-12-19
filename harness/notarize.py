@@ -60,53 +60,22 @@ FRONTMATTER_KEYS = (
 NOTARIZE_TOOL_DEFINITION = {
     "name": "notarize",
     "description": (
-        "Seal a Mission document into the Obsidian notarization vault. The full "
-        "canonical Markdown body is written to notarized/<heading>/<slug>.md "
-        "with a SHA-256 seal, YAML frontmatter, a managed graph footer and a "
-        "corridor Map of Content; the conversation tip is compacted to a vault "
-        "pointer, so use read_file when you need the sealed text again."
+        "Seal a Mission document into the notarization vault "
+        "(notarized/<heading>/<slug>.md, SHA-256 seal, frontmatter, graph footer). "
+        "The tip is then compacted to a vault pointer: read_file the sealed text "
+        "when you need it again."
     ),
     "input_schema": {
         "type": "object",
         "properties": {
-            "title": {
-                "type": "string",
-                "description": "Document title (also the source of the slug).",
-            },
-            "body": {
-                "type": "string",
-                "description": ("Canonical Markdown body: Obsidian callouts, "
-                                "[[wikilinks]], tables and code blocks."),
-            },
-            "heading": {
-                "type": "string",
-                "description": ("Compass corridor for the vault folder; defaults "
-                                "to the active heading, then general."),
-            },
-            "kind": {
-                "type": "string",
-                "enum": ["note", "decision", "spec", "audit", "milestone", "brief"],
-                "description": "Document kind (default note).",
-            },
-            "status": {
-                "type": "string",
-                "enum": ["active", "proposed", "draft"],
-                "description": "Lifecycle state (default active).",
-            },
-            "tags": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "Optional extra tags.",
-            },
-            "supersedes": {
-                "type": "string",
-                "description": "Optional document id, slug, title or [[wikilink]] this one supersedes.",
-            },
-            "overwrite": {
-                "type": "boolean",
-                "description": ("Update a same-title document in place instead "
-                                "of minting the next -vN version."),
-            },
+            "title": {"type": "string", "description": "Also the source of the slug."},
+            "body": {"type": "string", "description": "Canonical Obsidian Markdown."},
+            "heading": {"type": "string", "description": "Vault folder; default the active heading, then general."},
+            "kind": {"type": "string", "enum": ["note", "decision", "spec", "audit", "milestone", "brief"]},
+            "status": {"type": "string", "enum": ["active", "proposed", "draft"]},
+            "tags": {"type": "array", "items": {"type": "string"}},
+            "supersedes": {"type": "string", "description": "Id, slug, title or [[wikilink]] of the document this replaces."},
+            "overwrite": {"type": "boolean", "description": "Update the same-title document in place instead of minting -vN."},
         },
         "required": ["title", "body"],
     },

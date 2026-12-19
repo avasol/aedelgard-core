@@ -132,7 +132,9 @@ class MemoryManager:
         """
         # CODING_PRINCIPLES.md: the retired principle schools' legacy file
         # (schools removed 2026-12-18) — never woven.
-        excluded = set(CORE_IDENTITY_FILES) | {LONG_TERM_MEMORY_FILE, CORE_FILE, "CODING_PRINCIPLES.md"}
+        # BODY.md rides in Body truths (its own layer), never here as well.
+        excluded = set(CORE_IDENTITY_FILES) | {LONG_TERM_MEMORY_FILE, CORE_FILE, "BODY.md",
+                                               "CODING_PRINCIPLES.md"}
 
         manifest = self._context_scope_manifest()
         active = self._active_compass_slug()
@@ -227,7 +229,25 @@ class MemoryManager:
                 if ln.strip():
                     trigger = ln.strip()
                     break
+        if not trigger:
+            trigger = front.get("description") or self._skill_first_line(text)
+            if len(trigger) > self._SKILL_INDEX_LINE_MAX:
+                trigger = trigger[: self._SKILL_INDEX_LINE_MAX].rstrip() + "…"
         return ver, status, trigger
+
+    _SKILL_INDEX_LINE_MAX = 160
+
+    def _skill_first_line(self, text: str) -> str:
+        """Without a trigger section or a description, the playbook's first line
+        of prose (past frontmatter and headings) says what it is for."""
+        m = self._SKILL_FRONTMATTER_RE.match(text)
+        body = text[m.end():] if m else text
+        for ln in body.splitlines():
+            ln = ln.strip()
+            if not ln or ln.startswith(("#", ">", "---", "```", "<!--", "|")):
+                continue
+            return re.sub(r"^\*\*Purpose:\*\*\s*", "", ln)
+        return ""
 
     def _load_skill_index(self) -> str | None:
         """One line per ACTIVE skill in skills/ — the mind's procedural memory.
@@ -577,6 +597,13 @@ class MemoryManager:
         if body_line:
             add("body_truths", body_line)
 
+        # BODY.md (regenerated at boot: version, OS, brain) is a body truth: it
+        # rides with this layer, so a mind with Project context off still
+        # knows what it runs on.
+        body_md = self._body_md_text()
+        if body_md:
+            add("body_truths", body_md)
+
         layout = self._body_disk_layout()
         if layout:
             add("body_truths", layout)
@@ -669,26 +696,29 @@ class MemoryManager:
         except Exception:
             return False
 
-    def _body_md_loaded(self) -> bool:
-        """True when config/BODY.md will ride in # Project Context."""
-        if "project_context" in self._excluded_prompt_layers():
-            return False
+    def _body_md_text(self) -> str:
+        """config/BODY.md when present and in scope for the heading; '' otherwise."""
         body_path = self.config_dir / "BODY.md"
         if not body_path.is_file():
-            return False
+            return ""
         manifest = self._context_scope_manifest()
-        active = self._active_compass_slug()
-        if not self._context_scope_allows("BODY.md", manifest, active):
+        if not self._context_scope_allows("BODY.md", manifest, self._active_compass_slug()):
+            return ""
+        return (self._read_file(body_path) or "").strip()
+
+    def _body_md_loaded(self) -> bool:
+        """True when config/BODY.md will ride in Body truths."""
+        if "body_truths" in self._excluded_prompt_layers():
             return False
-        return bool(self._read_file(body_path))
+        return bool(self._body_md_text())
 
     def _body_disk_layout(self) -> str:
         """SELF-KNOWLEDGE (v0.20.0): teach the mind where it lives on disk.
 
         Paths are resolved at build time from the same env/dirs the harness
         actually uses — stable for the life of the process, so this stays
-        inside the cached prefix. When config/BODY.md is already loaded in
-        # Project Context, omit the four paths BODY.md already prints.
+        inside the cached prefix. When config/BODY.md rides beside it in Body
+        truths, omit the four paths BODY.md already prints.
         """
         try:
             data_root = self.memory_dir.resolve().parent

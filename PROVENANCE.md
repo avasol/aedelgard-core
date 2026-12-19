@@ -25,6 +25,7 @@
 - `v1.28.193-mind` — Source-Commit: efee23b74e0285862ddd162a2272b18110891b06
 - `v1.30.0-mind` — Source-Commit: 96133efcc3c11139c3969546754edb5f9a3f92e2 (runtime `v0.30.0` / `1.30.0-mind` @ `fa3264f` + self-contained test fix `96133ef`; includes `v0.29.0` / `1.29.0-mind`)
 - `v1.30.1-mind` — Source-Commit: c8c0427687de7d9aac7949757b33021b9d633731
+- `v1.30.2-mind` — Source-Commit: a6c84d2a131272523392ca088083b5d2dc617eac
 - **Exporter:** [`scripts/export_public.py`](scripts/export_public.py) — deterministic `git archive` export with `export-ignore` rules and a pre-export hygiene scan.
 
 ## How this codebase is built

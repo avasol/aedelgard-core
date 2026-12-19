@@ -99,9 +99,8 @@ def _tool_use_names(msg) -> frozenset[str]:
     content = msg.get("content", "")
     if not isinstance(content, list):
         return frozenset()
-    return frozenset(str(b.get("name")) for b in content
-                     if isinstance(b, dict) and b.get("type") == "tool_use"
-                     and b.get("name"))
+    from .tool_aliases import canonical_names
+    return canonical_names(content)  # compass_set(clear=true) counts as compass_clear
 
 
 def _window_after_clear(messages: list[dict]) -> Optional[list[dict]]:

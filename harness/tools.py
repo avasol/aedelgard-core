@@ -132,7 +132,10 @@ TOOL_DEFINITIONS = [
             "Execute a shell command. "
             "Use for AWS CLI, git, file operations, system commands, python scripts, etc. "
             "Commands run in the project working directory. "
-            f"{_platform_shell_hint()}"
+            f"{_platform_shell_hint()} "
+            "Or pass recipe=<name> (no command) to run one of your recipes from "
+            "commands/: every step goes through the safety gate, it stops at the "
+            "first failing step and writes one ledger record."
         ),
         "input_schema": {
             "type": "object",
@@ -149,31 +152,10 @@ TOOL_DEFINITIONS = [
                     "type": "integer",
                     "description": "Optional timeout in seconds (default 600, max 3600).",
                 },
+                "recipe": {"type": "string", "description": "A recipe name (commands/<name>.json) to run instead of a command."},
+                "args": {"type": "object", "description": "With recipe: values for its placeholders."},
             },
-            "required": ["command"],
-        },
-    },
-    {
-        "name": "run_command",
-        "description": (
-            "Run one of your own recipes from commands/ by name. A recipe is a "
-            "declarative list of shell steps; every step goes through the safety "
-            "gate (green runs, yellow notifies, red waits for approval). Stops at "
-            "the first failing step and writes one ledger record."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "The recipe name (commands/<name>.json).",
-                },
-                "args": {
-                    "type": "object",
-                    "description": "Optional argument values for the recipe's placeholders.",
-                },
-            },
-            "required": ["name"],
+            "required": [],
         },
     },
     {
@@ -373,7 +355,9 @@ TOOL_DEFINITIONS = [
             "Correct a memory: file a replacement drawer AND mark the old one "
             "`superseded` so it stops surfacing in normal recall (history is "
             "kept). Use when a previously-filed fact is now wrong or outdated. "
-            "Identify the old drawer semantically via `old_query`. TWO-STEP SAFETY: "
+            "Identify the old drawer semantically via `old_query`. To FORGET instead "
+            "(mark it `historical`: out of active recall, kept for audit), omit "
+            "`new_content` and give a `reason`. TWO-STEP SAFETY: "
             "without `drawer_id` this is a DRY-RUN that returns candidates and mutates "
             "NOTHING — inspect them, then re-call with the exact `drawer_id`."
         ),
@@ -386,36 +370,15 @@ TOOL_DEFINITIONS = [
                 },
                 "new_content": {
                     "type": "string",
-                    "description": "The corrected verbatim content to file as the replacement.",
+                    "description": "The corrected verbatim content to file as the replacement. Omit to retire the drawer.",
                 },
                 "topic": {"type": "string", "description": "Optional topic slug for the new drawer."},
                 "room": {"type": "string", "description": "Optional room for the new drawer."},
-                "drawer_id": {"type": "string", "description": "Exact drawer id to supersede (from the dry-run). Without it, nothing is mutated."},
-                "reason": {"type": "string", "description": "Optional: why the old fact changed. Kept on the old drawer and shown when history is recalled."},
+                "drawer_id": {"type": "string", "description": "Exact drawer id (from the dry-run). Without it, nothing is mutated."},
+                "reason": {"type": "string", "description": "Why the old fact changed (required to retire). Kept on the old drawer and shown when history is recalled."},
                 "effective_date": {"type": "string", "description": "Optional: the date the change took effect (YYYY-MM-DD), if different from today."},
             },
-            "required": ["old_query", "new_content"],
-        },
-    },
-    {
-        "name": "palace_retire_drawer",
-        "description": (
-            "Forget a memory deliberately, leaving a trace: mark a drawer "
-            "`historical` so it is removed from active recall but kept for audit. "
-            "Use for memories no longer relevant but that shouldn't be lost. "
-            "Forgetting as a feature, not silent data loss. TWO-STEP SAFETY: without "
-            "`drawer_id` this is a DRY-RUN that returns candidates and mutates NOTHING — "
-            "inspect them, then re-call with the exact `drawer_id`."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "old_query": {"type": "string", "description": "Semantic description of the drawer to retire."},
-                "reason": {"type": "string", "description": "Why this memory is being retired (kept in the audit trail)."},
-                "drawer_id": {"type": "string", "description": "Exact drawer id to retire (from the dry-run). Without it, nothing is mutated."},
-                "effective_date": {"type": "string", "description": "Optional: the date the retirement took effect (YYYY-MM-DD), if different from today."},
-            },
-            "required": ["old_query", "reason"],
+            "required": ["old_query"],
         },
     },
     {
@@ -436,7 +399,10 @@ TOOL_DEFINITIONS = [
             "under it. Use when a durable project/focus emerges across conversations, "
             "or when the user asks you to focus. Re-aim AUDIBLY: announce the change "
             "in your reply. NEVER silently override a heading the user set explicitly "
-            "— ask first. Setting the same name again just updates the bearing."
+            "— ask first. Setting the same name again just updates the bearing. "
+            "clear=true closes the open corridor instead (kept forever as history): "
+            "use it when the focus concludes or the user says it is done. Drifting "
+            "with no heading is an honest state, not a failure."
         ),
         "input_schema": {
             "type": "object",
@@ -453,25 +419,8 @@ TOOL_DEFINITIONS = [
                     "type": "string",
                     "description": "Optional domain wing to bind this heading to (MemPalace's durable namespace, e.g. 'product', 'personal'). While bound, drawers and mined batches route to this wing automatically. Omit (or leave empty) to keep any existing binding; pass 'none' to unbind.",
                 },
-            },
-            "required": ["name"],
-        },
-    },
-    {
-        "name": "compass_clear",
-        "description": (
-            "Clear your compass — close the open corridor (it is kept forever as "
-            "history; a corridor walked remains a corridor). Use when the focus "
-            "concludes or the user says the project is done. Drifting is allowed: "
-            "an unset compass is an honest state, not a failure."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "reason": {
-                    "type": "string",
-                    "description": "Why the heading is being retired (kept in the registry).",
-                },
+                "clear": {"type": "boolean", "description": "true closes the current heading (no name needed)."},
+                "reason": {"type": "string", "description": "With clear: why the heading is retired (kept in the registry)."},
             },
             "required": [],
         },
@@ -943,6 +892,8 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
     except Exception:
         pass
     if name == "run_shell":
+        if not str(inputs.get("command") or "").strip():
+            return "[run_shell] Give a command, or recipe=<name> to run a recipe from commands/."
         _sticky = globals().setdefault("_STICKY_WORKING_DIR", {}); _ck = str(conversation or "_default"); _ewd = inputs.get("working_dir"); _sticky.__setitem__(_ck, str(_ewd)) if (_ewd and os.path.isdir(str(_ewd))) else None; return await _run_shell(inputs["command"], _ewd or (_sticky.get(_ck) if conversation else None) or working_dir, timeout=inputs.get("timeout"))
     elif name == "run_command":
         return ("[run_command] This tool is handled by the agent's cascade, which "
@@ -1035,6 +986,8 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
         )
     elif name == "compass_set":
         from . import compass, palace
+        if not str(inputs.get("name") or "").strip():
+            return "[compass] Give a heading name, or clear=true to close the current one."
         try:
             c = compass.set_compass(inputs["name"], inputs.get("bearing", ""),
                                     set_by="mind", wing=_compass_wing_arg(inputs.get("wing")))
