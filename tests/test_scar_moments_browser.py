@@ -46,7 +46,7 @@ def _open(client, fn, feed, viewport=(1280, 900), reduced=False, seen=None):
         "/api/drone/tide": {"at_work": 0, "stalled": 0, "groups": []},
         "/api/thinking/level": LEVEL, "/api/thinking": {"on": True},
         "/api/chat/active": {"alive": False}, "/api/approvals": {"pending": [], "closed": []},
-        "/api/cascade/summary": {"counts": {}}, "/api/next-ui/live": {"your_mind": {"cards": []}, "triad": {"skills": []}},
+        "/api/cascade/summary": {"counts": {}}, "/api/next-ui/live": {"triad": {}},
         "/api/next-ui/livery": {"skins": [], "active": "obsidian-gold", "tokens": {}},
         "/api/scars": lambda args: client.get("/api/scars").get_json(),
         "/api/scars/ladder": lambda args: client.get("/api/scars/ladder").get_json(),

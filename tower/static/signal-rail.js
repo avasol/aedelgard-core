@@ -431,7 +431,7 @@
       var btn = act(r, "stop", "Stop", "Stop the " + (b.name || b.channel), function (bt) { halt(bg[r.turnId], bt); }, "stop");
       btn.hidden = false;
       if (practice) {
-        act(r, "open", "Open shelves", "Open Shelves & practices", function () { openDoor("memory", "shelves"); });
+        act(r, "open", "Open routines", "Open Routines", function () { openDoor("memory", "routines"); });
       }
       r.turnId = b.turn_id;
     });

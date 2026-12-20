@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from concurrent.futures import TimeoutError as FuturesTimeout
 from harness.response_status import present, present_body, status_of, status_known, Reply
-from harness import aedelsten, model_discovery
+from harness import aedelsten, drone_service, local_mind, model_discovery, word_route
 from flask import Flask, render_template, request, jsonify, Response
 
 log = logging.getLogger("aedelgard.tower")
@@ -1774,7 +1774,7 @@ def create_tower(agent, scheduler=None) -> Flask:
                     return int(cw)
                 break
         from harness.agent import _resolve_context_window
-        return _resolve_context_window(mid)
+        return _resolve_context_window(mid, canonical)
 
     def _apply_context_capacity(mid):
         # Retention and the visible gauge must share the same resolved capacity.
@@ -1821,6 +1821,9 @@ def create_tower(agent, scheduler=None) -> Flask:
         models = [m for m in enriched if m.get('chat', True) is not False or m['id'] == getattr(agent, 'model', '')]
         return jsonify({"current": getattr(agent, "model", ""), "models": models, "catalogue": dict(catalogue_state),
                         "provider": pname, "ladder": ladder,
+                        "local": local_mind.verdict(getattr(prov, "name", None), getattr(prov, "base_url", None), drone_service.selected_endpoint()),
+                        # Where the words go, said plainly on the Brain chip.
+                        "words": word_route.of_provider(prov, getattr(agent, "model", "")),
                         "context_window": getattr(agent, "context_window", None),
                         # THE MEASURED KEEP (v0.20.0): token-budget retention,
                         # surfaced so the Helm can say how much history is kept.

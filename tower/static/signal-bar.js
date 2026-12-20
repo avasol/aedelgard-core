@@ -378,7 +378,7 @@
     here.innerHTML = '<i class="ae-engine-dot" aria-hidden="true"></i><span></span>';
     var meta = $("aeGearMeta");
     here.lastChild.textContent = "this machine" + (meta && meta.textContent.trim() ? " · " + meta.textContent.trim() : "");
-    here.title = "Your mind lives on this machine. Nothing leaves it except what you send to your chosen brain.";
+    here.title = "Your mind lives on this machine. Nothing leaves it except what you send to your brain and drone; the line under each says where.";
     foot.appendChild(here);
     var runes = document.querySelector("#aeMenu .ae-mrunes");
     if (runes) {

@@ -1,6 +1,6 @@
 """THE SOUL PICKER in the browser (tower/static/signal-soul.js).
 
-Identity & Soul -> the Identity & voice card opens the picker. The page is fed
+The Persona door in the sidebar opens the picker directly. The page is fed
 by a real Tower on a synthetic body, so what is chosen on screen is checked
 against the SOUL.md that body really holds afterwards."""
 from __future__ import annotations
@@ -12,7 +12,7 @@ from _prompt_body import make_tower
 from _tower_page import open_page
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ["signal-bar.js", "signal-mind.js", "signal-soul.js"]
+SCRIPTS = ["signal-bar.js", "signal-soul.js"]
 INIT = ("window.EventSource=class{constructor(u){this.url=u;this.readyState=1;}close(){}};"
         "EventSource.CONNECTING=0;EventSource.OPEN=1;EventSource.CLOSED=2;")
 GROWN = "# SOUL.md\n\nI grew this soul over many conversations.\n"
@@ -40,8 +40,7 @@ def _open(fn, viewport=(1360, 950)):
         page.route("**/api/soul/choose", choose)
         page.route("**/api/soul/waiver", choose)
         page.wait_for_selector("#sigLead[data-state]")
-        page.evaluate("document.querySelector(\"#mayaSidebar [data-door='your_mind']\").click()")
-        page.locator("#mayaWorkspaceCanvas [data-open-view='viewSoul']").click()
+        page.evaluate("document.querySelector(\"#mayaSidebar [data-door='persona']\").click()")
         page.wait_for_selector("#soulPicker .sp-card")
         return fn(page)
     result = open_page("chat.html", "/", wrapped, ctx={"body_version": "t", "shell_version": "", "signal_scripts": SCRIPTS},
@@ -49,7 +48,7 @@ def _open(fn, viewport=(1360, 950)):
     return result, root, client
 
 
-def test_the_identity_card_opens_the_gallery_of_stock_souls():
+def test_the_persona_door_opens_the_gallery_of_stock_souls():
     def fn(page):
         return (page.evaluate("[...document.querySelectorAll('#soulPicker .sp-card')].map(c => c.dataset.id)"),
                 page.locator("#soulPicker").inner_text())

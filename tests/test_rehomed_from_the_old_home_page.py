@@ -3,8 +3,9 @@ step 5) has a home in the current interface (Status page work, 2026-11-27):
 
     import a plain-text export, erase this mind   Vault & Backups (backup.html)
     media settings                                Media (media.html)
-    the mind's files, read only                   Identity & Soul (signal-mind.js)
-    the heartbeat switch and interval             Steward & Dreamer (signal-rhythms.js)
+    the mind's files, read only                   Prompt Studio, "Open file" on each file layer
+                                                  (tests/test_prompt_manager_browser.py)
+    the heartbeat switch and interval             Routines (signal-rhythms.js)
     the brain strip                               Brain & Drone (tests/test_brain_strip_browser.py)
 
 Every figure and file here is invented."""
@@ -151,7 +152,7 @@ def _shell(fn, scripts, api):
         "/api/thinking/level": LEVEL, "/api/thinking": {"on": True},
         "/api/chat/active": {"alive": False}, "/api/approvals": {"pending": [], "closed": []},
         "/api/cascade/summary": {"counts": {}},
-        "/api/next-ui/live": {"your_mind": {"cards": []}, "triad": {"skills": []}},
+        "/api/next-ui/live": {"triad": {}},
         "/api/next-ui/livery": {"skins": [], "active": "obsidian-gold", "tokens": {}},
         "/api/prompt/anatomy": {"layers": []}, "/api/lodge": {"skills": []},
         "/api/scars": {"scars": [], "drafts": [], "max": 12},
@@ -165,38 +166,8 @@ def _shell(fn, scripts, api):
                      ctx={"body_version": "t", "shell_version": "", "signal_scripts": ["signal-bar.js"] + scripts})
 
 
-def test_the_mind_page_lists_the_minds_files_and_opens_one_read_only():
-    posts, asked = [], []
-
-    def file(args):
-        asked.append((args.get("area"), args.get("name")))
-        return {"name": args.get("name"), "content": "# Soul\n\n<b>plain text, not markup</b>\n"}
-
-    def fn(page):
-        _posts(page, posts)
-        page.locator("#mayaSidebar [data-door='your_mind']").click()
-        page.wait_for_selector("#mind-files .mi-file")
-        first = page.locator("#mind-files .mi-file").all_inner_texts()
-        page.locator("#mind-files [data-area='memory']").click()
-        second = page.locator("#mind-files .mi-file").all_inner_texts()
-        page.locator("#mind-files [data-area='config']").click()
-        page.locator("#mind-files .mi-file").first.click()
-        page.wait_for_selector("#mind-files pre")
-        return (first, second, page.locator("#mind-files pre").inner_text(), page.locator("#mind-files").inner_html(),
-                page.locator("#mind-files textarea, #mind-files input, #mind-files [contenteditable]").count(),
-                page.evaluate("document.documentElement.scrollWidth > innerWidth"))
-    (first, second, text, inner, editable, overflow), errors, _ = _shell(
-        fn, ["signal-mind.js"], {"/api/mind/files": FILES, "/api/mind/file": file})
-    assert errors == []
-    assert len(first) == 2 and "SOUL.md" in first[0] and "2.0 kB" in first[0] and "2026-11-20 09:00" in first[0]
-    assert len(second) == 1 and "2026-11-27.md" in second[0]
-    assert asked == [("config", "SOUL.md")]
-    assert "<b>plain text, not markup</b>" in text and "&lt;b&gt;plain text" in inner
-    assert editable == 0 and posts == [] and not overflow            # read only: nothing to type in, nothing sent
-
-
 def test_the_heartbeat_is_switched_and_paced_under_memory():
-    """Memory's Heartbeat door holds the heartbeat alone."""
+    """Memory's Routines door holds the heartbeat, above the practices."""
     posts, state = [], dict(SCHED)
 
     def sched(args, method="GET"):
@@ -213,7 +184,7 @@ def test_the_heartbeat_is_switched_and_paced_under_memory():
                 state.update(heartbeat_enabled=body["enabled"], heartbeat_interval=body["interval"])
         page.on("request", on_request)
         page.locator("#triadTabs [data-pillar='memory']").click()
-        page.locator("#mayaSidebar [data-door='rhythms']").click()
+        page.locator("#mayaSidebar [data-door='routines']").click()
         page.wait_for_selector("#rhHeartbeatSwitch")
         before = (page.locator("#rhHeartbeatSwitch").get_attribute("aria-checked"),
                   page.locator("#rhHeartbeatEvery").input_value(),
@@ -223,7 +194,7 @@ def test_the_heartbeat_is_switched_and_paced_under_memory():
         page.locator("#rhHeartbeatSwitch").click()
         page.wait_for_selector("#rhHeartbeatSwitch[aria-checked='false']")
         return (before, page.locator("#rh-heartbeat").inner_text(),
-                page.locator("#mayaSidebar [data-door='rhythms']").inner_text(),
+                page.locator("#mayaSidebar [data-door='routines']").inner_text(),
                 page.locator("#mayaViewRhythms").inner_text())
     (before, text, door, view), errors, _ = _shell(
         fn, ["signal-rhythms.js"],
@@ -232,13 +203,13 @@ def test_the_heartbeat_is_switched_and_paced_under_memory():
     assert before == ("true", "20", ["5", "10", "20", "30"])
     assert posts == [{"enabled": True, "interval": 30}, {"enabled": False, "interval": 30}]
     assert "Off" in text
-    assert door == "Heartbeat" and "Steward" not in view and "Dreamer" not in view
+    assert door == "Routines" and "Steward" not in view and "Dreamer" not in view
 
 
 def test_a_body_without_a_scheduler_shows_no_heartbeat_card():
     def fn(page):
         page.locator("#triadTabs [data-pillar='memory']").click()
-        page.locator("#mayaSidebar [data-door='rhythms']").click()
+        page.locator("#mayaSidebar [data-door='routines']").click()
         page.wait_for_selector("#aeRhythmsView", state="attached")
         page.wait_for_timeout(300)
         return page.locator("#rh-heartbeat").count()

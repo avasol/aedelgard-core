@@ -178,6 +178,12 @@ def _resolve_context_window(model: str, provider: str | None = None) -> int:
     env = os.environ.get("AGENT_CONTEXT_WINDOW")
     if env and env.isdigit():
         return int(env)
+    if _normalize_provider(provider or "") == "local":
+        # A local window is a server setting: ask the server (local_window.py).
+        from harness import local_window
+        v = local_window.served_window(model)
+        if v:
+            return v
     key = (model or "").lower()
     v = _DISCOVERED_CONTEXT_WINDOWS.get(key)
     if v:

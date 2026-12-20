@@ -98,6 +98,8 @@
     ".pm-legend span{display:inline-flex;align-items:center;gap:5px}",
     ".pm-legend i{width:9px;height:9px;border-radius:2px;background:var(--c)}",
     ".pm-note{color:var(--muted);font-size:11.5px;line-height:1.5;margin:10px 0 0}",
+    ".pm-where p{margin:6px 0 0;line-height:1.55;color:var(--ink)}.pm-where p b{color:var(--ink-strong)}",
+    ".pm-where .pm-to[data-reach=remote]{color:var(--amber)}.pm-where .pm-to[data-reach=local],.pm-where .pm-to[data-reach=network]{color:var(--ok)}",
     ".pm-pending{position:sticky;bottom:10px;z-index:5;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--surface-3);border:1px solid var(--amber);border-radius:12px;padding:10px 14px;box-shadow:0 14px 40px -18px rgba(0,0,0,.9)}",
     ".pm-pending p{margin:0;flex:1 1 260px;color:var(--ink-strong)}.pm-pending p small{display:block;color:var(--muted)}",
     "@media (max-width:980px){.pm-cols{grid-template-columns:1fr}.pm-sets{grid-template-columns:repeat(2,minmax(0,1fr))}.pm-facts,.pm-meas{grid-template-columns:repeat(2,minmax(0,1fr))}}",
@@ -105,6 +107,7 @@
   ].join("\n");
 
   var root = null, data = null, staged = null, selected = "constitution", timer = null, texts = {}, insp = null;
+  var where = { brain: null, drone: null };   // harness/word_route.py, via /api/model and /api/drone
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -140,6 +143,42 @@
   }
   function sumTokens(pred) {
     return data.layers.reduce(function (a, r) { return a + (pred(r) && r.est_tokens ? r.est_tokens : 0); }, 0);
+  }
+
+  /* ---- where it goes: the plain statement a newcomer reads first ---- */
+  function drawWhere() {
+    var card = el("div", "pm-card pm-where"), b = where.brain, d = where.drone;
+    card.id = "pmWhere";
+    card.appendChild(el("div", "pm-eyebrow", "What leaves this computer"));
+    var to = function (w) {
+      var s = el("b", "pm-to", w && w.line ? w.line : "destination unknown");
+      s.dataset.reach = (w && w.reach) || "unknown";
+      return s;
+    };
+    var away = b && b.reach === "remote";
+    card.appendChild(el("p", "", "A model knows only what it is sent. Every turn, including the ones the mind starts on its own, sends the brain the prompt below, the recent conversation, your message and the results of any tool it ran."));
+    var p1 = el("p");
+    p1.appendChild(document.createTextNode("Brain: "));
+    p1.appendChild(to(b));
+    p1.appendChild(document.createTextNode(away ? ". The company there can read all of it." : ({ local: ". None of it leaves this computer.", network: ". None of it leaves your network." })[b && b.reach] || "."));
+    card.appendChild(p1);
+    card.appendChild(el("p", "", "Stays on this computer: the rest of your history, the memory palace (only what is recalled goes), your files (only what the mind opens goes), and your keys (each goes only to its own service)."));
+    if (d && d.line) {
+      var p2 = el("p");
+      p2.appendChild(document.createTextNode("Drone: "));
+      p2.appendChild(to(d));
+      p2.appendChild(document.createTextNode(". A drone job carries its brief and the files it works on."));
+      card.appendChild(p2);
+    }
+    card.appendChild(el("p", "pm-note", "Tools that reach the web send their queries to those services. Switch a layer off below and it is no longer sent."));
+    return card;
+  }
+  function loadWhere() {
+    var get = function (u) { return fetch(u).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }); };
+    return Promise.all([get("/api/model"), get("/api/drone")]).then(function (r) {
+      var next = { brain: r[0].words || null, drone: (r[1].selected && r[1].words) || null };
+      if (JSON.stringify(next) !== JSON.stringify(where)) { where = next; draw(); }
+    });
   }
 
   /* ---- drawing ---- */
@@ -312,7 +351,20 @@
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
       });
     });
-    acts.appendChild(copy); acts.appendChild(dl); card.appendChild(acts); card.appendChild(pre);
+    acts.appendChild(copy); acts.appendChild(dl);
+    // A layer that is one Markdown file in config/ opens as that file, in the Markdown reader.
+    var file = /^config\/([^\/\s*+]+\.md)$/.exec(r.source || "");
+    if (file && window.AeMarkdown) {
+      var op = el("button", "pm-btn", "Open file"); op.type = "button"; op.id = "pmOpenFile";
+      op.addEventListener("click", function () {
+        fetch("/api/mind/file?area=config&name=" + encodeURIComponent(file[1]), { cache: "no-store" })
+          .then(function (res) { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
+          .then(function (d) { window.AeMarkdown.open({ text: d.content || "", name: file[1] }); })
+          .catch(function () { op.textContent = "Could not open"; });
+      });
+      acts.appendChild(op);
+    }
+    card.appendChild(acts); card.appendChild(pre);
     if (r.chars) fetchText(r.id).then(function (t) { if (selected === r.id) pre.textContent = t; }, function () { pre.textContent = "Could not read this layer."; });
     return card;
   }
@@ -405,7 +457,7 @@
       ? "The stable prefix changes, so the next call writes about " + num(newStable) + " tokens to the cache instead of reading them."
       : "Only the part rebuilt every turn changes. The cached prefix is untouched."));
     if (d.some(function (r) { return r.id === "scars" && r.chars > 0 && !included(r); }))
-      p.appendChild(el("small", "", "Lessons & Scars will not be read. The harness gates behind them still apply."));
+      p.appendChild(el("small", "", "Scars will not be read. The harness gates behind them still apply."));
     var no = el("button", "pm-btn", "Discard"), yes = el("button", "pm-btn primary", "Apply");
     no.type = yes.type = "button"; no.id = "pmDiscard"; yes.id = "pmApply";
     no.addEventListener("click", function () { staged = null; draw(); });
@@ -426,6 +478,7 @@
     var keep = root.querySelector("#pmText"), scroll = keep ? keep.scrollTop : 0;
     root.textContent = "";
     root.classList.toggle("warm", !!(data.cache.warm && data.cache.prefix === "unchanged") && !dirty().length);
+    root.appendChild(drawWhere());
     root.appendChild(drawHead());
     root.appendChild(drawStrata());
     var cols = el("div", "pm-cols"); cols.appendChild(drawList()); cols.appendChild(drawInspector());
@@ -468,7 +521,7 @@
   function load() {
     return fetch("/api/prompt/anatomy").then(function (r) {
       if (!r.ok) throw new Error(String(r.status)); return r.json();
-    }).then(function (j) { data = j; texts = {}; draw(); loadInspector(); });
+    }).then(function (j) { data = j; texts = {}; draw(); loadInspector(); loadWhere(); });
   }
   function loadInspector() {
     return fetch("/api/next-ui/inspector").then(function (r) { return r.ok ? r.json() : null; })

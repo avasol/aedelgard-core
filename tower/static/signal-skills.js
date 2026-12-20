@@ -1,23 +1,11 @@
-/* YOUR MIND — who it is, what it is told, what it can do, what it has learned.
+/* SKILLS — every playbook this mind has, drawn in the shell (Knowledge > Skills).
  *
- * Mounted by the Identity & Soul door (aedelgard-nav.js, door "your_mind").
- * Five sections, each read from the body and each loading on its own:
+ *   GET  /api/lodge             every skill, with an emblem picked from its name
+ *   POST /api/lodge/bench       in or out of the prompt
+ *   POST /api/lodge/remove      set aside into skills/_removed/
  *
- *   Identity & voice   GET  /api/next-ui/live      the soul's own words, read only;
- *                                                  changed through the soul picker
- *   Prompt             GET  /api/prompt/anatomy    each layer's share of the prompt,
- *                                                  read only; switched in Prompt Studio
- *   Skills             GET  /api/lodge             every skill, with an emblem picked
- *                      POST /api/lodge/bench       from its name; in or out of the prompt
- *                      POST /api/lodge/remove      set aside into skills/_removed/
- *   Lessons            GET  /api/scars             the scars this mind carries
- *                      POST /api/scars/retire      retire one
- *   Files              GET  /api/mind/files        soul and config, and daily memory;
- *                      GET  /api/mind/file         one file's text, read only
- *
- * A write is never one click: removing and retiring ask first, in the row.
- * Every write redraws its section from the body's own answer. Dreams and the
- * Steward are not here; they live under Memory (signal-rhythms.js).
+ * A write is never one click: removing asks first, in the row. Every write
+ * redraws the list from the body's own answer.
  *
  * A signal script (docs/SPEC_signal_convoy.md section 0): one IIFE, no
  * dependencies, its own CSS on the livery tokens, nothing fetched from
@@ -29,12 +17,8 @@
   var SVG = "http://www.w3.org/2000/svg";
   // Hairline emblems, 24x24. "c x y r" is a circle; anything else is a path.
   var ICON = {
-    soul: ["c 12 8 4", "M4.5 20.5a7.5 7.5 0 0 1 15 0"],
-    layers: ["M12 3l9 4.5-9 4.5-9-4.5z", "M3 12l9 4.5 9-4.5", "M3 16.5L12 21l9-4.5"],
     book: ["M12 6.5c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5z", "M12 6.5v13"],
-    scar: ["M5 19L19 5", "M6.5 13.5l4 4", "M10 10l4 4", "M13.5 6.5l4 4"],
     trash: ["M5 7h14", "M10 7V4.5h4V7", "M7 7l.8 12.5h8.4L17 7", "M10.5 11v5", "M13.5 11v5"],
-    lock: ["M6.5 10.5h11a1.5 1.5 0 0 1 1.5 1.5v6.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5V12a1.5 1.5 0 0 1 1.5-1.5z", "M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"],
     check: ["M8 5H6.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H16", "M9 3.5h6v3H9z", "M9 13.5l2.2 2.2 4.3-4.7"],
     blueprint: ["M3 4h7v5H3z", "M14 4h7v5h-7z", "M14 15h7v5h-7z", "M10 6.5h4", "M6.5 9v8.5H14"],
     window: ["M5 5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 5 5z", "M3.5 9h17", "M9 9v10"],
@@ -94,7 +78,6 @@
 
   var CSS = [
     ".mi{display:flex;flex-direction:column;gap:16px;min-width:0}",
-    ".mi-lede{margin:0;max-width:72ch;color:var(--muted);font-size:13px;line-height:1.55}",
     ".mi-ico{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}",
     ".mi-emblem{flex:none;width:36px;height:36px;border-radius:10px;border:1px solid rgba(var(--amber-rgb),.55);color:var(--amber);display:grid;place-items:center}",
     ".mi-sec{border-top:2px solid rgba(var(--amber-rgb),.7)}",
@@ -104,31 +87,17 @@
     ".mi-sub{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}",
     ".mi-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}",
     ".mi-body{margin-top:14px}",
-    ".mi-hero{background:linear-gradient(135deg,rgba(var(--amber-rgb),.10),rgba(var(--amber-rgb),0) 55%),var(--surface-2)}",
-    ".mi-quote{margin:0;font-size:17px;line-height:1.5;color:var(--ink-strong);max-width:68ch;text-wrap:pretty}",
-    ".mi-lines{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px;max-width:72ch}",
-    ".mi-lines li{position:relative;padding-left:16px;font-size:13px;line-height:1.5;color:var(--ink)}",
-    ".mi-lines li::before{content:'';position:absolute;left:2px;top:.62em;width:5px;height:5px;border-radius:50%;background:rgba(var(--amber-rgb),.7)}",
-    ".mi-bar{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden}",
-    ".mi-seg{min-width:3px;background:rgba(var(--amber-rgb),.45)}",
-    ".mi-seg.locked{background:var(--amber)}",
-    ".mi-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}",
-    ".mi-chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:13px;border:1px solid rgba(var(--ink-rgb),.16);font-size:12px;color:var(--ink);font-variant-numeric:tabular-nums}",
-    ".mi-chip .mi-ico{width:13px;height:13px;color:var(--amber)}",
-    ".mi-chip small{color:var(--muted);font-size:11.5px}",
-    ".mi-chip.off{color:var(--muted);border-style:dashed}",
     ".mi-foot{margin:12px 0 0;font-size:12px;line-height:1.5;color:var(--muted)}",
     ".mi-filter{font:inherit;font-size:13px;height:32px;width:200px;max-width:100%;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}",
     ".mi-filter:focus-visible{outline:none;border-color:rgba(var(--amber-rgb),.6)}",
     ".mi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(400px,100%),1fr));gap:10px}",
-    ".mi-skill,.mi-lesson{position:relative;display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:start;padding:12px;border-radius:10px;background:var(--surface-3);border:1px solid rgba(var(--ink-rgb),.10)}",
-    ".mi-skill:hover,.mi-skill:focus-within,.mi-lesson:hover,.mi-lesson:focus-within{border-color:rgba(var(--amber-rgb),.45)}",
+    ".mi-skill{position:relative;display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:start;padding:12px;border-radius:10px;background:var(--surface-3);border:1px solid rgba(var(--ink-rgb),.10)}",
+    ".mi-skill:hover,.mi-skill:focus-within{border-color:rgba(var(--amber-rgb),.45)}",
     ".mi-skill.benched .mi-emblem,.mi-skill.benched .mi-name,.mi-skill.benched .mi-what{opacity:.5}",
     ".mi-skill .mi-emblem{width:32px;height:32px;border-radius:8px}",
     ".mi-text{min-width:0}",
     ".mi-name{font-size:13.5px;font-weight:600;color:var(--ink-strong);overflow-wrap:anywhere}",
     ".mi-what{margin-top:2px;font-size:12.5px;line-height:1.45;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}",
-    ".mi-lesson .mi-what{display:block;color:var(--ink)}",
     ".mi-meta{margin-top:6px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}",
     ".mi-acts{display:flex;gap:6px;align-items:center}",
     ".mi-switch{font:inherit;font-size:11.5px;cursor:pointer;height:26px;padding:0 10px;border-radius:13px;background:transparent;border:1px solid rgba(var(--ink-rgb),.3);color:var(--muted);white-space:nowrap}",
@@ -142,22 +111,6 @@
     ".mi-confirm span{flex:1 1 200px}",
     ".mi-yes,.mi-no{font:inherit;font-size:12.5px;cursor:pointer;height:28px;padding:0 12px;border-radius:8px;background:transparent;border:1px solid rgba(var(--ink-rgb),.3);color:var(--ink)}",
     ".mi-yes{border-color:var(--bad);color:var(--bad)}",
-    ".mi-stack{display:grid;gap:8px}",
-    ".mi-id{display:grid;place-items:center;min-width:44px;height:26px;padding:0 8px;border-radius:8px;border:1px solid rgba(var(--amber-rgb),.55);color:var(--amber);font-size:11.5px;font-variant-numeric:tabular-nums}",
-    ".mi-pips{display:inline-flex;gap:3px;margin-left:8px;vertical-align:middle}",
-    ".mi-pips i{width:6px;height:6px;border-radius:50%;background:rgba(var(--ink-rgb),.18)}",
-    ".mi-pips i.on{background:var(--amber)}",
-    ".mi-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}",
-    ".mi-tabs button{font:inherit;font-size:12.5px;cursor:pointer;height:28px;padding:0 12px;border-radius:14px;background:transparent;border:1px solid rgba(var(--ink-rgb),.2);color:var(--muted)}",
-    ".mi-tabs button[aria-pressed='true']{border-color:rgba(var(--amber-rgb),.8);color:var(--amber)}",
-    ".mi-browse{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:12px;align-items:start}",
-    ".mi-files{display:grid;gap:4px;max-height:360px;overflow:auto}",
-    ".mi-file{font:inherit;cursor:pointer;text-align:left;padding:7px 10px;border-radius:8px;background:var(--surface-3);border:1px solid rgba(var(--ink-rgb),.10);color:var(--ink-strong);font-size:12.5px;overflow-wrap:anywhere}",
-    ".mi-file small{display:block;margin-top:2px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}",
-    ".mi-file:hover,.mi-file:focus-visible,.mi-file[aria-current='true']{outline:none;border-color:rgba(var(--amber-rgb),.6)}",
-    ".mi-view{min-width:0}",
-    ".mi-view pre{margin:0;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono,ui-monospace,monospace);font-size:12px;line-height:1.55;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px}",
-    "@media (max-width:760px){.mi-browse{grid-template-columns:minmax(0,1fr)}}"
   ].join("");
 
   function h(tag, cls, text) {
@@ -216,7 +169,6 @@
     return String(s || "").replace(/^[>\-*#\s]+/, "").replace(/\*\*|__|`/g, "")
       .replace(/(^|[\s(])_(?=\S)/g, "$1").replace(/_(?=[\s.,;:)!?]|$)/g, "").trim();
   }
-  function clamp(s, n) { return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; }
   function label(slug) {
     var s = String(slug).replace(/[_-]+/g, " ").trim();
     return s.charAt(0).toUpperCase() + s.slice(1);
@@ -261,57 +213,6 @@
     return b;
   }
 
-  // ── Identity & voice ────────────────────────────────────────────────────
-  function drawIdentity(sec, live) {
-    var cards = (live && live.your_mind && live.your_mind.cards) || [];
-    var card = cards.filter(function (c) { return c.id === "identity" || c.title === "Identity & voice"; })[0] || {};
-    var lines = String(card.detail || card.summary || "").split(/\r?\n/)
-      .filter(function (l) { return l.trim() && !/^\s*(#|---)/.test(l); }).map(plain).filter(Boolean);
-    sec.body.textContent = "";
-    if (!lines.length) {
-      sec.sub.textContent = "No persona: +0 tokens";
-      sec.body.appendChild(h("p", "mwc-note", "Pick a persona to give this mind a voice."));
-      return;
-    }
-    sec.sub.textContent = "The soul this mind speaks from, in its own words";
-    sec.body.appendChild(h("p", "mi-quote", clamp(lines[0], 280)));
-    var ul = h("ul", "mi-lines");
-    lines.slice(1, 4).forEach(function (l) { ul.appendChild(h("li", "", clamp(l, 170))); });
-    if (ul.childNodes.length) sec.body.appendChild(ul);
-  }
-
-  // ── Prompt ──────────────────────────────────────────────────────────────
-  function drawPrompt(sec, d) {
-    var layers = (d && d.layers) || [];
-    var on = layers.filter(function (l) { return l.included && l.chars; });
-    var total = on.reduce(function (n, l) { return n + l.chars; }, 0);
-    sec.body.textContent = "";
-    if (!layers.length || !total) { sec.sub.textContent = ""; sec.body.appendChild(h("p", "mwc-note", "The body reported no prompt layers.")); return; }
-    var off = layers.filter(function (l) { return l.switchable && !l.included; }).length;
-    sec.sub.textContent = on.length + " layers sent on every turn" + (off ? " · " + off + " switched off" : "");
-    function share(l) { var p = 100 * l.chars / total; return (p < 1 ? "<1" : String(Math.round(p))) + "%"; }
-    var bar = h("div", "mi-bar"); bar.setAttribute("role", "img");
-    bar.setAttribute("aria-label", "Each layer's share of the prompt");
-    on.forEach(function (l) {
-      var seg = h("div", "mi-seg" + (l.locked ? " locked" : ""));
-      seg.style.flex = l.chars + " 1 0"; seg.title = l.title + " · " + share(l);
-      bar.appendChild(seg);
-    });
-    sec.body.appendChild(bar);
-    var chips = h("div", "mi-chips");
-    layers.forEach(function (l) {
-      if (!l.chars && l.included) return;                 // an empty layer rides nothing
-      var c = h("span", "mi-chip" + (l.included ? "" : " off"));
-      c.setAttribute("data-layer", l.id);
-      if (l.locked) { c.appendChild(icon("lock")); c.title = "Always sent. It cannot be switched off."; }
-      c.appendChild(document.createTextNode(l.title));
-      c.appendChild(h("small", "", l.included ? share(l) : "off"));
-      chips.appendChild(c);
-    });
-    sec.body.appendChild(chips);
-    sec.body.appendChild(h("p", "mi-foot", "Shares are by characters of the assembled prompt. Layers are switched and measured exactly in Prompt Studio."));
-  }
-
   // ── Skills ──────────────────────────────────────────────────────────────
   function drawSkills(sec, list, filter) {
     list = list || [];
@@ -338,7 +239,7 @@
       if (s.trigger) text.appendChild(h("div", "mi-what", plain(s.trigger)));
       var meta = [];
       if (!own) meta.push("from " + s.source + (s.forked ? ", forked" : ""));
-      if (draft) meta.push("a draft, waiting for your blessing under Lessons");
+      if (draft) meta.push("a draft, waiting for your blessing under Scars & Grafts");
       else if (s.status && s.status !== "active") meta.push(s.status);
       if (s.in_prompt) meta.push("about " + s.index_tokens + " tokens a turn");
       if (s.version && s.version !== "?") meta.push("v" + s.version);
@@ -382,123 +283,22 @@
     apply();
   }
 
-  // ── Lessons ─────────────────────────────────────────────────────────────
-  function drawLessons(sec, d) {
-    var scars = (d && d.scars) || [], max = Number(d && d.max) || 0, drafts = ((d && d.drafts) || []).length;
-    sec.sub.textContent = "";
-    sec.sub.appendChild(document.createTextNode(scars.length + (max ? " of " + max : "") + " carried"));
-    if (max) {
-      var pips = h("span", "mi-pips"); pips.setAttribute("aria-hidden", "true");
-      for (var i = 0; i < max; i++) pips.appendChild(h("i", i < scars.length ? "on" : ""));
-      sec.sub.appendChild(pips);
-    }
-    sec.body.textContent = "";
-    if (!scars.length) {
-      sec.body.appendChild(h("p", "mwc-note", "No lessons yet. A lesson is earned when the same correction has to be made again; it then rides every turn as a standing rule."));
-    }
-    var stack = h("div", "mi-stack");
-    scars.forEach(function (s) {
-      var row = h("div", "mi-lesson"); row.setAttribute("data-id", s.id);
-      var text = h("div", "mi-text");
-      text.appendChild(h("div", "mi-what", plain(s.text)));
-      text.appendChild(h("div", "mi-meta", ["learned " + s.date, s.corridor].filter(Boolean).join(" · ")));
-      var del = trash("Retire lesson " + s.id), acts = h("div", "mi-acts");
-      del.addEventListener("click", function () {
-        ask(row, "Retire this lesson? It stops riding the prompt. Its words stay in the daily log.", "Retire", function () {
-          return postJSON("/api/scars/retire", { id: s.id }).then(function (j) {
-            drawLessons(sec, { scars: j.scars, max: j.max, drafts: (d && d.drafts) || [] });
-          });
-        });
-      });
-      acts.appendChild(del);
-      row.appendChild(h("div", "mi-id", s.id)); row.appendChild(text); row.appendChild(acts);
-      stack.appendChild(row);
-    });
-    if (scars.length) sec.body.appendChild(stack);
-    if (drafts) sec.body.appendChild(h("p", "mi-foot", drafts + (drafts === 1 ? " skill draft grew" : " skill drafts grew") + " from these lessons and " + (drafts === 1 ? "waits" : "wait") + " for your blessing under Scars & grafts."));
-  }
-
-  // The mind's own files, to read. Nothing here writes.
-  function drawFiles(sec, files) {
-    var AREAS = [["config", "Soul & config"], ["memory", "Daily memory"]];
-    var tabs = h("div", "mi-tabs"), browse = h("div", "mi-browse"), list = h("div", "mi-files"), view = h("div", "mi-view");
-    var total = AREAS.reduce(function (n, a) { return n + ((files && files[a[0]]) || []).length; }, 0);
-    sec.sub.textContent = total + (total === 1 ? " file" : " files") + ", read only";
-    sec.body.textContent = "";
-    view.appendChild(h("p", "mwc-note", "Choose a file to read it."));
-
-    function open(area, f, btn) {
-      Array.prototype.forEach.call(list.children, function (b) { b.removeAttribute("aria-current"); });
-      btn.setAttribute("aria-current", "true");
-      view.textContent = ""; view.appendChild(h("p", "mwc-note", "Reading…"));
-      getJSON("/api/mind/file?area=" + encodeURIComponent(area) + "&name=" + encodeURIComponent(f.name)).then(function (d) {
-        view.textContent = ""; view.appendChild(h("pre", "", d.content || ""));
-      }).catch(function () {
-        view.textContent = ""; view.appendChild(h("p", "mwc-note", "The body could not read this file."));
-      });
-    }
-    function show(area) {
-      Array.prototype.forEach.call(tabs.children, function (b) {
-        b.setAttribute("aria-pressed", String(b.getAttribute("data-area") === area));
-      });
-      list.textContent = "";
-      var rows = (files && files[area]) || [];
-      if (!rows.length) list.appendChild(h("p", "mwc-note", "No files here."));
-      rows.forEach(function (f) {
-        var b = h("button", "mi-file", f.name); b.type = "button";
-        b.appendChild(h("small", "", (f.modified || "") + " · " + (Number(f.size || 0) / 1024).toFixed(1) + " kB"));
-        b.addEventListener("click", function () { open(area, f, b); });
-        list.appendChild(b);
-      });
-    }
-    AREAS.forEach(function (a) {
-      var b = h("button", "", a[1]); b.type = "button"; b.setAttribute("data-area", a[0]);
-      b.addEventListener("click", function () { show(a[0]); });
-      tabs.appendChild(b);
-    });
-    browse.appendChild(list); browse.appendChild(view);
-    sec.body.appendChild(tabs); sec.body.appendChild(browse);
-    show("config");
-  }
-
   function mount(host) {
     if (!host) return;
-    if (!document.getElementById("aeMindCss")) {
-      var st = h("style"); st.id = "aeMindCss"; st.textContent = CSS; document.head.appendChild(st);
+    if (!document.getElementById("aeSkillsCss")) {
+      var st = h("style"); st.id = "aeSkillsCss"; st.textContent = CSS; document.head.appendChild(st);
     }
-    host.appendChild(h("h2", "mwc-title", "Your mind"));
-    var root = h("div", "mi"); root.id = "aeMindView";
-    root.appendChild(h("p", "mi-lede",
-      "Who it is, what it is told on every turn, what it knows how to do and what it has learned. " +
-      "Everything here is a file on this machine, and all of it is yours to change."));
-
-    var identity = section("mind-identity", "soul", "Identity & voice");
-    identity.el.classList.add("mi-hero");
-    if (window.AeSoulPicker) identity.tools.appendChild(button("Pick a persona", "viewSoul"));
-
-    var prompt = section("mind-prompt", "layers", "Prompt");
-    prompt.tools.appendChild(button("Open Prompt Studio", "viewPromptStudio"));
-
-    var skills = section("mind-skills", "book", "Skills");
+    host.appendChild(h("h2", "mwc-title", "Skills"));
+    var root = h("div", "mi"); root.id = "aeSkillsView";
+    var skills = section("mind-skills", "book", "Playbooks");
     var filter = h("input", "mi-filter"); filter.id = "mindSkillFilter"; filter.type = "search";
     filter.placeholder = "Find a skill"; filter.setAttribute("aria-label", "Find a skill");
     skills.tools.appendChild(filter);
-    skills.tools.appendChild(button("Playbooks & extensions", "lodge"));
-
-    var lessons = section("mind-lessons", "scar", "Lessons");
-    lessons.tools.appendChild(button("Scars & grafts", "lessons"));
-
-    var files = section("mind-files", "doc", "Files");
-
-    [identity, prompt, skills, lessons, files].forEach(function (s) { root.appendChild(s.el); });
+    skills.tools.appendChild(button("Playbooks, constitution & extensions", "lodge"));
+    root.appendChild(skills.el);
     host.appendChild(root);
-
-    getJSON("/api/next-ui/live").then(function (d) { drawIdentity(identity, d); }).catch(function () { silent(identity); });
-    getJSON("/api/prompt/anatomy").then(function (d) { drawPrompt(prompt, d); }).catch(function () { silent(prompt); });
     getJSON("/api/lodge").then(function (d) { drawSkills(skills, d.skills, filter); }).catch(function () { silent(skills); });
-    getJSON("/api/scars").then(function (d) { drawLessons(lessons, d); }).catch(function () { silent(lessons); });
-    getJSON("/api/mind/files").then(function (d) { drawFiles(files, d); }).catch(function () { silent(files); });
   }
 
-  window.AeMindMount = mount;
+  window.AeSkillsMount = mount;
 })();

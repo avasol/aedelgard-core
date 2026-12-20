@@ -16,7 +16,7 @@ LINES = ("- [S003 | promoted 2026-09-02 | corridor: release] Before a <b>release
          "- [S007 | promoted 2026-10-01] Before X -> check Y. (3 incidents)\n")
 INIT = ("window.EventSource=class{constructor(u){this.url=u;this.readyState=1;}close(){}};"
         "EventSource.CONNECTING=0;EventSource.OPEN=1;EventSource.CLOSED=2;")
-LIVE = {"your_mind": {"cards": []}, "triad": {"skills": []}}
+LIVE = {"triad": {}}
 
 
 @pytest.fixture

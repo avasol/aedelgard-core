@@ -46,7 +46,7 @@ def test_nothing_is_claimed_that_the_body_does_not_hold():
     layers = [l for b in live["triad"]["prompt_studio"]["buckets"] for l in b["layers"]]
     assert layers and all("tokens" not in l for l in layers)       # sizes are measured, never listed
     assert live["settings_help"]["inspector"] == {"armed": False, "captured": False, "note": "Not armed"}
-    assert "Dreams" not in [c["title"] for c in live["your_mind"]["cards"]]   # dreams are reported under Memory
+    assert "your_mind" not in live                                 # the Identity & Soul page is retired
     (root / "config" / "waymarks.json").write_text(json.dumps({"items": [{"text": "one", "done": True}]}), encoding="utf-8")
     assert [s["label"] for s in build_live_workspace_state(root)["stepper"]] == ["one"]
 
@@ -76,19 +76,6 @@ ACTIVITY = {"brain_busy": False, "next_action": {"state": "waiting_user", "owner
 
 def _open(fn, live=None, viewport=(1360, 950)):
     root, _, client = make_tower()
-    posted = []
-
-    def inheritance(args, method="GET"):
-        # the stub cannot see request bodies, so it follows the page's own order of calls:
-        # list, add, list, verify
-        posted.append(1)
-        if len(posted) == 2:
-            client.post("/api/next-ui/inheritance", json={"action": "add", "title": "Carry this", "corridor": "general"})
-        elif len(posted) == 4:
-            items = client.post("/api/next-ui/inheritance", json={"action": "list"}).get_json()["items"]
-            client.post("/api/next-ui/inheritance", json={"action": "verify", "id": items[0]["id"]})
-        return client.post("/api/next-ui/inheritance", json={"action": "list"}).get_json()
-
     switched = []
 
     def guard(args, method="GET"):
@@ -108,8 +95,6 @@ def _open(fn, live=None, viewport=(1360, 950)):
             {"active_skin": "forest-moss", "tokens": {"--amber": "#a8d8a8"}} if method == "POST"
             else client.get("/api/next-ui/livery").get_json()),
         "/api/next-ui/live": live if live is not None else (lambda args: client.get("/api/next-ui/live").get_json()),
-        "/api/next-ui/evidence": lambda args: client.get("/api/next-ui/evidence").get_json(),
-        "/api/next-ui/inheritance": inheritance,
         "/api/guard-mcp": guard,
         "/api/guard-mcp/setup": {"url": "http://192.168.1.9:8790/mcp", "token": "tok-123",
                                  "command": "claude mcp add --transport http aedelgard-guard http://192.168.1.9:8790/mcp"},
@@ -154,24 +139,6 @@ def test_mission_door_draws_the_body_and_its_options_act():
     assert "Merge?" in text and "Merge it" in text and "next-ui" not in text      # only what the body sent
     assert composer == "Wait" and canvas_open is False                             # the choice waits in the composer
     assert ("POST", "/api/chat") not in calls                                      # sending stays the person's act
-
-
-def test_evidence_door_is_empty_when_the_body_is_and_inheritance_works():
-    def fn(page):
-        _door(page, "knowledge", "evidence")
-        page.wait_for_selector("#inheritanceList")
-        page.wait_for_function("document.getElementById('inheritanceList').textContent.indexOf('Nothing handed down') === 0")
-        empty = page.locator("#mayaViewEvidence").inner_text()
-        page.fill("#inheritanceTitle", "Carry this")
-        page.locator("#mayaViewEvidence form button").click()
-        page.wait_for_function("document.getElementById('inheritanceList').textContent.indexOf('proposed') !== -1")
-        page.locator("#inheritanceList button", has_text="Verify").click()
-        page.wait_for_function("document.getElementById('inheritanceList').textContent.indexOf('verified') !== -1")
-        return empty, page.locator("#inheritanceList").inner_text()
-    (empty, after), errors, _ = _open(fn)
-    assert errors == []
-    assert "No evidence records on this body" in empty and "Migration plan" not in empty
-    assert "Carry this" in after and "Verify" not in after
 
 
 def test_settings_door_offers_the_bodys_liveries_and_wears_the_choice():

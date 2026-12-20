@@ -617,7 +617,11 @@ def hydrate_process_env(data: dict, env_dict=None) -> None:
                 env_dict["AWS_REGION"] = rec["region"]
 
         # 1b. Fallback ladder — exported for the fallback provider chain.
-        if isinstance(data.get("_model_fallbacks"), str) and data["_model_fallbacks"]:
+        # A local brain never falls back to the cloud, not even on a chain
+        # stored while another brain was active (fallback_ladder.derive).
+        if slot == "local":
+            env_dict["AGENT_MODEL_FALLBACKS"] = ""
+        elif isinstance(data.get("_model_fallbacks"), str) and data["_model_fallbacks"]:
             env_dict["AGENT_MODEL_FALLBACKS"] = data["_model_fallbacks"]
         elif not env_dict.get("AGENT_MODEL_FALLBACKS"):
             derived = fallback_ladder.derive(data, slot)

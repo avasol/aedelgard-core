@@ -12,7 +12,7 @@
  *   shown                 POST /api/first-run {done: true}
  *
  * A step whose read the body does not answer is left out. The same settings
- * stay where they always were: Identity & Soul, Settings & help and the
+ * stay where they always were: Persona, Settings & help and the
  * Aedelgard key under the cog.
  *
  * A signal script (docs/SPEC_signal_convoy.md section 0): one IIFE, no
@@ -227,7 +227,7 @@
       var title = h("h2", "wl-title", "Your mind is ready."); title.id = "wlTitle"; root.appendChild(title);
       root.appendChild(h("p", "", "Everything here can be changed later. Each setting keeps its own place:"));
       var list = h("ul", "wl-list"); root.appendChild(list);
-      [["Persona", "Identity & Soul, then Pick a persona."],
+      [["Persona", "Persona, in the sidebar."],
        ["Look", "the cog, then Settings & help."],
        ["Aedelgard key", "the cog, last item."]].forEach(function (row) {
         var li = h("li"); li.appendChild(h("b", "", row[0] + ": ")); li.appendChild(document.createTextNode(row[1]));

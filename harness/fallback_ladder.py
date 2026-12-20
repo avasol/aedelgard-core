@@ -87,11 +87,17 @@ def derive(ring: dict, primary_slot: str, *, slots=None, limit: int = DEFAULT_LI
     orders the list, it never re-admits a body-only slot, so BODY_ONLY is
     filtered out in BOTH branches.
 
+    A ``local`` primary gets **no** rungs at all: a local brain is chosen so
+    that the words stay on the machine, and a ladder would send them to a cloud
+    provider the moment the local server is slow or down.
+
     Never raises: a malformed ring, a non-dict record, a non-str
     ``primary_slot`` or an unreadable key-health store simply yields ``""`` (or
     an unshortened ladder).
     """
     try:
+        if primary_slot == "local":
+            return ""
         if slots is None:
             candidates = keyring.provider_slots()
         else:

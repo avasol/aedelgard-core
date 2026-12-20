@@ -1,11 +1,11 @@
-/* THE HEARTBEAT — the first door under Memory (aedelgard-nav.js, door "rhythms").
+/* THE HEARTBEAT — the top of the Routines door under Memory (aedelgard-nav.js, door "routines").
  *
  *   GET  /api/scheduler            whether the heartbeat is on, its interval and
  *                                  the intervals on offer; no card without a scheduler
  *   POST /api/scheduler/heartbeat  {enabled: bool, interval: minutes}; the card is
  *                                  redrawn from the body's own answer
  *
- * Scheduled work beyond the heartbeat lives on Shelves (signal-shelves.js).
+ * Scheduled work beyond the heartbeat is drawn below it (signal-shelves.js).
  *
  * A signal script (docs/SPEC_signal_convoy.md section 0): one IIFE, no
  * dependencies, its own CSS on the livery tokens, nothing fetched from
@@ -74,7 +74,6 @@
     if (!document.getElementById("aeRhythmsCss")) {
       var st = h("style"); st.id = "aeRhythmsCss"; st.textContent = CSS; document.head.appendChild(st);
     }
-    host.appendChild(h("h2", "mwc-title", "Heartbeat"));
     var only = h("div", "rh"); only.id = "aeRhythmsView"; host.appendChild(only);
     var beat = h("div"); only.appendChild(beat);
     fetch("/api/scheduler").then(function (r) { return r.ok ? r.json() : null; })

@@ -1,11 +1,13 @@
 {
- "version": "1.30.3-mind",
- "name": "Endpoints in view, persona waiver",
- "codename": "Endpoints in view, persona waiver",
- "date": "2026-12-19",
- "summary": "Tower shows which endpoint the brain and drone chips use, with the brand mark on hover; a persona now asks for one signature before it costs tokens.",
+ "version": "1.30.4-mind",
+ "name": "First-class local models, where your words go, Persona & Routines",
+ "codename": "First-class local models, where your words go, Persona & Routines",
+ "date": "2026-12-20",
+ "summary": "Local models run without cloud fallback, qualify a local drone, and read their real context window; Tower states where brain and drone words go; Identity & Soul retires in favour of Persona, Routines, and one sidebar list.",
  "lines": [
-  "Brain and drone chips show the endpoint and its brand mark, with details on hover (#102).",
-  "Persona waiver: sign once before a persona costs tokens; the soul gallery and first-run picker share the same waiver (#103)."
+  "Local models first-class: never fall back to cloud, keyless local drone qualifies and dispatches, real Ollama/vLLM context window is read instead of a 200k guess, and setup leads with Local (#104).",
+  "Where your words go: one plain line under the brain and drone chips states whether words stay on this machine, stay on your network, or go to a provider and region, with full details in Prompt Studio (#107).",
+  "Sidebar simplified: Identity & Soul and Evidence & Inheritance retire; Persona opens the picker directly, Skills gains bench and remove, and Heartbeat and Shelves merge into Routines (#106).",
+  "Public export gate: pull requests fail early on private paths bound for the public export (#108), and export_public --onto-git commits releases cleanly onto core history (#109)."
  ]
 }

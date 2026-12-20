@@ -225,6 +225,78 @@ def test_init_git_creates_single_clean_root_commit(tmp_path: Path):
     assert author == "Aedelgard <dev@aedelgard.com>"
 
 
+def _git_in(repo: Path, *args: str) -> str:
+    return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+
+
+def _make_public_clone(base: Path) -> Path:
+    """A stand-in for a clone of the public repo with one earlier release on main."""
+    public = base / "public_clone"
+    public.mkdir()
+    subprocess.run(["git", "init", "-q", str(public)], check=True)
+    (public / "README.md").write_text("previous release\n", encoding="utf-8")
+    (public / "stale.py").write_text("gone in the next export\n", encoding="utf-8")
+    _git_in(public, "add", "-A")
+    _git_in(
+        public, "-c", "user.name=Prev", "-c", "user.email=prev@example.com",
+        "-c", "commit.gpgsign=false", "commit", "-q", "-m", "release: previous",
+    )
+    return public
+
+
+def test_onto_git_commits_export_on_top_of_public_history(tmp_path: Path):
+    src = _make_sample_repo(tmp_path)
+    subprocess.run(["git", "init", "-q", str(src)], check=True)
+    _git_in(src, "add", "-A")
+    _git_in(
+        src, "-c", "user.name=Src", "-c", "user.email=src@example.com",
+        "-c", "commit.gpgsign=false", "commit", "-q", "-m", "source",
+    )
+    source_sha = _git_in(src, "rev-parse", "HEAD")
+    public = _make_public_clone(tmp_path)
+    base_sha = _git_in(public, "rev-parse", "HEAD")
+
+    res = _run_export(
+        "--src", str(src),
+        "--dest", str(public),
+        "--old-org", "oldorg",
+        "--org", "aedelgard",
+        "--onto-git",
+        "--message", "release: 9.9.9-mind (Sample)",
+    )
+    assert res.returncode == 0, f"stdout={res.stdout}\nstderr={res.stderr}"
+
+    # One new commit whose parent is the public repo's previous head: a normal PR.
+    assert _git_in(public, "rev-parse", "HEAD^") == base_sha
+    assert _git_in(public, "rev-list", "--count", "HEAD") == "2"
+    assert _git_in(public, "log", "-1", "--format=%an <%ae>") == "Aedelgard <dev@aedelgard.com>"
+    body = _git_in(public, "log", "-1", "--format=%B")
+    assert body.startswith("release: 9.9.9-mind (Sample)")
+    assert body.endswith(f"Source-Commit: {source_sha}")
+    # The tree is exactly the export: files gone from the source are gone here.
+    assert not (public / "stale.py").exists()
+    assert (public / "harness" / "core.py").is_file()
+    assert _git_in(public, "status", "--porcelain") == ""
+
+
+def test_onto_git_refuses_a_dest_that_is_not_a_clone(tmp_path: Path):
+    src = _make_sample_repo(tmp_path)
+    dest = tmp_path / "plain_dir"
+    dest.mkdir()
+    (dest / "keep.txt").write_text("not a clone\n", encoding="utf-8")
+    res = _run_export("--src", str(src), "--dest", str(dest), "--onto-git")
+    assert res.returncode == 2
+    assert (dest / "keep.txt").is_file()  # nothing was deleted
+
+
+def test_onto_git_and_init_git_are_exclusive(tmp_path: Path):
+    src = _make_sample_repo(tmp_path)
+    res = _run_export(
+        "--src", str(src), "--dest", str(tmp_path / "out"), "--onto-git", "--init-git"
+    )
+    assert res.returncode == 2
+
+
 def test_export_refuses_dest_inside_src(tmp_path: Path):
     src = _make_sample_repo(tmp_path)
     res = _run_export("--src", str(src), "--dest", str(src / "sub"))

@@ -119,9 +119,9 @@
   // only. Never full-page <a href> links — those would tear down the /chat
   // frame. Every door wears the shared hairline icon set.
   const DOOR_ICONS = {
-    workspace: "chat", mission: "workspace", your_mind: "mind", prompt_studio: "spark",
+    workspace: "chat", mission: "workspace", persona: "mind", prompt_studio: "spark",
     connections: "connections", palace: "palace", memory: "memory", backup: "backup",
-    skills: "manifest", scars: "scar", media: "media", evidence: "evidence", rhythms: "rhythms", shelves: "shelves",
+    skills: "manifest", scars: "scar", media: "media", routines: "rhythms",
     settings_help: "settings", status: "pulse",
   };
 
@@ -386,77 +386,9 @@
     }
 
     function mayaViewSkills() {
-      withLive("mayaViewSkills", "Skills", function (w, d) {
-        var list = (d.triad && d.triad.skills) || [];
-        var lodge = h("button", "tb-btn", "Playbooks, constitution & extensions");
-        lodge.type = "button"; lodge.setAttribute("data-open-view", "lodge");
-        var top = h("div", "mwc-row"); top.appendChild(lodge); w.appendChild(top);
-        w.appendChild(h("p", "mwc-note", list.length
-          ? list.length + " procedural playbooks, read from skills/ on this body."
-          : "No skills yet. A skill is a file in skills/ on this body."));
-        list.forEach(function (s) {
-          var c = card(w);
-          c.appendChild(h("strong", "", s.title || s.id));
-          c.appendChild(h("p", "mwc-note", String(s.summary || "").replace(/[*_`]{1,2}/g, "")));   // markdown marks, not meaning
-        });
-      });
-    }
-
-    function drawInheritance(box, items) {
-      box.textContent = "";
-      if (!items.length) { box.appendChild(h("p", "mwc-note", "Nothing handed down yet.")); return; }
-      items.forEach(function (it) {
-        var row = h("div", "mwc-step mwc-row");
-        var name = h("strong", "", it.title || ""); name.appendChild(h("span", "mwc-chip", it.status || ""));
-        row.appendChild(name);
-        function act(label, action) {
-          var b = h("button", "tb-btn", label); b.type = "button";
-          b.addEventListener("click", function () {
-            postJSON("/api/next-ui/inheritance", { action: action, id: it.id })
-              .then(function (j) { drawInheritance(box, j.items || []); }).catch(function () {});
-          });
-          row.appendChild(b);
-        }
-        if (it.status !== "verified") act("Verify", "verify");
-        act("Dismiss", "dismiss");
-        box.appendChild(row);
-      });
-    }
-
-    function mayaViewEvidence() {
-      var w = door("mayaViewEvidence", "Evidence & inheritance");
-      var ev = card(w, "Evidence records"), evBody = h("p", "mwc-note", "Reading…"); ev.appendChild(evBody);
-      getJSON("/api/next-ui/evidence").then(function (j) {
-        var list = (j && j.evidence) || [];
-        if (!list.length) { evBody.textContent = "No evidence records on this body. They are read from config/evidence/."; return; }
-        evBody.remove();
-        list.forEach(function (r) {
-          var row = h("div", "mwc-step");
-          row.appendChild(h("strong", "", r.title || r.id || ""));
-          row.appendChild(h("div", "mwc-note", [r.kind, r.status, r.artifact_ref].filter(Boolean).join(" · ")));
-          ev.appendChild(row);
-        });
-      }).catch(function () { evBody.textContent = "The body did not answer."; });
-
-      var inh = card(w, "Living Inheritance");
-      inh.appendChild(h("p", "mwc-note", "Open requests and promises this mind carries forward. Add one, verify it when it is done, or dismiss it."));
-      var form = h("form", "mwc-row"), input = h("input", "mwc-input"), add = h("button", "tb-btn", "Add"), box = h("div", "mwc-stack");
-      input.id = "inheritanceTitle"; input.placeholder = "What should be carried forward?"; input.setAttribute("aria-label", "New inheritance item");
-      add.type = "submit"; box.id = "inheritanceList";
-      form.appendChild(input); form.appendChild(add); inh.appendChild(form); inh.appendChild(box);
-      function reload() {
-        return postJSON("/api/next-ui/inheritance", { action: "list" })
-          .then(function (j) { drawInheritance(box, j.items || []); })
-          .catch(function () { box.textContent = "The body did not answer."; });
-      }
-      form.addEventListener("submit", function (e) {
-        e.preventDefault();
-        var title = input.value.trim();
-        if (!title) return;
-        postJSON("/api/next-ui/inheritance", { action: "add", title: title, corridor: "general" })
-          .then(function () { input.value = ""; return reload(); }).catch(function () {});
-      });
-      reload();
+      var w = door("mayaViewSkills");   // signal-skills.js draws it in the shell
+      if (window.AeSkillsMount) window.AeSkillsMount(w);
+      else w.appendChild(h("p", "mwc-note", "The skills page did not load. Reload Aedelgard to try again."));
     }
 
     function mayaViewConnections() {
@@ -570,20 +502,19 @@
       } else if (door === "mission") {
         setModeActive("mission");
         mayaViewMission();
-      } else if (door === "your_mind") {
-        showCanvas('<div class="mwc-wrap" id="mayaViewYourMind"></div>');   // signal-mind.js draws it in the shell
-        var mind = document.getElementById("mayaViewYourMind");
-        if (window.AeMindMount) window.AeMindMount(mind);
-        else mind.appendChild(h("p", "mwc-note", "The mind page did not load. Reload Aedelgard to try again."));
+      } else if (door === "persona") {
+        showCanvas('<div class="mwc-wrap" id="mayaViewSoul"></div>');   // signal-soul.js draws the picker in the shell
+        var soul = document.getElementById("mayaViewSoul");
+        if (window.AeSoulPicker) window.AeSoulPicker.mount(soul);
+        else soul.appendChild(h("p", "mwc-note", "The persona picker did not load. Reload Aedelgard to try again."));
       } else if (door === "prompt_studio") {
         mayaViewPromptStudio();
       } else if (door === "connections") {
         mayaViewConnections();
-      } else if (door === "rhythms" && window.AeRhythmsMount) {
-        showCanvas('<div class="mwc-wrap" id="mayaViewRhythms"></div>');   // signal-rhythms.js draws it in the shell
-        window.AeRhythmsMount(document.getElementById("mayaViewRhythms"));
-      } else if (door === "shelves") {
-        showCanvas('<div class="mwc-wrap" id="mayaViewShelves"></div>');   // signal-shelves.js draws it in the shell
+      } else if (door === "routines") {
+        // The heartbeat (signal-rhythms.js) and the practices on the shelves (signal-shelves.js), one page.
+        showCanvas('<div class="mwc-wrap" id="mayaViewRoutines"><h2 class="mwc-title">Routines</h2><div id="mayaViewRhythms"></div><div id="mayaViewShelves"></div></div>');
+        if (window.AeRhythmsMount) window.AeRhythmsMount(document.getElementById("mayaViewRhythms"));
         var shelves = document.getElementById("mayaViewShelves");
         if (window.AeShelvesMount) window.AeShelvesMount(shelves);
         else shelves.appendChild(h("p", "mwc-note", "The shelves did not load. Reload Aedelgard to try again."));
@@ -605,8 +536,6 @@
         showCanvas('<div class="mwc-wrap" id="mayaViewScars"><iframe class="maya-embed-frame" src="/scars?embed=1" title="Scars &amp; Grafts"></iframe></div>');
       } else if (door === "media") {
         showCanvas('<div class="mwc-wrap" id="mayaViewMedia"><iframe class="maya-embed-frame" src="/media?embed=1" title="Media"></iframe></div>');
-      } else if (door === "evidence") {
-        mayaViewEvidence();
       } else if (door === "settings_help") {
         mayaViewSettings();
       } else if (door === "status") {
@@ -629,7 +558,6 @@
     function openView(view) {
       if (view === "feedback") opener(view);
       else if (view === "lodge") opener("skills");
-      else if (view === "lessons") { setPillarActive("knowledge"); filterDoors("knowledge"); openDoor("scars"); }
       else if (view === "status") { openPillar("mind"); opener("status"); }
     }
 
@@ -658,8 +586,6 @@
       var t = e.target.closest("[data-open-view]");
       if (t && t.getAttribute("data-open-view") === "viewPromptStudio") {
         mayaViewPromptStudio();
-      } else if (t && t.getAttribute("data-open-view") === "viewSoul" && window.AeSoulPicker) {
-        window.AeSoulPicker.mount(door("mayaViewSoul"));
       } else if (t) {
         openView(t.getAttribute("data-open-view"));
       }

@@ -3,8 +3,8 @@
 Verifies:
 1. S001 JSON payload alignment between next-ui-client.js and tower/next_ui.py
 2. S006 real-Chromium + live Flask round-trip persistence across page.reload()
-3. Live harness wiring in tower/next_ui.py (compute_workspace_posture, inspect_mind_sediment,
-   ActivityLeaseRegistry, RequestInspector, LiveryPickerStore, validate_mission_contract)
+3. Live harness wiring in tower/next_ui.py (RequestInspector, LiveryPickerStore,
+   validate_mission_contract)
 4. Live PromptStudioStore layer exclusion and RequestInspector auto-capture in MemoryManager
 """
 from __future__ import annotations
@@ -37,20 +37,9 @@ def _make_live_app(tmp_path: Path) -> Flask:
     return app
 
 
-def test_e2e_api_routes_wire_real_posture_inspector_livery_and_mission_actions(tmp_path):
-    # Seed a daily log so sediment is non-zero
-    mem_dir = tmp_path / "memory"
-    mem_dir.mkdir(parents=True, exist_ok=True)
-    (mem_dir / f"{datetime.now().strftime('%Y-%m-%d')}.md").write_text("- **09:00:** Seeded entry\n", encoding="utf-8")
-
+def test_e2e_api_routes_wire_real_inspector_livery_and_mission_actions(tmp_path):
     app = _make_live_app(tmp_path)
     client = app.test_client()
-
-    # 1. Evidence endpoint uses real posture & sediment (not hardcoded 0)
-    ev = client.get("/api/next-ui/evidence").get_json()
-    assert ev["posture"]["sediment"]["days_accrued"] >= 1
-    assert ev["posture"]["temporal_index_zero"] is False
-    assert isinstance(ev["posture"]["quick_pills"][0], dict)
 
     # 2. Inspector GET / POST arm & capture
     insp0 = client.get("/api/next-ui/inspector").get_json()

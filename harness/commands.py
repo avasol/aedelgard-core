@@ -518,7 +518,10 @@ def _drone_state_text(ctx):
     else:
         lines.append(f"Sandbox: unavailable: {sandbox.get('remedy', '')}")
     health = st.get("health")
-    lines.append(f"Aedelsten: {health or 'none'}")
+    if health == "local":
+        lines.append("Runs on this machine: no per-token price.")
+    else:
+        lines.append(f"Aedelsten: {health or 'none'}")
     if "running" in st:
         lines.append(f"Running: {st.get('running')}")
     if "waiting" in st:

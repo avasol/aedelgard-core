@@ -114,6 +114,16 @@ def gallery(config_dir: Path, data_root: Path) -> dict:
     }
 
 
+def waive_for_local(g: dict, local: bool) -> dict:
+    """A local brain bills nothing per token, so the waiver (a cost warning)
+    is not asked while one thinks. Nothing is written: switch to a paid brain
+    and the waiver is there again until signed."""
+    if local and not g.get("waiver_signed"):
+        g["waiver_signed"] = "local"
+        g["waiver_text"] = []
+    return g
+
+
 def waiver_signed(config_dir: Path) -> str | None:
     """When the persona waiver was signed, or None."""
     try:

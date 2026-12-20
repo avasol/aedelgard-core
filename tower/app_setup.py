@@ -63,9 +63,39 @@ _SETUP_MODEL_NOTES = {
 }
 
 
+# Ollama serves 4k tokens by default on most machines and cuts a longer prompt
+# without saying so; its own docs ask agents for at least 64k.
+LOCAL_HELP = ("Install Ollama, pull a model that can use tools, and pick it below. "
+              "Set its context length to 64k or more (the slider in Ollama's "
+              "settings, or OLLAMA_CONTEXT_LENGTH=65536): the default 4k is too "
+              "small for an agent. LM Studio and vLLM work too: change the endpoint.")
+
+
+def _setup_words(pid):
+    """Where a provider's card says the words go (harness/word_route.py)."""
+    from harness import provider_table, word_route
+    if pid == "local":
+        return word_route.where(os.environ.get("LOCAL_BASE_URL") or "http://localhost:11434/v1")
+    row = provider_table.row(pid) or {}
+    return word_route.where(os.environ.get(provider_table.env_names(pid)[2]) or row.get("base_url"))
+
+
 def _setup_providers() -> list[dict]:
     """The providers the first-run screen offers; models are filled from the catalogue."""
     return [
+        {
+            "id": "local",
+            "name": "Local / Ollama",
+            "badge": "No key",
+            "tagline": "The model runs on this computer, so the conversation stays here. No account, no bill.",
+            "models": [],
+            "key_label": "Optional Auth Key (if configured)",
+            "placeholder": "(optional for local)",
+            "help_url": "https://ollama.com",
+            "help_text": LOCAL_HELP,
+            "cost_hint": "Free: runs on your hardware",
+            "is_local": True,
+        },
         {
             "id": "anthropic",
             "name": "Anthropic Claude",
@@ -148,22 +178,6 @@ def _setup_providers() -> list[dict]:
             "placeholder": "your Berget API key",
             "help_url": "https://berget.ai",
             "help_text": "Create a key at berget.ai → API keys.",
-        },
-        {
-            "id": "local",
-            "name": "Local / Ollama",
-            "badge": "100% Offline & Free",
-            "tagline": "Zero external network traffic, runs on your own GPU with complete privacy.",
-            "models": [
-                {"id": "llama3.2", "name": "Llama 3.2", "default": True},
-                {"id": "qwen2.5-coder", "name": "Qwen 2.5 Coder"},
-            ],
-            "key_label": "Optional Auth Key (if configured)",
-            "placeholder": "(optional for local)",
-            "help_url": "https://ollama.com",
-            "help_text": "Start Ollama (ollama run llama3.2) and type the model name below. LM Studio and vLLM work too: change the endpoint.",
-            "cost_hint": "Free — runs on your hardware",
-            "is_local": True,
         },
     ]
 
@@ -299,11 +313,9 @@ def register_setup_aedelsten(app, *, _PROVIDER_TO_REGISTRY, catalogue_state, _ca
                     "note": (m.get("note") or "")[:140],
                 }
             provider["models"] = [_model_entry(m) for m in text_rows]
-            provider["cost_hint"] = "Provider charges vary by model; verify current pricing."
-            if provider["id"] == "local":
-                provider["badge"] = "Local inference"
-                provider["tagline"] = "Use your configured compatible local endpoint. Hardware and electricity costs remain."
-                provider["cost_hint"] = "Inference on your hardware; other enabled services may use the network."
+            provider["words"] = _setup_words(provider["id"])
+            if not provider.get("is_local"):
+                provider["cost_hint"] = "Provider charges vary by model; verify current pricing."
         return jsonify({"status": "ok", "providers": providers, "aedelsten": recommendations,
                         "palantir": recommendations,
                         "recommended_defaults": _rec_default,
@@ -312,6 +324,22 @@ def register_setup_aedelsten(app, *, _PROVIDER_TO_REGISTRY, catalogue_state, _ca
 
 def register_setup_probe(app):
     """Probe a key during setup."""
+    @app.route("/api/setup/local-models", methods=["GET"])
+    def api_setup_local_models():
+        """The models a local server holds, so setup offers them instead of
+        asking for a name. Read-only: GET <endpoint>/models, nothing stored."""
+        import httpx
+        base = (request.args.get("base_url") or "").strip().rstrip("/")
+        if not base.startswith(("http://", "https://")):
+            return jsonify({"models": [], "error": "The endpoint starts with http:// or https://."}), 400
+        try:
+            r = httpx.get(f"{base}/models", timeout=4.0)
+            ids = [m.get("id") for m in (r.json().get("data") or [])
+                   if isinstance(m, dict) and m.get("id")] if r.status_code == 200 else []
+        except Exception:
+            return jsonify({"models": [], "error": f"No server answered at {base}. Start Ollama, LM Studio or vLLM, then try again."})
+        return jsonify({"models": sorted(ids)})
+
     # ── Key probe with Aedelsten capability detection ────────────────────
     @app.route("/api/setup/probe-key", methods=["POST"])
     def api_setup_probe_key():

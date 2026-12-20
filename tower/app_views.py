@@ -22,7 +22,7 @@ def register_drone_views(app):
         """The selected worker drone + its live queue, for the keybar's drone
         field. Never 500s: a body with no drone configured answers cleanly."""
         clean = {"selected": None, "running": 0, "waiting": 0,
-                 "qualified": False, "keyed": False}
+                 "qualified": False, "keyed": False, "words": None}
         try:
             from harness import drone_service
             st = drone_service.state() or {}

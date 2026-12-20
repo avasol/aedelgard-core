@@ -55,7 +55,6 @@ def build_live_workspace_state(
     # ---- memory_view ----
     memory_view = _build_memory_view(corridors_path)
 
-    your_mind = _build_your_mind(data_root)
     connections = _build_connections(data_root, agent)
     settings_help = _build_settings_help(data_root)
 
@@ -69,7 +68,6 @@ def build_live_workspace_state(
         "agreement": agreement,
         "stepper": stepper,
         "memory_view": memory_view,
-        "your_mind": your_mind,
         "connections": connections,
         "settings_help": settings_help,
         "triad": triad,
@@ -443,102 +441,6 @@ def _build_memory_view(corridors_path: Path) -> dict:
     }
 
 
-def _read_scars_list(data_root: Path) -> list[str]:
-    scars_json = data_root / "config" / "scars.json"
-    if scars_json.exists():
-        try:
-            data = json.loads(scars_json.read_text(encoding="utf-8"))
-            if isinstance(data, list):
-                return [item.get("id", "") for item in data if item.get("id")]
-        except Exception:
-            pass
-    scars_md = data_root / "config" / "SCARS.md"
-    out: list[str] = []
-    if scars_md.exists():
-        try:
-            for line in scars_md.read_text(encoding="utf-8").splitlines():
-                s = line.strip()
-                if s.startswith("- [") and "]" in s:
-                    sid = s.split("[", 1)[1].split("]", 1)[0].split("|", 1)[0].strip()
-                    if sid:
-                        out.append(sid)
-        except Exception:
-            pass
-    return out
-
-
-def _build_your_mind(data_root: Path) -> dict:
-    """Build your_mind with 4 cards: Identity & voice, Prompt manager, Skills, Lessons."""
-    soul_path = data_root / "config" / "SOUL.md"
-    identity_detail = ""
-    if soul_path.exists():
-        try:
-            identity_detail = soul_path.read_text(encoding="utf-8").strip()
-        except Exception:
-            identity_detail = ""
-
-    skills_dir = data_root / "skills"
-    skills_list: list[str] = []
-    if skills_dir.exists():
-        try:
-            skills_list = [md_file.stem for md_file in sorted(skills_dir.glob("*.md"))]
-        except Exception:
-            pass
-
-    lessons_list = _read_scars_list(data_root)
-
-    # Clamp the Identity & voice card so long SOUL.md files do not blow out the
-    # Your mind grid. `detail` keeps the full identity text intact.
-    soul_lines = [
-        l.strip()
-        for l in identity_detail.splitlines()
-        if l.strip() and not l.strip().startswith("#") and not l.strip().startswith("---")
-    ]
-    # An empty SOUL.md is the "None" persona: nothing rides in the prompt.
-    identity_summary = soul_lines[0][:180] if soul_lines else ""
-    identity_items = [l[:90] for l in soul_lines[1:5]] if soul_lines else ["No persona (+0 tokens)"]
-
-    cards = [
-        {
-            "id": "identity",
-            "title": "Identity & voice",
-            "summary": identity_summary,
-            "detail": identity_detail,
-            "count": 1 if identity_detail else 0,
-            "items": identity_items,
-            "href": "/#tab-config",
-        },
-        {
-            "id": "prompt_manager",
-            "title": "Prompt manager",
-            "summary": "11 layered prompt components",
-            "detail": "Constitution, Root Line, Lessons & Scars, Identity & Voice, Extensions, Long-term Memory, Project Context, Body Truths, Skill Index, Armoury Index, Daily Context",
-            "count": 11,
-            "items": ["1. Constitution (required)", "2. Root Line (required)", "4. Identity & voice", "6. Long-term memory"],
-            "href": "#prompt-studio",
-        },
-        {
-            "id": "skills",
-            "title": "Skills",
-            "summary": f"{len(skills_list)} skill modules",
-            "detail": ", ".join(skills_list) if skills_list else "No skills configured",
-            "count": len(skills_list),
-            "items": skills_list,
-            "href": "/#tab-config",
-        },
-        {
-            "id": "lessons",
-            "title": "Lessons",
-            "summary": f"{len(lessons_list)} lesson records",
-            "detail": ", ".join(lessons_list) if lessons_list else "No lessons recorded",
-            "count": len(lessons_list),
-            "items": lessons_list,
-            "href": "/#tab-config",
-        },
-    ]
-    return {"cards": cards}
-
-
 def _build_connections(data_root: Path, agent: Any = None) -> dict:
     """Build connections with brain, drone, lease, and surfaces. Each value is
     read from its source; what cannot be read is None, never a stand-in."""
@@ -552,7 +454,7 @@ def _build_connections(data_root: Path, agent: Any = None) -> dict:
         move = {"key": "unknown", "text": "Unknown"}
     lease = {"active": move.get("key") == "mine", "whose_move": move.get("key"), "summary": move.get("text")}
     surfaces = [
-        {"id": "chat", "href": "/chat", "title": "Converse", "summary": "Speak with your mind"},
+        {"id": "chat", "href": "/chat", "title": "Chat", "summary": "Speak with your mind"},
         {"id": "keys", "href": "/keys", "title": "Keys & Providers", "summary": "Provider and capability keys"},
         {"id": "backup", "href": "/backup", "title": "Backups & Vault", "summary": "Local exports & blind cloud sync"},
         {"id": "media", "href": "/media", "title": "Media Library", "summary": "Images, audio & documents by day"},
@@ -593,43 +495,6 @@ def _build_settings_help(data_root: Path) -> dict:
 # Triad Shell (Mind · Memory · Knowledge) — see docs/SPEC_triad_shell.md
 # ---------------------------------------------------------------------------
 
-# Top horizontal triad pillars and their pillar-scoped in-place doors.
-_TRIAD_PILLARS: list[dict] = [
-    {
-        "id": "mind",
-        "label": "Mind",
-        "default_door": "workspace",
-        "doors": [
-            {"id": "workspace", "label": "Converse"},
-            {"id": "mission", "label": "Mission"},
-            {"id": "your_mind", "label": "Identity & Soul"},
-            {"id": "prompt_studio", "label": "Prompt Studio"},
-            {"id": "connections", "label": "Brain & Drone"},
-        ],
-    },
-    {
-        "id": "memory",
-        "label": "Memory",
-        "default_door": "palace",
-        "doors": [
-            {"id": "palace", "label": "Palace"},
-            {"id": "memory", "label": "Timeline & Recall"},
-            {"id": "backup", "label": "Vault & Backups"},
-        ],
-    },
-    {
-        "id": "knowledge",
-        "label": "Knowledge",
-        "default_door": "skills",
-        "doors": [
-            {"id": "skills", "label": "Skills"},
-            {"id": "scars", "label": "Scars & Grafts"},
-            {"id": "media", "label": "Media"},
-            {"id": "evidence", "label": "Evidence & Ledger"},
-        ],
-    },
-]
-
 # Triad-grouped Prompt Studio buckets. Sizes are measured by harness/prompt_anatomy.py, never listed here.
 _PROMPT_STUDIO_BUCKETS: list[dict] = [
     {
@@ -640,9 +505,9 @@ _PROMPT_STUDIO_BUCKETS: list[dict] = [
             {"id": "constitution", "title": "Constitution", "required": True},
             {
                 "id": "soul_md",
-                "title": "SOUL.md",
+                "title": "Persona",
                 "required": False,
-                "sacrifice_warning": "Disabling SOUL.md removes your mind's identity and voice to save tokens.",
+                "sacrifice_warning": "Switching the persona off (SOUL.md) removes its character to save tokens.",
             },
         ],
     },
@@ -661,20 +526,10 @@ _PROMPT_STUDIO_BUCKETS: list[dict] = [
         "summary": "Procedural skills, scars, and body truths",
         "layers": [
             {"id": "skills_index", "title": "Skills index", "required": False},
-            {"id": "scars_md", "title": "Scar tissue", "required": False},
+            {"id": "scars_md", "title": "Scars", "required": False},
         ],
     },
 ]
-
-
-def _copy_pillar(pillar: dict) -> dict:
-    """Deep-enough copy so callers cannot mutate the module-level template."""
-    return {
-        "id": pillar["id"],
-        "label": pillar["label"],
-        "default_door": pillar["default_door"],
-        "doors": [dict(door) for door in pillar["doors"]],
-    }
 
 
 def _copy_bucket(bucket: dict) -> dict:
@@ -683,52 +538,9 @@ def _copy_bucket(bucket: dict) -> dict:
     return copied
 
 
-def _parse_skill(md_path: Path) -> dict:
-    """Return {id, title, summary} for one skill markdown file.
-
-    ``title`` is the first markdown heading text (falling back to the file
-    stem) and ``summary`` is the first non-heading body line.
-    """
-    title = ""
-    summary = ""
-    try:
-        text = md_path.read_text(encoding="utf-8")
-    except Exception:
-        text = ""
-    seen_heading = False
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("---"):
-            continue
-        if line.startswith("#"):
-            if not seen_heading:
-                title = line.lstrip("#").strip()
-                seen_heading = True
-            continue
-        if seen_heading and not summary:
-            summary = line
-            break
-    if not title:
-        title = md_path.stem
-    return {"id": md_path.stem, "title": title, "summary": summary}
-
-
-def _build_triad_skills(data_root: Path) -> list[dict]:
-    """Live skills list for Knowledge -> Skills door, sorted by file stem."""
-    skills_dir = data_root / "skills"
-    if not skills_dir.is_dir():
-        return []
-    try:
-        md_files = sorted(skills_dir.glob("*.md"), key=lambda p: p.stem)
-    except Exception:
-        return []
-    return [_parse_skill(md_file) for md_file in md_files]
-
-
 def _build_triad(data_root: Path) -> dict:
-    """Build the Triad Shell backend payload: pillars, prompt studio, skills."""
+    """Build the Triad Shell backend payload: the Prompt Studio fallback buckets.
+    The sidebar's doors are listed once, in tower/templates/chat.html."""
     return {
-        "pillars": [_copy_pillar(p) for p in _TRIAD_PILLARS],
         "prompt_studio": {"buckets": [_copy_bucket(b) for b in _PROMPT_STUDIO_BUCKETS]},
-        "skills": _build_triad_skills(Path(data_root)),
     }

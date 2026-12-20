@@ -105,7 +105,7 @@ def test_linux_shell_verdicts(monkeypatch):
     # Whole-string floor checks still see what a scratch delete is piped into.
     assert c("rm -rf /tmp/x | tee /etc/passwd") == "defcon"
     assert c("rm /tmp/a && rm -rf ~") == "defcon"
-    assert c("rm /tmp/a /home/" + "ubuntu" + "/notes.md") == "red"
+    assert c("rm /tmp/a /home/alice/notes.md") == "red"
     assert c("$CMD /srv") == "red"
     assert c('bash -c "$t foo"') == "red"
     assert c("t=$(cat f); echo $t") == "yellow"
@@ -113,4 +113,4 @@ def test_linux_shell_verdicts(monkeypatch):
 
 def test_pwsh_on_linux_reads_as_powershell():
     assert c('pwsh -c "$t = Get-Content /var/log/a.log; $t.Count"') == "yellow"
-    assert c('pwsh -c "$x = Remove-Item /home/' + "ubuntu" + '/a"') == "red"
+    assert c('pwsh -c "$x = Remove-Item /home/alice/a"') == "red"

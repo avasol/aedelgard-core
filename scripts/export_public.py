@@ -16,7 +16,11 @@ Builds a publishable copy of the repository in ``--dest``:
   private tokens (``packaging/forbidden_strings.txt`` digests plus every
   ``--blocklist-file`` rule), live-looking secrets, non-public email addresses
   and local operator paths;
-* optionally initialises a fresh single-commit git repository on ``main``.
+* optionally initialises a fresh single-commit git repository on ``main``
+  (``--init-git``), or commits the export on top of an existing clone of the
+  public repository (``--onto-git``), so each release keeps the public history
+  and opens as an ordinary pull request.  Both commits carry a
+  ``Source-Commit: <sha>`` trailer naming the source commit.
 
 Exit status: 0 = clean export, 1 = audit findings (or git failure),
 2 = usage error (e.g. ``--dest`` inside ``--src``).
@@ -25,6 +29,14 @@ Usage (from the repo root)::
 
     python scripts/export_public.py --dest ../aedelgard-public --init-git \\
         --report-json ../export-report.json
+
+Release onto the public repository's history (the normal path)::
+
+    git clone https://github.com/avasol/aedelgard-core ../core
+    git -C ../core checkout -b release/v<version> origin/main
+    python scripts/export_public.py --dest ../core --onto-git \\
+        --message "release: <version> (<title>)"
+    git -C ../core push -u origin release/v<version>   # then open the PR
 
 The audit is deliberately paranoid: a leak is a hard failure, never a warning.
 Reports never echo the offending token itself — only its kind, path, line and
@@ -691,6 +703,8 @@ def _audit(
         if path.is_symlink() or not path.is_file():
             continue
         rel = path.relative_to(dest).as_posix()
+        if rel.split("/", 1)[0] == ".git":  # --onto-git keeps the clone's history
+            continue
         text = _read_text_file(path)
         if text is None:  # binary payload: nothing textual to leak
             continue
@@ -801,7 +815,58 @@ def _git(dest: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _init_git(dest: Path) -> tuple[bool, str | None]:
+def _source_commit(src: Path) -> str | None:
+    """Full SHA of ``src``'s checked-out commit, or None outside git."""
+    if _git_toplevel(src) is None:
+        return None
+    proc = _git(src, "rev-parse", "--verify", "HEAD")
+    sha = proc.stdout.strip()
+    return sha if proc.returncode == 0 and sha else None
+
+
+def _commit_message(subject: str, source_sha: str | None) -> str:
+    if not source_sha:
+        return subject
+    return f"{subject.rstrip()}\n\nSource-Commit: {source_sha}\n"
+
+
+def _commit(dest: Path, message: str) -> tuple[bool, str | None]:
+    """Stage the whole tree in ``dest`` and commit it as the export identity."""
+    add = _git(dest, "add", "-A")
+    if add.returncode != 0:
+        return False, (add.stderr or add.stdout).strip()
+    commit = _git(
+        dest,
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        f"user.name={GIT_USER_NAME}",
+        "-c",
+        f"user.email={GIT_USER_EMAIL}",
+        "commit",
+        "-q",
+        "--no-gpg-sign",
+        "--no-verify",
+        "-m",
+        message,
+    )
+    if commit.returncode != 0:
+        return False, (commit.stderr or commit.stdout).strip() or "nothing to commit"
+    return True, None
+
+
+def _onto_git_head(dest: Path) -> str | None:
+    """Error text unless ``dest`` is the root of a clone with a checked-out commit."""
+    if not (dest / ".git").exists():
+        return f"--onto-git needs --dest to be a git clone of the public repo: {dest}"
+    if _git_toplevel(dest) != dest:
+        return f"--onto-git needs --dest to be the clone's top-level directory: {dest}"
+    if _git(dest, "rev-parse", "--verify", "HEAD").returncode != 0:
+        return f"--onto-git needs a checked-out commit in {dest} to build on"
+    return None
+
+
+def _init_git(dest: Path, message: str) -> tuple[bool, str | None]:
     """Create a fresh single-commit repository on ``main``: (ok, error)."""
     if shutil.which("git") is None:
         return False, "git executable not found"
@@ -833,30 +898,9 @@ def _init_git(dest: Path) -> tuple[bool, str | None]:
         _git(dest, "config", "user.email", GIT_USER_EMAIL)
         _git(dest, "config", "commit.gpgsign", "false")
         _git(dest, "checkout", "-q", "-B", GIT_BRANCH)
-
-        add = _git(dest, "add", "-A")
-        if add.returncode != 0:
-            return False, (add.stderr or add.stdout).strip()
-        commit = _git(
-            dest,
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            f"user.name={GIT_USER_NAME}",
-            "-c",
-            f"user.email={GIT_USER_EMAIL}",
-            "commit",
-            "-q",
-            "--no-gpg-sign",
-            "--no-verify",
-            "-m",
-            GIT_COMMIT_MESSAGE,
-        )
-        if commit.returncode != 0:
-            return False, (commit.stderr or commit.stdout).strip()
+        return _commit(dest, message)
     except (OSError, subprocess.SubprocessError) as exc:  # pragma: no cover
         return False, str(exc)
-    return True, None
 
 
 # ── report ───────────────────────────────────────────────────────────────
@@ -888,7 +932,20 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="extra blocklist rules (sha256:<hex>, re:<regex>, or plain substring)",
     )
-    parser.add_argument("--init-git", action="store_true", help="create a single-commit git repo")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--init-git", action="store_true", help="create a single-commit git repo")
+    mode.add_argument(
+        "--onto-git",
+        action="store_true",
+        help="--dest is a clone of the public repo: keep its history, replace the "
+        "tree and commit the export on top of the checked-out commit",
+    )
+    parser.add_argument(
+        "--message",
+        default=None,
+        help=f"commit subject/body for --init-git/--onto-git (default: {GIT_COMMIT_MESSAGE!r} "
+        "for --init-git, 'release: export of <source sha>' for --onto-git)",
+    )
     parser.add_argument("--report-json", default=None, metavar="PATH", help="write a JSON report")
     return parser
 
@@ -955,10 +1012,25 @@ def main(argv: list[str] | None = None) -> int:
     export_ignore = _load_export_ignore(src)
 
     files = _source_files(src)
+    source_sha = _source_commit(src)
 
-    # Clean root: recreate the destination before copying.
+    if args.onto_git:
+        problem = _onto_git_head(dest) if dest.is_dir() else f"--dest not found: {dest}"
+        if problem:
+            _err(problem)
+            return 2
+
+    # Clean root: recreate the destination before copying (--onto-git keeps .git).
     try:
-        if dest.exists() and not dest.is_dir():
+        if args.onto_git:
+            for child in dest.iterdir():
+                if child.name == ".git":
+                    continue
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+        elif dest.exists() and not dest.is_dir():
             dest.unlink()
         elif dest.exists():
             shutil.rmtree(dest)
@@ -987,17 +1059,27 @@ def main(argv: list[str] | None = None) -> int:
     _audit(dest, rules=rules, forbidden_hashes=forbidden_hashes, findings=findings)
 
     git_initialized = False
-    if args.init_git:
+    git_committed = False
+    if args.init_git or args.onto_git:
         if findings:
             # Never seal a dirty tree into a commit; the caller must fix it first.
-            _err("skipping git init: the exported tree is not clean")
-        else:
-            ok, error = _init_git(dest)
+            _err("skipping git commit: the exported tree is not clean")
+        elif args.init_git:
+            message = _commit_message(args.message or GIT_COMMIT_MESSAGE, source_sha)
+            ok, error = _init_git(dest, message)
             if ok:
                 git_initialized = True
             else:
                 _err(f"git init failed: {error}")
                 findings.add("git", ".git", 0, "git initialization failed")
+        else:
+            default = f"release: export of {source_sha or 'source tree'}"
+            ok, error = _commit(dest, _commit_message(args.message or default, source_sha))
+            if ok:
+                git_committed = True
+            else:
+                _err(f"git commit failed: {error}")
+                findings.add("git", ".git", 0, "git commit onto the public history failed")
 
     report: dict[str, object] = {
         "ok": not findings,
@@ -1006,6 +1088,8 @@ def main(argv: list[str] | None = None) -> int:
         "excluded_files": sorted(excluded),
         "findings": findings.items,
         "git_initialized": git_initialized,
+        "git_committed_onto": git_committed,
+        "source_commit": source_sha,
         "org": org,
         "copyright": copyright_holder,
         "old_org": old_org,
@@ -1037,6 +1121,7 @@ def main(argv: list[str] | None = None) -> int:
         f"export-public: clean export -> {dest} "
         f"({file_count} files, {len(excluded)} excluded"
         + (", git initialised" if git_initialized else "")
+        + (", committed onto existing history" if git_committed else "")
         + ")"
     )
     return 0

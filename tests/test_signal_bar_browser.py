@@ -178,6 +178,38 @@ def test_the_chips_name_the_endpoint_and_the_hover_tells_the_rest():
     assert brain_mark and drone_mark                                  # each endpoint shows its brand mark
 
 
+def test_under_each_chip_one_line_says_where_the_words_go():
+    def fn(page):
+        page.wait_for_function("!document.getElementById('droneWhere').hidden && !document.getElementById('brainWhere').hidden")
+        return page.evaluate("""(() => { const g = id => document.getElementById(id), r = id => g(id).getBoundingClientRect();
+            return {brain: g('brainWhere').innerText, drone: g('droneWhere').innerText,
+                    brainReach: g('brainWhere').dataset.reach, droneReach: g('droneWhere').dataset.reach,
+                    under: r('brainWhere').top >= r('brainPill').bottom && r('droneWhere').top >= r('dronePill').bottom,
+                    colours: [getComputedStyle(g('brainWhere')).color, getComputedStyle(g('droneWhere')).color],
+                    title: g('brainPill').title, droneTitle: g('dronePill').title}; })()""")
+    api = _api()
+    api["/api/model"] = dict(api["/api/model"], words={"reach": "remote", "to": "Anthropic", "region": None, "source": None,
+                                                       "line": "sent to Anthropic · region unknown"})
+    api["/api/drone"] = dict(api["/api/drone"], selected={"id": "q", "model": "qwen3", "source": "local"},
+                             words={"reach": "local", "line": "stays on this machine"})
+    f, errors, _ = open_page("chat.html", "/", fn, ctx={"body_version": "t", "shell_version": ""}, api=api,
+                             viewport=(1280, 900), init_script=INIT)
+    assert errors == []
+    assert "sent to Anthropic · region unknown" in f["brain"] and "stays on this machine" in f["drone"]
+    assert (f["brainReach"], f["droneReach"]) == ("remote", "local") and f["under"]
+    assert f["colours"][0] != f["colours"][1]                          # local and remote look different
+    assert "Your words: sent to Anthropic · region unknown" in f["title"]
+    assert "Your words: stays on this machine" in f["droneTitle"]
+
+
+def test_no_line_is_shown_when_the_body_does_not_say():
+    def fn(page):
+        page.wait_for_function("document.getElementById('brainLabel').textContent.trim() === 'claude'")
+        return page.evaluate("[document.getElementById('brainWhere').hidden, document.getElementById('droneWhere').hidden]")
+    hidden, errors, _ = _open(fn)                                       # the stubs carry no `words`
+    assert errors == [] and hidden == [True, True]
+
+
 def test_a_click_on_the_runes_changes_the_livery():
     def fn(page):
         page.locator("#aeEngine .ae-engine-runes").click()
@@ -364,13 +396,10 @@ def test_brain_dropdown_displays_live_limits_and_rolling_rpm_tpm_gauge():
 
 # ── the cog holds setup and config, nothing else ───────────────────────────
 
-LIVE = {"your_mind": {"cards": [{"id": "identity", "title": "Identity & voice"},
-                                {"id": "prompt_manager", "title": "Prompt manager"}, {"id": "skills", "title": "Skills"},
-                                {"id": "lessons", "title": "Lessons"}]},
-        "triad": {"skills": [{"id": "drone-dispatch", "title": "drone-dispatch"}]}}
+LIVE = {"triad": {}}
 
 
-SHELL_SCRIPTS = ["signal-bar.js", "signal-mind.js", "signal-rhythms.js"]
+SHELL_SCRIPTS = ["signal-bar.js", "signal-skills.js", "signal-rhythms.js"]
 
 
 def _open_shell(fn, viewport=(1280, 900)):
@@ -406,9 +435,7 @@ def test_what_left_the_cog_still_opens_from_its_own_page():
     def fn(page):
         got = {}
         page.locator("#triadTabs [data-pillar='mind']").click()
-        page.locator("#mayaSidebar [data-door='your_mind']").click()
-        got["no_dreams_in_mind"] = page.locator("#mayaViewYourMind [data-open-view='dreams']").count() == 0
-        got["no_schools"] = page.locator("#mayaViewYourMind [data-open-view='schools']").count() == 0
+        got["no_identity_and_soul"] = page.locator("#mayaSidebar [data-door='your_mind']").count() == 0
         page.locator("#triadTabs [data-pillar='knowledge']").click()
         page.locator("#mayaViewSkills [data-open-view='lodge']").click()
         got["lodge"] = page.evaluate("document.getElementById('skillsOvl').classList.contains('open')")
@@ -424,5 +451,5 @@ def test_what_left_the_cog_still_opens_from_its_own_page():
         return got
     got, errors, _ = _open_shell(fn)
     assert errors == []
-    assert got == {"no_dreams_in_mind": True, "no_schools": True, "lodge": True, "feedback": True,
+    assert got == {"no_identity_and_soul": True, "lodge": True, "feedback": True,
                    "status": True}, got

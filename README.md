@@ -114,7 +114,8 @@ Every architectural claim above is tested in the open, pre-registered **[G1 Memo
 - **A chat subscription is not an API key.** ChatGPT Plus or Pro, Claude Pro or Max, and Gemini app
   plans don't work here. The key comes from the provider's developer console, with credit on it.
 - **Or no key at all.** Run a model on your own machine with [Ollama](https://ollama.com), LM Studio
-  or vLLM, and nothing leaves the box.
+  or vLLM, and nothing leaves the box. A local brain never falls back to a cloud model, and the
+  drone can be local too.
 - **You don't need an Aedelgard key.** Aedelgard is complete on your own provider key. An Aedelgard
   key is optional: it adds encrypted backup and lets you bring your mind to another machine.
 
@@ -168,13 +169,16 @@ models.
 **Add any other model yourself.**
 
 - **Local:** pick *Local / Ollama* on the first-run screen (or under Keys later), give the endpoint
-  (`http://localhost:11434/v1` for Ollama) and the model name. LM Studio, vLLM and llama.cpp work
-  the same way through their OpenAI-compatible endpoint.
+  (`http://localhost:11434/v1` for Ollama) and pick one of the models it holds. Give Ollama a
+  context length of 64k or more (its settings slider, or `OLLAMA_CONTEXT_LENGTH=65536`): its 4k
+  default is too small for an agent. LM Studio, vLLM and llama.cpp work the same way through their
+  OpenAI-compatible endpoint.
 - **Any OpenAI-compatible API:** pick *Any other model* and give its base URL, key and model id.
   That covers OpenRouter, DeepSeek, xAI, Groq, Together and your own vLLM server.
 
-Models you add yourself have no catalogue entry, so Aedelgard can't show their price or context
-window. Your mind (memory, Compass, scars, skills) is the same whichever model thinks with it; for
+Models you add yourself have no catalogue entry, so Aedelgard can't show their price. A local
+model costs nothing per token, and its context window is read from the server (Ollama and vLLM say
+it). Your mind (memory, Compass, scars, skills) is the same whichever model thinks with it; for
 tools and Worker Drones, pick a model that supports tool calls.
 
 ---
