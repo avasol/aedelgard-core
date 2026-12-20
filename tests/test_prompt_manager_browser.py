@@ -4,6 +4,8 @@ The page is fed by a real Tower on a synthetic body (tests/_prompt_body.py),
 so what is drawn is checked against what that body really assembles."""
 from __future__ import annotations
 
+import json
+
 from _fidelity import DRONE, LEVEL, MODEL, history
 from _prompt_body import make_tower
 from _tower_page import open_page
@@ -13,8 +15,10 @@ INIT = ("window.EventSource=class{constructor(u){this.url=u;this.readyState=1;}c
         "EventSource.CONNECTING=0;EventSource.OPEN=1;EventSource.CLOSED=2;")
 
 
-def _open(fn, viewport=(1360, 950), model=MODEL, drone=DRONE):
-    _, memory, client = make_tower()
+def _open(fn, viewport=(1360, 950), model=MODEL, drone=DRONE, budgets=None):
+    root, memory, client = make_tower()
+    if budgets:
+        (root / "config" / "prompt_budget.json").write_text(json.dumps({"layers": budgets}), encoding="utf-8")
     texts = {lid: client.get(f"/api/prompt/layer/{lid}").get_json() for lid in ("soul", "constitution", "tools", "all")}
 
     def layers(args, method="GET"):
@@ -186,3 +190,21 @@ def test_a_local_brain_is_told_without_a_company_reading_it():
     (text, errors, _), _a, _m = _open(fn, model=local, drone=dict(DRONE, selected=None))
     assert errors == []
     assert "Brain: stays on this machine. None of it leaves this computer." in text and "can read" not in text and "Drone:" not in text
+
+
+def test_a_layer_over_its_budget_is_marked_in_the_list_the_bar_and_the_inspector():
+    def fn(page):
+        page.click("#pmList .pm-item[data-id='soul']")
+        page.wait_for_selector("#pmInspTitle")
+        return (page.locator("#pmList .pm-item[data-id='soul']").get_attribute("class"),
+                page.locator("#pmBar .pm-seg[data-id='soul']").get_attribute("class"),
+                page.locator("#pmList .pm-item[data-id='soul'] .n.ch small").inner_text(),
+                page.locator("#pmList .pm-item[data-id='memory'] .n.ch small").inner_text(),
+                page.locator("#pmInspector").inner_text())
+    ((item, seg, small, mem, insp), errors, _), a, _ = _open(fn, budgets={"soul": 20})
+    assert errors == []
+    assert "over" in item.split() and "over" in seg.split()
+    assert small == "over 20 B budget" and mem == "of 16,384 B budget"
+    soul = {r["id"]: r for r in a["layers"]}["soul"]
+    assert f"{soul['bytes'] - 20:,} bytes over its budget" in insp
+    assert "Budget note" in [r["title"] for r in a["layers"]]

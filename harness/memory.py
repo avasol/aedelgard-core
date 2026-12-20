@@ -48,6 +48,7 @@ LONG_TERM_MEMORY_FILE = "MEMORY.md"
 CORE_FILE = "CORE.md"
 CORE_MAX_BYTES = 2048
 
+from harness import prompt_budget  # noqa: E402
 from harness.constitution import (AUTHORITY, PALACE_PROTOCOL,  # noqa: E402
                                   TOOLBELT, SKILL_DOCTRINE, SCAR_DOCTRINE, WORKSHOP,
                                   PILLS, LINKS)
@@ -637,10 +638,27 @@ class MemoryManager:
         if core:
             add("core", core)
 
+        off = self._excluded_prompt_layers()
+        # THE PROMPT BUDGET: a layer that rides over its budget is told, not
+        # cut — one note at the cache tail, measured on the layers that ride.
+        budget_note = self._budget_note([p for p in parts if p[0] not in off])
+        if budget_note:
+            add(prompt_budget.NOTE_LAYER, budget_note)
         if every:
             return parts
-        off = self._excluded_prompt_layers()
         return [piece for piece in parts if piece[0] not in off]
+
+    def _budget_note(self, riding) -> str:
+        """The over-budget line for these pieces; '' when every layer fits."""
+        try:
+            from harness.prompt_studio import PROMPT_LAYERS
+            overs = prompt_budget.over(prompt_budget.layer_bytes(riding, "\n\n---\n\n"),
+                                       prompt_budget.load(self.config_dir))
+            prompt_budget.warn_once(overs)
+            names = {l["id"]: f"{l['title']} ({l['source']})" for l in PROMPT_LAYERS}
+            return prompt_budget.note(overs, names)
+        except Exception:
+            return ""  # never block prompt assembly
 
     def _core_text(self) -> str:
         """config/CORE.md as a prompt layer, cut at CORE_MAX_BYTES; '' if absent."""

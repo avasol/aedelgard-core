@@ -14,7 +14,7 @@
 
   var HUES = { tools: 215, constitution: 36, scars: 8, soul: 328, extensions: 268,
                memory: 190, project_context: 158, body_truths: 96, skills_index: 232, armory_index: 20, core: 48,
-               heading: 60, wake_up: 176, first_run: 300, daily_context: 204, clock: 0 };
+               budget: 0, heading: 60, wake_up: 176, first_run: 300, daily_context: 204, clock: 0 };
   /* Cache series colors are livery-independent on purpose: a semantic green for
      reads can never collide with the violet write bars, whatever the skin does
      to the amber token. */
@@ -74,6 +74,9 @@
     ".pm-item .n{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}",
     ".pm-item .n small{display:block;color:var(--muted);font-size:11px}",
     ".pm-item.off .nm,.pm-item.off .n{opacity:.45}",
+    ".pm-item.over .n.ch,.pm-item.over .n.ch small,.pm-facts .over b{color:#e0715f}",
+    ".pm-seg.over{box-shadow:inset 0 -5px 0 #e0715f}",
+    ".pm-note.pm-gap{margin-bottom:12px}",
     ".pm-group{margin:12px 0 2px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}",
     ".pm-switch{width:34px;height:20px;border-radius:10px;border:1px solid var(--line);background:var(--surface-3);position:relative;padding:0;flex:none}",
     ".pm-switch::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .2s,background .2s}",
@@ -182,15 +185,15 @@
   }
 
   /* ---- drawing ---- */
-  function segment(id, title, chars, cls, on) {
-    var b = el("button", "pm-seg " + cls + (on ? "" : " off"));
+  function segment(id, title, chars, cls, on, over) {
+    var b = el("button", "pm-seg " + cls + (on ? "" : " off") + (over ? " over" : ""));
     b.type = "button";
     b.dataset.id = id;
     b.style.setProperty("--h", hue(id));
     b.style.flexGrow = on ? Math.max(chars || 0, 1) : 0;
     b.setAttribute("aria-pressed", String(selected === id));
     b.setAttribute("aria-label", title + ", " + num(chars) + " characters");
-    b.title = title + " · " + num(chars) + " chars";
+    b.title = title + " · " + num(chars) + " chars" + (over ? " · over its budget" : "");
     b.appendChild(el("span", "", title));
     b.addEventListener("click", function () { select(id); });
     return b;
@@ -261,7 +264,7 @@
 
     var bar = el("div", "pm-bar"); bar.id = "pmBar";
     bar.appendChild(segment("tools", "Tool definitions", data.tools.chars, "stable", data.tools.chars > 0));
-    stable.forEach(function (r) { bar.appendChild(segment(r.id, r.title, r.chars, "stable", included(r) && r.chars > 0)); });
+    stable.forEach(function (r) { bar.appendChild(segment(r.id, r.title, r.chars, "stable", included(r) && r.chars > 0, r.over)); });
     dyn.forEach(function (r) { bar.appendChild(segment(r.id, r.title, r.chars, "dyn", included(r) && r.chars > 0)); });
     card.appendChild(bar);
     var br = el("div", "pm-brackets"), a = el("div", "", "Stable prefix · cacheable"), b = el("div", "fresh", "Rebuilt every turn");
@@ -287,12 +290,13 @@
     card.appendChild(el("div", "pm-eyebrow", "Layers, in the order they ride"));
     var list = el("div", "pm-list"); list.id = "pmList";
     function item(id, title, source, chars, est, cls, row) {
-      var wrap = el("div", "pm-item " + cls + (row && !included(row) ? " off" : ""));
+      var wrap = el("div", "pm-item " + cls + (row && !included(row) ? " off" : "") + (row && row.over ? " over" : ""));
       wrap.dataset.id = id; wrap.setAttribute("role", "button"); wrap.tabIndex = 0;
       wrap.setAttribute("aria-pressed", String(selected === id));
       wrap.style.setProperty("--h", hue(id));
       var nm = el("span", "nm", title); nm.appendChild(el("small", "", source));
-      var ch = el("span", "n ch", chars == null ? "—" : num(chars)); ch.appendChild(el("small", "", "chars"));
+      var ch = el("span", "n ch", chars == null ? "—" : num(chars));
+      ch.appendChild(el("small", "", row && row.budget ? (row.over ? "over " : "of ") + num(row.budget) + " B budget" : "chars"));
       var tk = el("span", "n", est == null ? "—" : "≈ " + num(est)); tk.appendChild(el("small", "", "tokens"));
       wrap.appendChild(el("span", "sw")); wrap.appendChild(nm); wrap.appendChild(ch); wrap.appendChild(tk);
       if (row && row.switchable) {
@@ -334,10 +338,11 @@
     card.appendChild(el("p", "pm-note", "Source: " + r.source));
     var facts = el("div", "pm-facts");
     [["Characters", num(r.chars)], ["Bytes", num(r.bytes)], ["Tokens", r.est_tokens == null ? "—" : "≈ " + num(r.est_tokens)],
-     ["Hash", r.sha12 || "—"]].forEach(function (f) {
-      var d = el("div"); d.appendChild(el("b", "", f[1])); d.appendChild(el("small", "", f[0])); facts.appendChild(d);
+     ["Hash", r.sha12 || "—"]].concat(r.budget ? [["Budget, bytes", num(r.budget) + (r.over ? " · over" : "")]] : []).forEach(function (f) {
+      var d = el("div", r.over && f[0] === "Budget, bytes" ? "over" : ""); d.appendChild(el("b", "", f[1])); d.appendChild(el("small", "", f[0])); facts.appendChild(d);
     });
     card.appendChild(facts);
+    if (r.over) card.appendChild(el("p", "pm-note pm-gap", "This layer is " + num(r.bytes - r.budget) + " bytes over its budget. It still rides whole; the mind is told in a Budget note at the end of the stable prefix. Budgets live in config/prompt_budget.json."));
     var acts = el("div", "pm-actions"), copy = el("button", "pm-btn", "Copy"), dl = el("button", "pm-btn", "Download");
     acts.style.marginLeft = "0"; copy.type = dl.type = "button"; copy.id = "pmCopyLayer"; dl.id = "pmDownloadLayer";
     var pre = el("pre", "pm-text", r.chars === 0 ? "This layer has nothing to say right now." : r.chars == null ? "Not read while switched off." : "Reading…");

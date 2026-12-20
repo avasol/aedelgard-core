@@ -69,7 +69,7 @@ def _serialize_content(content):
     return str(content)
 
 
-def _build_cached_tools() -> list[dict]:
+def _build_cached_tools(enabled=()) -> list[dict]:
     """Attach cache_control to the last tool so the tools prefix gets cached.
 
     Cache breakpoints themselves are free — they only affect what gets
@@ -79,8 +79,9 @@ def _build_cached_tools() -> list[dict]:
     """
     # Stateless / no-palace mode: filter palace tools out entirely so the agent
     # isn't offered memory it's been told to forget.
-    from .tools import visible_tool_definitions
-    defs = visible_tool_definitions()
+    # Rare tools are shelved behind more_tools until a turn switches them on.
+    from .tools import advertised_tool_definitions
+    defs = advertised_tool_definitions(enabled)
     if not defs:
         return []
     cached = [dict(t) for t in defs]

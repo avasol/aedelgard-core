@@ -75,7 +75,7 @@ from .message_healers import (  # noqa: F401  (re-exported surface)
     _contains_tool_result,
     _EMPTY_TOOL_RESULT,
 )
-from .tools import TOOL_DEFINITIONS, execute_tool
+from .tools import TOOL_DEFINITIONS, execute_tool, open_for_turn
 from .safety import classify_command, format_safety_notice
 from harness import ext_runtime
 from harness import adjudicator, progress_pipe, tier_routing, tool_aliases, tool_signals
@@ -1083,7 +1083,8 @@ class MindAgent:
         except Exception:
             return None
 
-    def _current_tools(self):
+    def _current_tools(self, turn_id=None):
+        if (opened := getattr(self, "_opened_tools", {}).get(turn_id)): return _build_cached_tools(opened)  # more_tools
         try:
             from . import drone_service
             drone_gen = drone_service.generation()
@@ -1564,6 +1565,7 @@ class MindAgent:
                 pass
             self._halted_turns.discard(turn_id)
             self._turn_plans.pop(turn_id, None)
+            self.__dict__.setdefault("_opened_tools", {}).pop(turn_id, None)
             self._stamp_turn_end(channel_id)
             try:
                 from harness import ext_runtime
@@ -1744,6 +1746,8 @@ class MindAgent:
         done). The abandoned task is cancelled; a shell child it may have
         spawned is reaped by run_shell's own tree-kill timeout — the turn is
         never the hostage."""
+        if tool_name == "more_tools":  # THE SHELF: rare tools, this turn only
+            return open_for_turn(self.__dict__.setdefault("_opened_tools", {}), turn_id, tool_input)
         extra = {}
         if tool_name == "palace_search":
             extra["on_recall"] = self._recall_recorder(
@@ -2009,13 +2013,13 @@ class MindAgent:
                 # system[0] covers tools + system in the cache prefix, so no
                 # tool definition carries its own breakpoint while the tail is on.
                 tools_for_api = volatile_tail.strip_tool_breakpoints(
-                    self._current_tools())
+                    self._current_tools(turn_id))
             else:
                 # Attach cache_control to the last block of the last message.
                 # This advances the messages-cache breakpoint as the conversation
                 # grows, giving hits within tool_use cascades.
                 messages_for_api = _attach_trailing_cache_control(messages)
-                tools_for_api = self._current_tools()
+                tools_for_api = self._current_tools(turn_id)
             # THE LONG TIDE (docs/SPEC_cache_ttl.md): on the Anthropic brain,
             # every cache breakpoint we send carries a 1-hour TTL so a turn that
             # opens after a 5-60 minute gap still reads its prefix from cache.

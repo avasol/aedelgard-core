@@ -144,6 +144,11 @@ def sign_waiver(config_dir: Path) -> str:
     return signed
 
 
+def unsign_waiver(config_dir: Path) -> None:
+    """Take the signature back: the picker hides the personas again."""
+    (Path(config_dir) / WAIVER).unlink(missing_ok=True)
+
+
 def _archive_current(current: str, data_root: Path) -> str | None:
     d = Path(data_root) / ARCHIVE_DIR
     d.mkdir(parents=True, exist_ok=True)

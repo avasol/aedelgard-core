@@ -103,7 +103,7 @@
   function soulStep(g) {
     var pick = null;
     function needsSigning(t) { return !g.waiver_signed && t.id !== "none"; }
-    function useLabel(t) { return (needsSigning(t) ? "Sign and use " : "Use ") + t.title; }
+    function useLabel(t) { return "Use " + t.title; }
     return {
       title: "Pick a Persona!",
       lede: "A persona is who your mind is and how it speaks. It adds to the prompt, but it stays in " +

@@ -1,13 +1,12 @@
 {
- "version": "1.30.4-mind",
- "name": "First-class local models, where your words go, Persona & Routines",
- "codename": "First-class local models, where your words go, Persona & Routines",
+ "version": "1.30.5-mind",
+ "name": "Prompt budget, slimmer tool shelf, persona waiver checkbox",
+ "codename": "Prompt budget, slimmer tool shelf, persona waiver checkbox",
  "date": "2026-12-20",
- "summary": "Local models run without cloud fallback, qualify a local drone, and read their real context window; Tower states where brain and drone words go; Identity & Soul retires in favour of Persona, Routines, and one sidebar list.",
+ "summary": "Each prompt layer carries a visible byte budget and reports real disk sizes on config edits; tool definitions shrink by nearly a third and shelve rare tools behind more_tools; the persona waiver becomes a reversible checkbox.",
  "lines": [
-  "Local models first-class: never fall back to cloud, keyless local drone qualifies and dispatches, real Ollama/vLLM context window is read instead of a 200k guess, and setup leads with Local (#104).",
-  "Where your words go: one plain line under the brain and drone chips states whether words stay on this machine, stay on your network, or go to a provider and region, with full details in Prompt Studio (#107).",
-  "Sidebar simplified: Identity & Soul and Evidence & Inheritance retire; Persona opens the picker directly, Skills gains bench and remove, and Heartbeat and Shelves merge into Routines (#106).",
-  "Public export gate: pull requests fail early on private paths bound for the public export (#108), and export_public --onto-git commits releases cleanly onto core history (#109)."
+  "Prompt budget & disk truth: per-layer byte budgets in Prompt Studio (told, not cut), body-appended real disk byte count and sha256 on config/*.md edits, and shipped release ceilings (#111).",
+  "Slimmer tool block & on-demand shelf: trimmed core tool descriptions, dropped unused palace_search hall parameter, and shelved rare tools behind per-turn more_tools, cutting every call's tool schema by ~3.2 KB (#112).",
+  "Persona waiver checkbox: an on/off 'I'm in it for the character' checkbox shows or hides the persona cards without touching the active persona, and fixes the hidden waiver box (#110)."
  ]
 }

@@ -1,6 +1,7 @@
 """THE PROMPT MANAGER'S ROUTES — the prompt as it is assembled now, measured.
 
     GET  /api/prompt/anatomy        every layer: exact size, hash, cache side,
+                                    budget (harness/prompt_budget.py),
                                     estimated tokens; the last call's provider
                                     usage; the cache; the quicksets
     GET  /api/prompt/layer/<id>     one layer's verbatim text (secrets veiled);
@@ -22,7 +23,7 @@ from pathlib import Path
 
 from flask import Response, jsonify, request
 
-from harness import prompt_anatomy
+from harness import prompt_anatomy, prompt_budget
 from harness.prompt_studio import PromptStudioStore, quickset_included
 
 
@@ -78,7 +79,8 @@ def _anatomy(agent):
         prefix_sent=sent if isinstance(sent, str) else None,
         volatile_tail=volatile_tail.enabled(),
         provider=getattr(agent, "provider_name", "") or getattr(getattr(agent, "provider", None), "name", "") or "",
-        model=getattr(agent, "model", "") or "")
+        model=getattr(agent, "model", "") or "",
+        budgets=prompt_budget.load(agent.memory.config_dir))
 
 
 def _layer_text(agent, layer_id: str):

@@ -18,9 +18,11 @@ INIT = ("window.EventSource=class{constructor(u){this.url=u;this.readyState=1;}c
 GROWN = "# SOUL.md\n\nI grew this soul over many conversations.\n"
 
 
-def _open(fn, viewport=(1360, 950)):
+def _open(fn, viewport=(1360, 950), signed=True):
     root, _, client = make_tower(traced=0)
     (root / "config" / "SOUL.md").write_text(GROWN, encoding="utf-8")
+    if signed:
+        (root / "config" / "persona_waiver.json").write_text('{"signed": "2026-12-20T12:00"}', encoding="utf-8")
     api = {
         "/api/history": {"history": history()}, "/api/model": MODEL, "/api/drone": DRONE,
         "/api/drone/tide": {"at_work": 0, "stalled": 0, "groups": []},
@@ -41,7 +43,7 @@ def _open(fn, viewport=(1360, 950)):
         page.route("**/api/soul/waiver", choose)
         page.wait_for_selector("#sigLead[data-state]")
         page.evaluate("document.querySelector(\"#mayaSidebar [data-door='persona']\").click()")
-        page.wait_for_selector("#soulPicker .sp-card")
+        page.wait_for_selector("#soulPicker .sp-card", state="attached")
         return fn(page)
     result = open_page("chat.html", "/", wrapped, ctx={"body_version": "t", "shell_version": "", "signal_scripts": SCRIPTS},
                        api=api, viewport=viewport, init_script=INIT)
@@ -134,31 +136,34 @@ def test_how_tokens_work_explains_the_cached_prefix_and_every_card_has_its_art()
     assert imgs == len(client.get("/api/soul/gallery").get_json()["templates"]) + 1 and broken == 0
 
 
-def test_the_waiver_stands_above_the_cards_and_using_a_persona_signs_it():
+def test_unticked_the_page_shows_the_waiver_alone_and_the_box_deals_the_hand():
+    visible = "[...document.querySelectorAll('#soulPicker .sp-card, #spSide')].filter(e => e.offsetWidth > 0).length"
+
     def fn(page):
-        shown = page.locator("#spWaiver").inner_text()
-        page.locator("#soulPicker .sp-card[data-id='none']").click()
-        none_label = page.locator("#spUse").inner_text()
+        shown, before = page.locator("#spWaiver").inner_text(), page.evaluate(visible)
+        page.locator("#spSign").check()
+        page.wait_for_function("!document.getElementById('soulPicker').classList.contains('sp-plain')")
+        after, ticked = page.evaluate(visible), page.locator("#spWaiver").inner_text()
         page.locator("#soulPicker .sp-card[data-id='galadriel']").click()
-        gal_label = page.locator("#spUse").inner_text()
-        page.locator("#spUse").click()
-        page.wait_for_function("document.getElementById('spNote').textContent.indexOf('Galadriel') >= 0")
-        page.locator("#soulPicker .sp-card[data-id='seed']").click()
-        return shown, none_label, gal_label, page.locator("#spWaiver").inner_text(), page.locator("#spUse").inner_text()
-    ((shown, none_label, gal_label, after, seed_label), errors, _), root, client = _open(fn)
+        label = page.locator("#spUse").inner_text()
+        page.locator("#spSign").uncheck()
+        page.wait_for_function("document.getElementById('soulPicker').classList.contains('sp-plain')")
+        return shown, before, after, ticked, label, page.evaluate(visible)
+    ((shown, before, after, ticked, label, off), errors, _), root, client = _open(fn, signed=False)
     assert errors == []
     assert "PERSONA WAIVER" in shown.upper() and "Jarvis" in shown and "Brain & Drone" in shown
-    assert none_label == "Use no persona"                 # None costs nothing: no signature asked
-    assert gal_label == "Sign and use Galadriel"
-    assert after.startswith("Signed ") and "Character it is" in after
-    assert seed_label.startswith("Use ")
-    assert client.get("/api/soul/gallery").get_json()["waiver_signed"]
+    assert "character" in shown and "sign" not in shown.lower()
+    assert before == 0                          # no cards, no side panel
+    assert after > 9                            # the hand and the side panel
+    assert ticked.strip() == "I'm in it for the character."    # ticked: the box alone
+    assert label == "Use Galadriel"
+    assert off == 0                             # unticked: the hand is put away again
+    assert client.get("/api/soul/gallery").get_json()["waiver_signed"] is None
+    assert (root / "config" / "SOUL.md").read_text(encoding="utf-8") == GROWN   # nothing chosen by the box
 
 
-def test_a_signed_waiver_is_not_shown_again():
+def test_an_agreed_waiver_opens_on_the_hand_with_the_box_ticked():
     def fn(page):
-        page.locator("#spSign").click()
-        page.wait_for_function("document.getElementById('spWaiver').textContent.indexOf('Signed') === 0")
-        return True
-    (_, errors, _), root, client = _open(fn)
-    assert errors == [] and client.get("/api/soul/gallery").get_json()["waiver_signed"]
+        return page.locator("#spSign").is_checked(), page.locator("#soulPicker .sp-card").first.is_visible()
+    ((ticked, cards), errors, _), _, _ = _open(fn)
+    assert errors == [] and ticked and cards

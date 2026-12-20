@@ -1361,7 +1361,7 @@ _TOOL_EXEMPT_ALWAYS: frozenset[str] = frozenset({
     "palace_search", "palace_add_drawer", "palace_supersede_drawer", "palace_retire_drawer",
     "palace_taxonomy",
     "compass_set", "compass_clear",
-    "plan", "notarize", "express", "council_consult",
+    "plan", "notarize", "express", "council_consult", "more_tools",
 })
 _READONLY_SUBACTIONS: dict[str, frozenset[str]] = {
     "toolshed": frozenset({"status"}),

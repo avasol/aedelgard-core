@@ -149,4 +149,4 @@ def test_agent_refreshes_its_tools_when_extensions_reload(tmp_path):
     assert tl[-1].get("cache_control")  # still one cache breakpoint at the end
     assert ag.GaladrielAgent._current_tools(f) is tl  # no rebuild without a reload
     src = (ROOT / "harness" / "agent.py").read_text(encoding="utf-8")
-    assert "tools=self.tools" not in src and src.count("self._current_tools()") >= 2
+    assert "tools=self.tools" not in src and src.count("self._current_tools(turn_id)") >= 2

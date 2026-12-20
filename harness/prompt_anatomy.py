@@ -32,6 +32,8 @@ _DYNAMIC = {
     "daily_context": ("Daily logs", "memory/"),
     "clock": ("Clock", "the body's clock"),
 }
+# Pieces the body adds to the stable block itself (harness/prompt_budget.py).
+_BODY_NOTES = {"budget": ("Budget note", "config/prompt_budget.json")}
 CALIBRATION_WINDOW = 20
 
 
@@ -52,7 +54,8 @@ def group(parts) -> list[tuple[str, str]]:
 
 def _row(layer_id, text, side, included=True):
     meta = _TITLES.get(layer_id)
-    title, source = (meta["title"], meta["source"]) if meta else _DYNAMIC.get(layer_id, (layer_id, ""))
+    title, source = (meta["title"], meta["source"]) if meta else \
+        _DYNAMIC.get(layer_id) or _BODY_NOTES.get(layer_id, (layer_id, ""))
     return {
         "id": layer_id, "title": title, "source": source, "side": side,
         "locked": bool(meta and meta["locked"]),
@@ -61,6 +64,7 @@ def _row(layer_id, text, side, included=True):
         "chars": None if text is None else len(text),
         "bytes": None if text is None else len(text.encode("utf-8")),
         "sha12": None if text is None else _sha12(text),
+        "budget": None, "over": False,
     }
 
 
@@ -262,13 +266,17 @@ def _history(records, n=30) -> list[dict]:
 
 def build(stable_every, dynamic, excluded, *, tools=None, records=(), context_window=0,
           ttl="1h", now=0.0, prefix_now=None, prefix_sent=None, volatile_tail=False,
-          provider="", model="") -> dict:
-    """The whole anatomy. ``records`` are prompt-trace records, newest first."""
+          provider="", model="", budgets=None) -> dict:
+    """The whole anatomy. ``records`` are prompt-trace records, newest first.
+    ``budgets`` ({layer id: bytes}, harness/prompt_budget.py) marks each row
+    with its budget and whether it is over it."""
     cal = calibration(records)
     ratio = cal["ratio"]
     layers = measure(stable_every, dynamic, set(excluded or ()))
     for row in layers:
         row["est_tokens"] = _est(row["chars"], ratio)
+        row["budget"] = (budgets or {}).get(row["id"])
+        row["over"] = bool(row["budget"] and row["bytes"] and row["bytes"] > row["budget"])
     tools_text = json.dumps(tools or [], ensure_ascii=False, default=str) if tools else ""
     last = (records or [None])[0]
     conv_est = int((last or {}).get("messages_est_tokens") or 0)
