@@ -244,6 +244,6 @@ def test_the_persona_step_carries_the_waiver_and_using_a_persona_signs_it():
     (waiver, none_label, gal_label), errors, root, client, posts = _open(fn)
     assert errors == []
     assert "Jarvis" in waiver and "caching" in waiver and "Brain & Drone" in waiver
-    assert none_label == "Use None" and gal_label == "Sign and use Galadriel"
+    assert none_label == "Use None" and gal_label == "Use Galadriel"   # choosing a persona here signs quietly
     assert [p for p, _ in posts][:2] == ["/api/soul/waiver", "/api/soul/choose"]
     assert client.get("/api/soul/gallery").get_json()["waiver_signed"]

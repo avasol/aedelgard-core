@@ -7,8 +7,9 @@
  * card shows what it adds to every prompt; "None" adds nothing.
  *
  * Until the persona waiver is signed (POST /api/soul/waiver, once per body,
- * shared with the welcome's persona step), it stands above the cards, and
- * using a persona signs it: "Sign and use <name>".
+ * shared with the welcome's persona step), the page shows the waiver alone:
+ * no cards, no side panel. Its checkbox deals the hand, and unticking it
+ * puts the hand away again (the persona in use stays as it is).
  *
  * A signal script (docs/SPEC_signal_convoy.md §0): one IIFE, no dependencies,
  * its own CSS on the livery tokens. aedelgard-nav.js opens it as the Persona
@@ -31,9 +32,16 @@
     ".sp-explain{background:var(--surface-1);border:1px solid rgba(var(--amber-rgb),.35);border-radius:12px;padding:12px 14px;color:var(--ink);line-height:1.5}",
     ".sp-explain p{color:var(--ink)}",
     ".sp-waiver{background:var(--surface-1);border:1px solid rgba(var(--amber-rgb),.5);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}",
+    ".sp-waiver[hidden]{display:none}",
     ".sp-waiver p{color:var(--ink);font-family:" + SERIF + ";font-style:italic;font-size:14px;line-height:1.5}",
     ".sp-waiver small{color:var(--muted);font-size:12px;line-height:1.45}",
-    ".sp-waiver .sp-ghost{align-self:flex-start;height:34px;padding:0 14px;font-size:14px}",
+    /* unsigned: the waiver alone; the cards come with the signature */
+    ".sp-plain{grid-template-columns:minmax(0,1fr)}",
+    ".sp-plain .sp-grid,.sp-plain .sp-side,.sp-plain .sp-box{display:none}",
+    ".sp-wtext{display:flex;flex-direction:column;gap:6px}",
+    ".sp-wtext[hidden]{display:none}",
+    ".sp-wbox{display:flex;align-items:center;gap:8px;color:var(--ink-strong);cursor:pointer;font-family:" + SERIF + ";font-size:15px}",
+    ".sp-wbox input{width:16px;height:16px;accent-color:var(--amber);margin:0;cursor:pointer}",
     ".sp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}",
     /* a card: a portrait, a name, and a line in gold */
     ".sp-card{position:relative;padding:0;border:1px solid rgba(var(--amber-rgb),.35);border-radius:14px;overflow:hidden;text-align:center;" +
@@ -172,31 +180,28 @@
       view.textContent = preview.hidden ? "View SOUL.md" : "Hide SOUL.md";
     });
 
-    function unsigned() { return state.g && !state.g.waiver_signed; }
-    function costsTokens(p) { return p && !(p.kind === "template" && p.item.id === "none"); }
-
-    function sign() {
-      return fetch("/api/soul/waiver", { method: "POST" })
+    // The waiver: its words while the box is unticked, the box itself always.
+    var wText = h("div", "sp-wtext"); waiver.appendChild(wText);
+    var wLabel = h("label", "sp-wbox"); waiver.appendChild(wLabel);
+    var wBox = document.createElement("input"); wBox.type = "checkbox"; wBox.id = "spSign";
+    wLabel.appendChild(wBox); wLabel.appendChild(document.createTextNode(" I'm in it for the character."));
+    wBox.addEventListener("change", function () {
+      var on = wBox.checked; wBox.disabled = true;
+      fetch("/api/soul/waiver", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: on }) })
         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-        .then(function (d) {
-          state.g.waiver_signed = state.signed = d.waiver_signed;
-          waiver.textContent = ""; waiver.appendChild(h("p", "", "Signed " + when(d.waiver_signed) + ". Character it is."));
-        });
-    }
+        .then(function (d) { state.g.waiver_signed = d.waiver_signed; drawWaiver(state.g); })
+        .catch(function () { wBox.checked = !on; })
+        .then(function () { wBox.disabled = false; });
+    });
 
     function drawWaiver(g) {
-      waiver.hidden = !!g.waiver_signed && !state.signed; if (g.waiver_signed) return;
-      waiver.textContent = "";
-      waiver.appendChild(h("div", "sp-eyebrow", "Persona waiver"));
-      (g.waiver_text || []).forEach(function (s) { waiver.appendChild(h("p", "", s)); });
-      if (g.waiver_note) waiver.appendChild(h("small", "", g.waiver_note));
-      var b = h("button", "sp-ghost", "Sign the waiver"); b.type = "button"; b.id = "spSign";
-      b.addEventListener("click", function () {
-        b.disabled = true;
-        sign().then(function () { if (state.pick) select(state.pick.kind, state.pick.item); })
-          .catch(function () { b.disabled = false; b.textContent = "Not signed. Try again"; });
-      });
-      waiver.appendChild(b);
+      var on = !!g.waiver_signed;
+      root.classList.toggle("sp-plain", !on);
+      waiver.hidden = false; wBox.checked = on; wText.hidden = on;
+      wText.textContent = "";
+      wText.appendChild(h("div", "sp-eyebrow", "Persona waiver"));
+      (g.waiver_text || []).forEach(function (s) { wText.appendChild(h("p", "", s)); });
+      if (g.waiver_note) wText.appendChild(h("small", "", g.waiver_note));
     }
 
     function label(g) {
@@ -229,7 +234,6 @@
       use.disabled = isNow;
       use.textContent = isNow ? "This is the current persona"
         : (kind === "template" ? (item.id === "none" ? "Use no persona" : "Use " + item.title) : "Restore this persona");
-      if (!isNow && unsigned() && costsTokens(state.pick)) use.textContent = "Sign and " + use.textContent.charAt(0).toLowerCase() + use.textContent.slice(1);
       note.textContent = "";
     }
 
@@ -268,10 +272,8 @@
       var p = state.pick; if (!p || p.kind === "own") return;
       var body = p.kind === "template" ? { template: p.item.id } : { archive: p.item.name };
       use.disabled = true; note.textContent = "Writing…";
-      (unsigned() && costsTokens(p) ? sign() : Promise.resolve()).then(function () {
-        return fetch("/api/soul/choose", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-          .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); });
-      })
+      fetch("/api/soul/choose", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); })
         .then(function (d) {
           draw(d);
           var msg = p.kind === "template"

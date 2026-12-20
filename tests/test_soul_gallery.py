@@ -218,3 +218,11 @@ def test_a_broken_waiver_file_reads_as_unsigned(body):
     root, _, client = body
     (root / "config" / "persona_waiver.json").write_text("not json", encoding="utf-8")
     assert client.get("/api/soul/gallery").get_json()["waiver_signed"] is None
+
+
+def test_the_waiver_can_be_taken_back(body):
+    root, _, client = body
+    client.post("/api/soul/waiver")
+    assert client.post("/api/soul/waiver", json={"on": False}).get_json() == {"waiver_signed": None}
+    assert not (root / "config" / "persona_waiver.json").exists()
+    assert client.get("/api/soul/gallery").get_json()["waiver_signed"] is None

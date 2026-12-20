@@ -17,6 +17,7 @@ from .file_edit import (
     edit_file as _edit_file,
 )
 from . import line_endings as _line_endings
+from . import prompt_budget as _prompt_budget
 from .tool_coerce import coerce_tool_inputs
 
 log = logging.getLogger("aedelgard.tools")
@@ -118,11 +119,22 @@ def _platform_shell_hint() -> str:
             "of what you will want. Never use PowerShell Set-Content / "
             "Out-File / redirection (`>`) to write or edit files — they "
             "default to Windows-1252 and will corrupt non-ASCII text. Always "
-            "use write_file, which guarantees UTF-8."
+            "use write_file, which guarantees UTF-8. Do not prepend "
+            "`cd /d <dir> &&` (use working_dir) or `set PYTHONIOENCODING=utf-8&&`."
         )
     if system == "Darwin":
         return "macOS host: bash/zsh syntax."
     return "Linux host: bash syntax."
+
+
+def _toolshed_host_hint() -> str:
+    """The Windows-package caveats for toolshed, only on Windows hosts."""
+    if platform.system() != "Windows":
+        return ""
+    return (
+        " Windows: never rely on the `python3` on PATH (may be the Store alias); "
+        "if chromium will not launch in the app package, use --no-sandbox."
+    )
 
 
 TOOL_DEFINITIONS = [
@@ -130,12 +142,9 @@ TOOL_DEFINITIONS = [
         "name": "run_shell",
         "description": (
             "Execute a shell command. "
-            "Use for AWS CLI, git, file operations, system commands, python scripts, etc. "
-            "Commands run in the project working directory. "
             f"{_platform_shell_hint()} "
-            "Or pass recipe=<name> (no command) to run one of your recipes from "
-            "commands/: every step goes through the safety gate, it stops at the "
-            "first failing step and writes one ledger record."
+            "Or pass recipe=<name> (no command) to run a recipe from commands/: "
+            "each step is gated, it stops at the first failure."
         ),
         "input_schema": {
             "type": "object",
@@ -146,13 +155,13 @@ TOOL_DEFINITIONS = [
                 },
                 "working_dir": {
                     "type": "string",
-                    "description": "Optional working directory (sticky across calls in the same conversation once set; defaults to the project root). UTF-8 (PYTHONIOENCODING=utf-8, PYTHONUTF8=1) is pre-set by the harness — do not prepend cd /d <dir> && or set PYTHONIOENCODING=utf-8&&.",
+                    "description": "Sticky for this conversation once set; default project root. PYTHONIOENCODING=utf-8 is pre-set.",
                 },
                 "timeout": {
                     "type": "integer",
-                    "description": "Optional timeout in seconds (default 600, max 3600).",
+                    "description": "Seconds (default 600, max 3600).",
                 },
-                "recipe": {"type": "string", "description": "A recipe name (commands/<name>.json) to run instead of a command."},
+                "recipe": {"type": "string", "description": "Recipe name, instead of command."},
                 "args": {"type": "object", "description": "With recipe: values for its placeholders."},
             },
             "required": [],
@@ -161,25 +170,17 @@ TOOL_DEFINITIONS = [
     {
         "name": "toolshed",
         "description": (
-            "The body's mutable tool environment at ~/.aedelgard/tools — OUTSIDE the frozen, "
-            "signed core (which can never be pip-installed into; on Windows the MSIX package "
-            "dir is read-only, and the `python3` on PATH may be the sandboxed Microsoft Store "
-            "alias — never rely on it). The shed is a uv-managed CPython venv in your profile "
-            "root, unvirtualized, surviving app updates and uninstalls like the palace does. "
-            "Its bin dir leads PATH for run_shell, so after installing, `python`, `pip` and "
-            "`playwright` resolve to the shed. actions: status | install (pip packages into "
-            "the shed, e.g. packages='playwright requests') | install_browsers (downloads "
-            "chromium for playwright to ~/.aedelgard/browsers — PLAYWRIGHT_BROWSERS_PATH is "
-            "preset at boot). Caveat, stated honestly: if chromium refuses to launch inside "
-            "the MSIX container, pass chromium_sandbox=False (python API) or --no-sandbox — "
-            "the body is already a local, user-owned process."
+            "Your own Python venv at ~/.aedelgard/tools (the core cannot be "
+            "pip-installed into); it survives updates and leads PATH for run_shell. "
+            "install_browsers fetches chromium for playwright."
+            f"{_toolshed_host_hint()}"
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "description": "status | install | install_browsers",
+                    "enum": ["status", "install", "install_browsers"],
                 },
                 "packages": {
                     "type": "string",
@@ -205,13 +206,13 @@ TOOL_DEFINITIONS = [
     },
     {
         "name": "look",
-        "description": "Open your eyes on a local image file: reads a PNG/JPEG/GIF/WebP from disk and places it into your own visual context — you will actually SEE it, exactly as if the user had pasted it. Use for screenshots you captured (e.g. via PowerShell System.Drawing), images you generated or downloaded, or image files the user references. Also accepts a media reference like [media:<id>] (images the person sent or the mind made). Oversized images are downscaled automatically. Note: requires a brain whose API accepts images in tool results (Anthropic does).",
+        "description": "See a local PNG/JPEG/GIF/WebP as if the user had pasted it, or a [media:<id>] reference. Large images are downscaled. Needs a brain that accepts images in tool results.",
         "input_schema": {
             "type": "object",
             "properties": {
                 "path": {
                     "type": "string",
-                    "description": "Absolute or relative path to the image file.",
+                    "description": "Image path or [media:<id>].",
                 },
             },
             "required": ["path"],
@@ -238,7 +239,7 @@ TOOL_DEFINITIONS = [
     EDIT_FILE_TOOL_SCHEMA,
     {
         "name": "memory_log",
-        "description": "Append an entry to today's memory log. Use this to persist important information across sessions.",
+        "description": "Append an entry to today's daily log (mined into the palace later; for now-searchable facts use palace_add_drawer).",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -253,42 +254,36 @@ TOOL_DEFINITIONS = [
     {
         "name": "palace_search",
         "description": (
-            "Semantic search over the verbatim memory palace (MemPalace). "
-            "Use this to recall past conversations, decisions, code changes, or facts "
-            "that are not in the current context window or daily logs. "
-            "Zero API cost — searches run locally against ChromaDB."
+            "Semantic search over the memory palace (MemPalace), local. "
+            "Filters narrow it; see the Palace Protocol for scoping."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "Natural-language query. Works best with full phrases, not keywords.",
+                    "description": "Short, keyword-led query.",
                 },
                 "wing": {
                     "type": "string",
-                    "description": "Optional wing filter (top-level namespace).",
+                    "description": "Wing (top-level namespace).",
                 },
                 "room": {
                     "type": "string",
-                    "description": "Optional room filter (folder-based — memory, harness, tower, etc).",
-                },
-                "hall": {
-                    "type": "string",
-                    "description": "Optional hall filter (keyword-based auto-topic — decisions, problems, milestones, etc). Best scope for cross-cutting topic recall.",
+                    "description": "Room.",
                 },
                 "corridor": {
                     "type": "string",
-                    "description": "Optional compass-corridor filter — recalls exactly the drawers filed while that heading was set (see compass_set). Best scope when the question touches the current or a past project focus.",
+                    "description": "Compass heading: drawers filed while it was set.",
                 },
-                "follow_tunnels": {"type": "boolean", "description": "With corridor: also recall from the same rooms in other wings (MemPalace tunnels), in a separate section. Default false."},
+                "follow_tunnels": {"type": "boolean", "description": "With corridor: also the same rooms in other wings."},
                 "k": {
                     "type": "integer",
-                    "description": "Number of results (default 5, max 20).",
+                    "description": "Results (default 5, max 20).",
                 },
                 "include_stale": {
                     "type": "boolean",
-                    "description": "Include stale/superseded/historical drawers (default false — non-active memories are hidden from normal recall). Each non-current drawer is labelled with its status, the date it changed and the reason, when recorded.",
+                    "description": "Also superseded/historical drawers, labelled with status, date and reason (default false).",
                 },
             },
             "required": ["query"],
@@ -297,53 +292,35 @@ TOOL_DEFINITIONS = [
     {
         "name": "palace_add_drawer",
         "description": (
-            "File a verbatim fact or memory directly into the palace *right now*. "
-            "Unlike memory_log (which only writes to today's daily log and isn't "
-            "palace-searchable until the next mine), this tool makes the content "
-            "immediately retrievable via palace_search. "
-            "Use sparingly — only for facts worth remembering across sessions "
-            "(decisions, discoveries, one-off configuration, durable context). "
-            "Everyday chatter belongs in the daily log."
+            "File a durable verbatim fact into the palace, searchable at once. "
+            "Use sparingly; everyday notes go to memory_log."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "content": {
                     "type": "string",
-                    "description": "The verbatim content to file. Write it the way you want to read it back.",
+                    "description": "Verbatim, the way you want to read it back.",
                 },
                 "topic": {
                     "type": "string",
-                    "description": "Optional short topic hint (used for the filename slug).",
+                    "description": "Short topic (filename slug).",
                 },
                 "room": {
                     "type": "string",
-                    "description": (
-                        "Optional room to route this drawer to (the relational "
-                        "layer). Use a room name to group related drawers — e.g. "
-                        "'dialogue' for notable exchanges, 'open_questions' for "
-                        "unresolved threads. Omit for durable facts (defaults to "
-                        "the palace's general room)."
-                    ),
+                    "description": "Room to group related drawers; default the general room.",
                 },
                 "wing": {
                     "type": "string",
-                    "description": "Wing to file under. Omit to inherit the active Compass corridor's wing (or 'agent' when no corridor is open).",
+                    "description": "Default: the active heading's wing, else 'agent'.",
                 },
                 "origin": {
                     "type": "string",
-                    "description": (
-                        "Kind of memory, for credibility weighting: decision | "
-                        "observation | correction | code_change | reflection. "
-                        "Default observation."
-                    ),
+                    "description": "decision | observation | correction | code_change | reflection (default observation).",
                 },
                 "confidence": {
                     "type": "number",
-                    "description": (
-                        "Self-assessed truth confidence 0-1. 1.0 = verified "
-                        "decision/fact; ~0.6 = hedged observation. Default 1.0."
-                    ),
+                    "description": "0-1; 1.0 verified (default), ~0.6 hedged.",
                 },
             },
             "required": ["content"],
@@ -352,31 +329,26 @@ TOOL_DEFINITIONS = [
     {
         "name": "palace_supersede_drawer",
         "description": (
-            "Correct a memory: file a replacement drawer AND mark the old one "
-            "`superseded` so it stops surfacing in normal recall (history is "
-            "kept). Use when a previously-filed fact is now wrong or outdated. "
-            "Identify the old drawer semantically via `old_query`. To FORGET instead "
-            "(mark it `historical`: out of active recall, kept for audit), omit "
-            "`new_content` and give a `reason`. TWO-STEP SAFETY: "
-            "without `drawer_id` this is a DRY-RUN that returns candidates and mutates "
-            "NOTHING — inspect them, then re-call with the exact `drawer_id`."
+            "Correct a wrong or outdated drawer: file new_content and mark the old one "
+            "superseded (history kept). Without new_content, retire it as historical "
+            "(give a reason). Without drawer_id it is a dry run that only lists candidates."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "old_query": {
                     "type": "string",
-                    "description": "Semantic description of the drawer being replaced (best match is superseded).",
+                    "description": "Describes the drawer to replace.",
                 },
                 "new_content": {
                     "type": "string",
-                    "description": "The corrected verbatim content to file as the replacement. Omit to retire the drawer.",
+                    "description": "Corrected verbatim content; omit to retire.",
                 },
-                "topic": {"type": "string", "description": "Optional topic slug for the new drawer."},
-                "room": {"type": "string", "description": "Optional room for the new drawer."},
-                "drawer_id": {"type": "string", "description": "Exact drawer id (from the dry-run). Without it, nothing is mutated."},
-                "reason": {"type": "string", "description": "Why the old fact changed (required to retire). Kept on the old drawer and shown when history is recalled."},
-                "effective_date": {"type": "string", "description": "Optional: the date the change took effect (YYYY-MM-DD), if different from today."},
+                "topic": {"type": "string", "description": "Topic slug for the new drawer."},
+                "room": {"type": "string", "description": "Room for the new drawer."},
+                "drawer_id": {"type": "string", "description": "Exact id from the dry run."},
+                "reason": {"type": "string", "description": "Why it changed (required to retire); kept on the old drawer."},
+                "effective_date": {"type": "string", "description": "YYYY-MM-DD, if not today."},
             },
             "required": ["old_query"],
         },
@@ -384,43 +356,37 @@ TOOL_DEFINITIONS = [
     {
         "name": "palace_taxonomy",
         "description": (
-            "Show how the palace is organized: wings, rooms, drawer counts per room, "
-            "and halls (auto-topic labels). Use this before a targeted search when "
-            "you want to know which room/hall to filter on. Zero API cost."
+            "Show the palace layout: wings, rooms with drawer counts, and halls, "
+            "to pick search filters."
         ),
         "input_schema": {"type": "object", "properties": {}, "required": []},
     },
     {
         "name": "compass_set",
         "description": (
-            "Set (or re-aim) your COMPASS — your current heading. Opens a palace "
-            "corridor: from now on, every drawer you file is stamped with this "
-            "heading, so palace_search(corridor=...) recalls exactly the work done "
-            "under it. Use when a durable project/focus emerges across conversations, "
-            "or when the user asks you to focus. Re-aim AUDIBLY: announce the change "
-            "in your reply. NEVER silently override a heading the user set explicitly "
-            "— ask first. Setting the same name again just updates the bearing. "
-            "clear=true closes the open corridor instead (kept forever as history): "
-            "use it when the focus concludes or the user says it is done. Drifting "
-            "with no heading is an honest state, not a failure."
+            "Set your heading (a durable focus): drawers filed from now on carry it, "
+            "so palace_search(corridor=...) recalls that work. Set it when a lasting "
+            "focus emerges or the user asks. Announce every change in your reply; "
+            "never override a heading the user set without asking. clear=true closes "
+            "it when the focus ends. No heading is fine."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "name": {
                     "type": "string",
-                    "description": "Short heading, e.g. 'bakery-website' or 'thesis-draft'.",
+                    "description": "Short heading, e.g. 'bakery-website'.",
                 },
                 "bearing": {
                     "type": "string",
-                    "description": "A few sentences of orientation: what this focus is, what matters, what done looks like. You may re-author it as instructions accumulate.",
+                    "description": "What the focus is, what matters, what done looks like.",
                 },
                 "wing": {
                     "type": "string",
-                    "description": "Optional domain wing to bind this heading to (MemPalace's durable namespace, e.g. 'product', 'personal'). While bound, drawers and mined batches route to this wing automatically. Omit (or leave empty) to keep any existing binding; pass 'none' to unbind.",
+                    "description": "Wing to file under while set; omit to keep, 'none' to unbind.",
                 },
-                "clear": {"type": "boolean", "description": "true closes the current heading (no name needed)."},
-                "reason": {"type": "string", "description": "With clear: why the heading is retired (kept in the registry)."},
+                "clear": {"type": "boolean", "description": "Close the current heading."},
+                "reason": {"type": "string", "description": "With clear: why."},
             },
             "required": [],
         },
@@ -428,16 +394,9 @@ TOOL_DEFINITIONS = [
     {
         "name": "plan",
         "description": (
-            "THE WAYMARKS: maintain a visible checklist for THIS turn — the "
-            "user watches it live as you work. Use ONLY for work with 3+ "
-            "nontrivial steps; never for simple asks, never as theater. Call "
-            "op='set' once with the full list of steps, then op='check' as "
-            "each completes — ALWAYS in the same tool block as your next real "
-            "tool call (a lone check-off wastes a round trip). op='note' "
-            "attaches a short honest remark to an item (e.g. 'skipped — not "
-            "needed'). The plan is per-turn and ephemeral; items left "
-            "unchecked when the turn ends are shown to the user as not "
-            "reached, so keep it truthful, not aspirational."
+            "A checklist the user watches live, for this turn only. Only for 3+ "
+            "real steps. set once, then check each item in the same tool block as "
+            "your next call. Unchecked items show as not reached."
         ),
         "input_schema": {
             "type": "object",
@@ -445,20 +404,20 @@ TOOL_DEFINITIONS = [
                 "op": {
                     "type": "string",
                     "enum": ["set", "check", "note"],
-                    "description": "set = create/replace the checklist; check = mark an item done; note = annotate an item.",
+                    "description": "set, check (done) or note (remark).",
                 },
                 "items": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "For op=set: the full ordered list of steps (3+).",
+                    "description": "For set: the ordered steps.",
                 },
                 "item": {
                     "type": ["integer", "string"],
-                    "description": "For op=check/note: 1-based index or exact text of the item.",
+                    "description": "For check/note: 1-based index or exact text.",
                 },
                 "text": {
                     "type": "string",
-                    "description": "For op=note: the remark to attach.",
+                    "description": "For note: the remark.",
                 },
             },
             "required": ["op"],
@@ -467,30 +426,27 @@ TOOL_DEFINITIONS = [
     {
         "name": "spill_read",
         "description": (
-            "Read a big tool result that was kept locally instead of being sent "
-            "in full (you will see a [SPILL <id>] marker in its place). Use this "
-            "to fetch more of that output: offset and length page through the "
-            "text, or find to grep it case-insensitively (matching lines, up to "
-            "200). The result is never itself spilled."
+            "Read more of a big tool result kept locally (shown as a [SPILL <id>] "
+            "marker): page with offset/length, or find to get matching lines (up to 200)."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "id": {
                     "type": "string",
-                    "description": "The spill id from the [SPILL <id>] marker.",
+                    "description": "The id from the marker.",
                 },
                 "offset": {
                     "type": "integer",
-                    "description": "Character offset to start at (default 0).",
+                    "description": "Start character (default 0).",
                 },
                 "length": {
                     "type": "integer",
-                    "description": "How many characters to return (default 4000, max 12000).",
+                    "description": "Characters (default 4000, max 12000).",
                 },
                 "find": {
                     "type": "string",
-                    "description": "Case-insensitive substring; return matching lines instead of a slice.",
+                    "description": "Case-insensitive substring: matching lines instead of a slice.",
                 },
             },
             "required": ["id"],
@@ -499,38 +455,35 @@ TOOL_DEFINITIONS = [
     {
         "name": "journal_find",
         "description": (
-            "THE EXACT WORD: search the verbatim conversation journal for exact "
-            "words or a quoted phrase. Use this when you need the precise wording "
-            "of something said before — the palace is for meaning, this is for the "
-            "letters themselves. Words are matched literally, newest first; optional "
-            "channel/role/since/until narrow the search."
+            "Search the conversation journal for exact words or a quoted phrase, "
+            "newest first (the palace is for meaning)."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "Exact word(s) to find; wrap in double quotes for a phrase.",
+                    "description": "Exact words; double quotes for a phrase.",
                 },
                 "channel": {
                     "type": "string",
-                    "description": "Exact channel to restrict to (e.g. tower, discord).",
+                    "description": "e.g. tower, discord.",
                 },
                 "role": {
                     "type": "string",
-                    "description": "Exact role to restrict to (e.g. user, assistant).",
+                    "description": "user or assistant.",
                 },
                 "since": {
                     "type": "string",
-                    "description": "ISO date or datetime prefix; inclusive lower bound on ts.",
+                    "description": "ISO date/time prefix, inclusive.",
                 },
                 "until": {
                     "type": "string",
-                    "description": "ISO date or datetime prefix; inclusive upper bound on ts.",
+                    "description": "ISO date/time prefix, inclusive.",
                 },
                 "limit": {
                     "type": "integer",
-                    "description": "Maximum hits (default 20, clamped 1..100).",
+                    "description": "Max hits (default 20, max 100).",
                 },
             },
             "required": ["query"],
@@ -767,6 +720,88 @@ def visible_tool_definitions() -> list:
     return defs
 
 
+# ── THE SHELF: rare tools ride only when switched on (2026-12-20) ──
+# Galadriel's 30-day cascade ledger (21 Nov-20 Dec): each of these was called
+# 42 times or fewer, yet their definitions rode every call (~4,100 chars).
+# They stay executable as ever; they are only left out of the tools array
+# until more_tools switches them on for the rest of the turn.
+ON_DEMAND_TOOLS = {
+    "look": "see a local image",
+    "notarize": "seal a Mission document into the vault",
+    "council_consult": "ask another model for a second opinion",
+    "generate_image": "make an image",
+    "palace_taxonomy": "show the palace layout",
+    "toolshed": "install pip packages or browsers",
+    "express": "",
+    "aedelgard-voice__speak": "speak aloud",
+    "aedelgard-voice__list_voices": "list voices",
+    "aedelgard-voice__set_voice": "choose the voice",
+}
+
+
+def _shelf_blurb(t: dict) -> str:
+    """A few words for a shelved tool: ours, else its own first clause."""
+    blurb = ON_DEMAND_TOOLS.get(t["name"]) or ""
+    if not blurb:
+        first = str(t.get("description") or "").split(".")[0].strip()
+        blurb = first[:60].rstrip()
+    return f"{t['name']} ({blurb})" if blurb else t["name"]
+
+
+def _more_tools_definition(shelved: list) -> dict:
+    names = [t["name"] for t in shelved]
+    return {
+        "name": "more_tools",
+        "description": (
+            "Switch on tools kept off this list to save prompt; they work from "
+            "your next step to the end of this turn. Off now: "
+            + "; ".join(_shelf_blurb(t) for t in shelved) + "."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "names": {"type": "array", "items": {"type": "string", "enum": names}},
+            },
+            "required": ["names"],
+        },
+    }
+
+
+def advertised_tool_definitions(enabled=()) -> list:
+    """What rides the API call: the visible tools minus the shelved rare ones,
+    plus more_tools to switch those on. ``enabled`` names the ones this turn
+    has already switched on."""
+    on = set(enabled or ())
+    shown, shelved = [], []
+    for t in visible_tool_definitions():
+        (shelved if t["name"] in ON_DEMAND_TOOLS and t["name"] not in on else shown).append(t)
+    if shelved:
+        shown.append(_more_tools_definition(shelved))
+    return shown
+
+
+def open_shelved_tools(names, already=()) -> tuple[set, str]:
+    """Switch on shelved tools. Returns (names now on, the tool result text)."""
+    wanted = [str(n) for n in (names if isinstance(names, (list, tuple)) else [names]) if n]
+    available = {t["name"] for t in visible_tool_definitions() if t["name"] in ON_DEMAND_TOOLS}
+    on = set(already or ()) | {n for n in wanted if n in available}
+    unknown = [n for n in wanted if n not in available]
+    if not wanted or unknown:
+        listed = ", ".join(sorted(available)) or "none"
+        bad = f"Not available: {', '.join(unknown)}. " if unknown else ""
+        return on, f"[more_tools] {bad}You can switch on: {listed}."
+    return on, (f"[more_tools] On for the rest of this turn: {', '.join(wanted)}. "
+                "Call them from your next step.")
+
+
+def open_for_turn(opened: dict, turn_id, inputs) -> str:
+    """more_tools inside a turn: record what this turn switched on."""
+    now, text = open_shelved_tools((inputs or {}).get("names"), opened.get(turn_id, ()))
+    if now:
+        opened[turn_id] = now
+    return text
+
+
 def _resolve_memory_dir(memory_manager) -> str:
     """Where media and the cost ledger live. Prefer the memory manager's own
     dir, then the body's data dir, then a relative 'memory'."""
@@ -812,11 +847,33 @@ async def execute_tool(name: str, inputs: dict, memory_manager=None, working_dir
         # Resolve the page size once at the entry point, so the audited args
         # and the read itself agree on the schema's default (4000, max 12000).
         inputs = {**inputs, "length": inputs.get("length", 4000)}
-    _fn = lambda: _execute_tool_budgeted(name, inputs, memory_manager=memory_manager, working_dir=working_dir, conversation=conversation, on_recall=on_recall)
+    _fn = lambda: _execute_tool_with_disk_truth(name, inputs, memory_manager=memory_manager, working_dir=working_dir, conversation=conversation, on_recall=on_recall)
     if not _th.in_tool_hook():
         _dr = Path(memory_manager.memory_dir).parent if getattr(memory_manager, "memory_dir", None) else None
         return (await _th.run_with_tool_hook(tool=name, args=inputs if isinstance(inputs, dict) else {}, turn_id=None, origin="holder_turn", channel_id=conversation, own_verdict={"decision": "allow", "tier": "green", "reason": None}, execute_fn=_fn, data_root=_dr))[1]
     return await _fn()
+
+def _config_dir(memory_manager) -> Path | None:
+    cd = getattr(memory_manager, "config_dir", None)
+    if isinstance(cd, (str, Path)) and str(cd):
+        return Path(cd)
+    data_dir = os.environ.get("AEDELGARD_DATA_DIR")
+    return Path(data_dir) / "config" if data_dir else None
+
+
+async def _execute_tool_with_disk_truth(name: str, inputs: dict, memory_manager=None, **kw):
+    """WHAT I SHOWED IS WHAT I WROTE: a call that can write files reports, after
+    it ran, the real size and hash of every config/*.md it changed — read from
+    disk by the body (harness/prompt_budget.py), never taken from the mind."""
+    cfg = _config_dir(memory_manager) if name in ("run_shell", "write_file", "edit_file") else None
+    before = _prompt_budget.snapshot(cfg) if cfg else None
+    result = await _execute_tool_budgeted(name, inputs, memory_manager=memory_manager, **kw)
+    if before is not None and isinstance(result, str):
+        report = _prompt_budget.disk_report(cfg, before)
+        if report:
+            result = f"{result}\n\n{report}"
+    return result
+
 
 async def _execute_tool_budgeted(name: str, inputs: dict, memory_manager=None, working_dir: str = None, conversation: str = None, on_recall=None):
     """Execute a tool and return the result — a string for every tool except
@@ -902,6 +959,8 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
     elif name == "toolshed":
         from . import toolshed
         return await toolshed.execute(inputs["action"], inputs.get("packages", ""))
+    elif name == "more_tools":
+        return "[more_tools] only works inside a turn; the shelved tools can be called directly here."
     elif name == "read_file":
         return await _read_file(inputs["path"])
     elif name == "notarize":

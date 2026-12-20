@@ -93,39 +93,32 @@ FOOTWORK_TOOLS: list[dict] = [
 FOOTWORK_TOOL_DEFINITION: dict = {
     "name": "drone_footwork",
     "description": (
-        "Direct synchronous channel to the cheap worker drone for fast codebase "
-        "footwork, reconnaissance, symbol/call-site tracing, file auditing, and "
-        "mechanical Q&A — without writing tests first. Runs read-only "
-        "(list_dir, read_file, grep, finish) inside a zero-secret workspace copy "
-        "and returns a compact answer + findings in this turn so the main brain "
-        "saves tokens."
+        "Ask the cheap worker drone a read-only codebase question (tracing, "
+        "auditing, reconnaissance). It reads a zero-secret copy and answers in this turn."
     ),
     "input_schema": {
         "type": "object",
         "properties": {
             "path": {
                 "type": "string",
-                "description": "Absolute path to the project directory to inspect."
+                "description": "Absolute path to the project."
             },
             "question": {
                 "type": "string",
-                "description": (
-                    "The reconnaissance, audit, or footwork question/task for the "
-                    "drone to investigate and answer."
-                )
+                "description": "What to find out."
             },
             "files": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "Optional list of relative file or directory hints to inspect first."
+                "description": "Relative paths to look at first."
             },
             "max_steps": {
                 "type": "integer",
-                "description": "Maximum footwork steps (default 40, max 100)."
+                "description": "Max steps (default 40, max 100)."
             },
             "max_usd": {
                 "type": "number",
-                "description": "Maximum spend in USD (default 1.00, max 2.00)."
+                "description": "Max USD (default 1.00, max 2.00)."
             }
         },
         "required": ["path", "question"]
