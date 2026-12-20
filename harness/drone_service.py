@@ -161,7 +161,12 @@ def price_for(row):
 
 
 def health(source, model):
-    """The health of a selection: ok | retired | unpriced | unknown."""
+    """The health of a selection: ok | retired | unpriced | unknown | local.
+
+    A local model is not in the Aedelsten catalogue and costs nothing per
+    token, so it is "local", never "unknown" (which offers a cloud pick)."""
+    if _slot_for(source) == "local":
+        return "local"
     row = _catalogue_row(source, model)
     if row is None:
         return "unknown"
@@ -645,6 +650,19 @@ def tide(now=None):
                     "deadline_s": 2700, "groups": []}
 
 
+def selected_endpoint():
+    """``(source, base_url)`` of the selected drone, or None. Never raises."""
+    try:
+        selected = _store().selected() if _config is not None else None
+        if not selected:
+            return None
+        source = selected["source"]
+        entry = _config["key_for"](_slot_for(source))
+        return source, drone_room.base_url_for(_slot_for(source), entry)
+    except Exception:
+        return None
+
+
 def state():
     """The drone's current state: selection, qualification, sandbox."""
     if _config is None:
@@ -667,15 +685,28 @@ def state():
         qualified = store.is_qualified(selected["source"], selected["model"])
         try:
             entry = _config["key_for"](_slot_for(selected["source"]))
-            keyed = bool(isinstance(entry, dict) and entry.get("key"))
+            keyed = drone_setup.credential_ready(_slot_for(selected["source"]), entry)
         except Exception:
             keyed = False
     with _running_lock:
         running = len(_running)
     return {"selected": selected, "qualified": qualified, "keyed": keyed,
+            "words": _words(selected),
             "sandbox": _sandbox(),
             "health": health(selected["source"], selected["model"]) if selected else None,
             "running": running, "waiting": _waiting_count()}
+
+
+def _words(selected):
+    """Where the drone sends words (harness/word_route.py); None with no drone."""
+    if not selected:
+        return None
+    from harness import word_route
+    try:
+        slot = _slot_for(selected["source"])
+        return word_route.where(drone_room.base_url_for(slot, _config["key_for"](slot)))
+    except Exception:
+        return word_route.where("")
 
 
 # ── qualification probes ───────────────────────────────────────────────────
@@ -825,7 +856,7 @@ def qualify(trial=True):
                           "Choose another with /drone.",
                 "trial": "not_run", "checks": []}
     entry = _config["key_for"](_slot_for(source))
-    key_present = bool(entry and entry.get("key"))
+    key_present = drone_setup.credential_ready(_slot_for(source), entry)
     candidate = {"source": source, "available": True,
                  "sees_code_in_transit": False}
 
@@ -1388,7 +1419,7 @@ def _dispatch(inputs, conversation=None):
     max_usd = max(0.0, min(max_usd, MAX_USD_CEILING))
 
     entry = _config["key_for"](_slot_for(source))
-    if not entry or not entry.get("key"):
+    if not drone_setup.credential_ready(_slot_for(source), entry):
         return _refuse("Dispatch refused: no key is available for the selected "
                        "drone.")
 

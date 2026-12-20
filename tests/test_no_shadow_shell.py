@@ -59,11 +59,19 @@ def test_body_status_no_longer_sends_you_to_old_pages(tmp_path, monkeypatch):
         assert "](" + path + ")" not in rep, path
 
 
-def test_the_evidence_door_is_named_for_what_it_holds():
+def test_the_sidebar_lists_its_doors_once_in_chat_html():
+    """chat.html is the one list of doors; the dead Evidence door and the
+    duplicate pillar list in harness/workspace_live.py are gone."""
     chat = (TEMPLATES / "chat.html").read_text(encoding="utf-8")
-    label = re.search(r'data-door="evidence"[^>]*>([^<]+)<', chat).group(1)
-    assert label == "Evidence &amp; Inheritance"
-    assert "Ledger" not in label
+    doors = re.findall(r'<button type="button" data-door="([a-z_]+)" data-pillar="([a-z]+)"[^>]*>([^<]+)<', chat)
+    by_pillar = {}
+    for door, pillar, label in doors:
+        by_pillar.setdefault(pillar, []).append(label)
+    assert by_pillar["mind"] == ["Chat", "Mission", "Persona", "Prompt Studio", "Brain &amp; Drone"]
+    assert by_pillar["memory"] == ["Routines", "Palace", "Timeline &amp; Recall", "Vault &amp; Backups"]
+    assert by_pillar["knowledge"] == ["Skills", "Scars &amp; Grafts", "Media"]
+    live = (ROOT / "harness" / "workspace_live.py").read_text(encoding="utf-8")
+    assert "_TRIAD_PILLARS" not in live
 
 
 def test_settings_and_help_leads_nowhere_old():

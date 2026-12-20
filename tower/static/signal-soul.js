@@ -11,8 +11,8 @@
  * using a persona signs it: "Sign and use <name>".
  *
  * A signal script (docs/SPEC_signal_convoy.md §0): one IIFE, no dependencies,
- * its own CSS on the livery tokens. aedelgard-nav.js opens it from the
- * Identity & voice card through window.AeSoulPicker.mount(el).
+ * its own CSS on the livery tokens. aedelgard-nav.js opens it as the Persona
+ * door through window.AeSoulPicker.mount(el).
  */
 (function () {
   "use strict";
@@ -139,7 +139,7 @@
     var main = h("div", "sp-main"); root.appendChild(main);
     var head = h("div", "sp-head"); main.appendChild(head);
     var hl = h("div", ""); head.appendChild(hl);
-    hl.appendChild(h("div", "sp-eyebrow", "Identity & voice"));
+    hl.appendChild(h("div", "sp-eyebrow", "Persona"));
     hl.appendChild(h("h2", "", "Pick a persona"));
     hl.appendChild(h("p", "", "Changes take effect on your next reply. Your current persona is saved automatically."));
     var now = h("p", "sp-note", "Reading the persona…"); hl.appendChild(now);

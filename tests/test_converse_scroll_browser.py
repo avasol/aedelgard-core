@@ -75,7 +75,7 @@ def _api() -> dict:
             "channels": [],
             "whatsnew": [],
         },
-        "/api/triad": {"triad": {"skills": [], "evidence": [], "prompt_studio": {"buckets": []}}},
+        "/api/triad": {"triad": {"prompt_studio": {"buckets": []}}},
     }
 
 
@@ -154,7 +154,7 @@ def test_preserves_scroll_position_when_scrolled_up():
         page.evaluate("(y) => { document.getElementById('scroll').scrollTop = y; }", target_top)
         _wait_frames(page, 2)
 
-        page.click("[data-door='your_mind']")
+        page.click("[data-door='persona']")
         page.wait_for_function(
             "() => { const c = document.querySelector('.chatcol'); return c && c.style.display === 'none'; }"
         )
@@ -194,7 +194,7 @@ def test_preserves_scroll_position_across_multiple_canvas_doors():
         page.wait_for_function(
             "() => { const c = document.querySelector('.chatcol'); return c && c.style.display === 'none'; }"
         )
-        page.click("[data-door='evidence']")
+        page.click("[data-door='media']")
         _wait_frames(page, 2)
 
         _open_converse(page)
@@ -223,7 +223,7 @@ def test_returns_to_bottom_when_pinned_at_bottom():
         page.evaluate("() => { const s = document.getElementById('scroll'); s.scrollTop = s.scrollHeight; }")
         _wait_frames(page, 2)
 
-        page.click("[data-door='your_mind']")
+        page.click("[data-door='persona']")
         page.wait_for_function(
             "() => { const c = document.querySelector('.chatcol'); return c && c.style.display === 'none'; }"
         )

@@ -12,7 +12,7 @@ Covers:
    a valid `X-Aedelgard-Approval-Token` log `"by the human, via Tower > Mind"`;
    unauthenticated local requests NEVER claim `"by the human"` and instead log
    `"via Tower > Mind (unauthenticated local request)"`.
-4. `tower/static/signal-mind.js` attaches `X-Aedelgard-Approval-Token` from
+4. `tower/static/signal-skills.js` attaches `X-Aedelgard-Approval-Token` from
    `<meta name="ae-approval-token">` on POST requests.
 
 Browser end-to-end verification lives in `tests/test_security_wave1b_browser.py`.
@@ -210,9 +210,9 @@ def test_scars_retire_honest_attribution(tmp_path, monkeypatch):
     assert "by the human, via Tower > Mind" in s2_line
 
 
-# ── 5. signal-mind.js sends X-Aedelgard-Approval-Token ──────────────────────
+# ── 5. signal-skills.js sends X-Aedelgard-Approval-Token ────────────────────
 
-def test_signal_mind_js_forwards_approval_token():
-    src = (ROOT / "tower" / "static" / "signal-mind.js").read_text(encoding="utf-8")
+def test_signal_skills_js_forwards_approval_token():
+    src = (ROOT / "tower" / "static" / "signal-skills.js").read_text(encoding="utf-8")
     assert "ae-approval-token" in src
     assert "X-Aedelgard-Approval-Token" in src

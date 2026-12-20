@@ -176,7 +176,7 @@ def hydrate_startup(dotenv_path, env) -> bool:
             # would leave the ladder empty exactly where it is needed most.
             from harness import fallback_ladder
             _ladder = data.get("_model_fallbacks")
-            if isinstance(_ladder, str) and _ladder:
+            if isinstance(_ladder, str) and _ladder and slot != "local":
                 env["AGENT_MODEL_FALLBACKS"] = _ladder
             else:
                 env["AGENT_MODEL_FALLBACKS"] = fallback_ladder.derive(data, slot)

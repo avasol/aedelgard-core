@@ -28,27 +28,20 @@ def test_c1_c2_c3_navigation_and_preserved_routes(tmp_path):
     doors = [d["id"] for d in data["maya_doors"]]
     assert doors == [
         "workspace",
-        "evidence",
         "memory",
-        "your_mind",
+        "persona",
         "connections",
         "settings_help",
     ]
-    cards = [c["title"] for c in data["your_mind_cards"]]
-    assert cards == [
-        "Identity & voice",
-        "Prompt manager",
-        "Skills",
-        "Lessons",
-    ]
+    assert "your_mind_cards" not in data                 # the Identity & Soul page is retired
     modes = [m["id"] for m in data["workspace_modes"]]
-    assert modes == ["conversation", "mission", "evidence", "memory"]
+    assert modes == ["conversation", "mission", "memory"]
 
     for route in ("/", "/chat", "/workspace", "/setup", "/backup", "/keys", "/media", "/delta", "/fold", "/manifest", "/drone/briefs"):
         assert route in data["preserved_routes"]
 
 
-def test_next_ui_mission_prompt_studio_and_evidence_endpoints(tmp_path):
+def test_next_ui_mission_and_prompt_studio_endpoints(tmp_path):
     app = _make_app(tmp_path)
     client = app.test_client()
 
@@ -76,14 +69,6 @@ def test_next_ui_mission_prompt_studio_and_evidence_endpoints(tmp_path):
     applied = client.post("/api/next-ui/prompt-studio", json={"action": "apply"}).get_json()
     assert applied["has_staged_changes"] is False
 
-    # Evidence & Inheritance
-    ev = client.get("/api/next-ui/evidence").get_json()
-    assert ev["evidence"] == []                            # a body with no evidence records invents none
-    assert "posture" in ev
-    assert "lease" in ev
-
-    inh = client.post("/api/next-ui/inheritance", json={"action": "add", "title": "Keep schema clean", "corridor": "next_ui"}).get_json()
-    assert len(inh["items"]) == 1
-    item_id = inh["items"][0]["id"]
-    ver = client.post("/api/next-ui/inheritance", json={"action": "verify", "id": item_id}).get_json()
-    assert ver["items"][0]["status"] == "verified"
+    # Evidence & Inheritance is retired: nothing wrote evidence, and the mind never read the list
+    assert client.get("/api/next-ui/evidence").status_code == 404
+    assert client.post("/api/next-ui/inheritance", json={"action": "list"}).status_code in (404, 405)

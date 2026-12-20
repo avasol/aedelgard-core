@@ -131,3 +131,14 @@ def test_setup_accepts_european_providers_without_an_aedelgard_key(tmp_path, mon
     assert r.status_code == 200, r.get_json()
     ring = lk.load(tmp_path / ".env")
     assert ring[provider]["model"] == "m-1"
+
+
+def test_each_provider_card_says_where_the_words_go(tmp_path, monkeypatch):
+    """The first-run cards carry the same line as the chat's chips (harness/word_route.py)."""
+    monkeypatch.delenv("LOCAL_BASE_URL", raising=False)
+    monkeypatch.delenv("BERGET_BASE_URL", raising=False)
+    client = _app(tmp_path, monkeypatch).test_client()
+    words = {p["id"]: p.get("words") for p in client.get("/api/setup/aedelsten").get_json()["providers"]}
+    assert words["local"]["line"] == "stays on this machine"
+    assert words["berget"]["line"] == "sent to Berget AI · in Europe"
+    assert words["anthropic"]["line"] == "sent to Anthropic · region unknown"

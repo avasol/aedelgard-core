@@ -3,13 +3,11 @@ Next UI endpoints for Tower — Track C1-C3 navigation and API routes.
 
 Registers:
 - GET /workspace (retired: redirects to /chat)
-- GET /api/next-ui/navigation (MAYA doors, Your mind cards, workspace modes, preserved routes)
+- GET /api/next-ui/navigation (MAYA doors, workspace modes, preserved routes)
 - GET /api/next-ui/mission (mission contract state)
 - POST /api/next-ui/mission (approve decision)
 - GET /api/next-ui/prompt-studio (prompt studio components)
 - POST /api/next-ui/prompt-studio (stage/apply/discard toggles)
-- GET /api/next-ui/evidence (unified evidence index)
-- POST /api/next-ui/inheritance (living inheritance add/verify)
 """
 
 from __future__ import annotations
@@ -35,12 +33,6 @@ except ImportError:
     PromptStudioStore = None  # type: ignore
 
 try:
-    from harness.workspace_evidence import collect_evidence_index, LivingInheritanceStore
-except ImportError:
-    collect_evidence_index = None  # type: ignore
-    LivingInheritanceStore = None  # type: ignore
-
-try:
     from harness.workspace_live import build_live_workspace_state
 except ImportError:
     build_live_workspace_state = None  # type: ignore
@@ -52,24 +44,15 @@ except ImportError:
 
 MAYA_DOORS = [
     {"id": "workspace", "title": "Workspace"},
-    {"id": "evidence", "title": "Evidence"},
     {"id": "memory", "title": "Memory"},
-    {"id": "your_mind", "title": "Your mind"},
+    {"id": "persona", "title": "Persona"},
     {"id": "connections", "title": "Connections"},
     {"id": "settings_help", "title": "Settings & help"},
-]
-
-YOUR_MIND_CARDS = [
-    {"title": "Identity & voice"},
-    {"title": "Prompt manager"},
-    {"title": "Skills"},
-    {"title": "Lessons"},
 ]
 
 WORKSPACE_MODES = [
     {"id": "conversation", "title": "Conversation"},
     {"id": "mission", "title": "Mission"},
-    {"id": "evidence", "title": "Evidence"},
     {"id": "memory", "title": "Memory"},
 ]
 
@@ -110,8 +93,8 @@ class _FallbackMissionStore:
 # Prompt Studio fallback — 11 layers (SPEC D1, less the root line)
 PROMPT_LAYERS = [
     {"order": 1, "id": "constitution", "title": "Constitution", "required": True, "locked": True, "cache_block": "stable", "source": "harness/constitution.py"},
-    {"order": 2, "id": "scars", "title": "Lessons & Scars", "required": False, "locked": False, "cache_block": "stable", "source": "config/scars.json"},
-    {"order": 3, "id": "soul", "title": "Identity & voice", "required": False, "locked": False, "cache_block": "stable", "source": "config/SOUL.md"},
+    {"order": 2, "id": "scars", "title": "Scars", "required": False, "locked": False, "cache_block": "stable", "source": "config/scars.json"},
+    {"order": 3, "id": "soul", "title": "Persona", "required": False, "locked": False, "cache_block": "stable", "source": "config/SOUL.md"},
     {"order": 4, "id": "extensions", "title": "Extensions", "required": False, "locked": False, "cache_block": "stable", "source": "extensions/"},
     {"order": 5, "id": "memory", "title": "Long-term memory", "required": False, "locked": False, "cache_block": "stable", "source": "config/MEMORY.md"},
     {"order": 6, "id": "project_context", "title": "Project context", "required": False, "locked": False, "cache_block": "stable", "source": "config/visions/ + config/*.md"},
@@ -191,86 +174,6 @@ class _FallbackPromptStudioStore:
                 json.dump({"components": self._components}, f, indent=2)
 
 
-class _FallbackLivingInheritanceStore:
-    """Fallback living inheritance store."""
-
-    def __init__(self, data_root: Path | None):
-        self._path = Path(data_root) / "config" / "living_inheritance.json" if data_root else None
-        self._items: list[dict] = []
-        self._next_id = 1
-        if self._path and self._path.exists():
-            try:
-                with self._path.open("r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    self._items = data.get("items", [])
-                    self._next_id = max((item.get("id", 0) for item in self._items), default=0) + 1
-            except Exception:
-                pass
-
-    def add_item(self, title: str, kind: str = "open_request", corridor: str = "next_ui", evidence_ref: str = "", status: str = "proposed") -> dict:
-        item = {
-            "id": self._next_id,
-            "title": title,
-            "kind": kind,
-            "corridor": corridor,
-            "evidence_ref": evidence_ref,
-            "status": status,
-        }
-        self._next_id += 1
-        self._items.append(item)
-        self._save()
-        return item
-
-    def verify_item(self, item_id: int) -> dict | None:
-        for item in self._items:
-            if item["id"] == item_id:
-                item["status"] = "verified"
-                self._save()
-                return item
-        return None
-
-    def dismiss_item(self, item_id: int) -> bool:
-        for i, item in enumerate(self._items):
-            if item["id"] == item_id:
-                self._items.pop(i)
-                self._save()
-                return True
-        return False
-
-    def list_items(self, corridor: str | None = None) -> list[dict]:
-        if corridor:
-            return [item for item in self._items if item.get("corridor") == corridor]
-        return self._items
-
-    def _save(self) -> None:
-        if self._path:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            with self._path.open("w", encoding="utf-8") as f:
-                json.dump({"items": self._items}, f, indent=2)
-
-
-def _fallback_evidence_index(data_root: Path | None) -> list[dict]:
-    """No evidence module, no evidence: nothing is invented."""
-    return []
-
-
-def _fallback_posture(data_root: Path | None) -> dict:
-    from harness.workspace_evidence import workspace_posture
-    from harness.index_zero_welcome import inspect_mind_sediment
-    root = Path(data_root) if data_root else Path("/tmp/aedelgard-next-ui")
-    pos = workspace_posture(root)
-    sed = inspect_mind_sediment(root)["sediment"]
-    for k in ("drawers", "kg_facts", "days_accrued"):
-        pos["sediment"][k] = max(pos["sediment"].get(k, 0), sed.get(k, 0))
-    pos["temporal_index_zero"] = all(pos["sediment"][k] == 0 for k in ("drawers", "kg_facts", "days_accrued"))
-    return pos
-
-
-def _fallback_lease(data_root: Path | None) -> dict:
-    from harness.workspace_evidence import ActivityLeaseRegistry
-    return ActivityLeaseRegistry().snapshot()
-
-
 # ---------------------------------------------------------------------------
 # Route registration
 # ---------------------------------------------------------------------------
@@ -296,17 +199,6 @@ def register_next_ui(
     else:
         prompt_store = _FallbackPromptStudioStore(data_root_path)
 
-    if LivingInheritanceStore:
-        inheritance_store = LivingInheritanceStore(data_root_path)
-    else:
-        inheritance_store = _FallbackLivingInheritanceStore(data_root_path)
-
-    # Evidence index function
-    if collect_evidence_index:
-        evidence_fn = lambda: collect_evidence_index(data_root_path)
-    else:
-        evidence_fn = lambda: _fallback_evidence_index(data_root_path)
-
     # -----------------------------------------------------------------------
     # GET /api/next-ui/live — live workspace state API
     # -----------------------------------------------------------------------
@@ -329,13 +221,12 @@ def register_next_ui(
         return redirect("/chat")
 
     # -----------------------------------------------------------------------
-    # GET /api/next-ui/navigation — MAYA doors, Your mind cards, workspace modes, preserved routes
+    # GET /api/next-ui/navigation — MAYA doors, workspace modes, preserved routes
     # -----------------------------------------------------------------------
     @app.get("/api/next-ui/navigation")
     def navigation_api():
         return jsonify({
             "maya_doors": MAYA_DOORS,
-            "your_mind_cards": YOUR_MIND_CARDS,
             "workspace_modes": WORKSPACE_MODES,
             "preserved_routes": PRESERVED_ROUTES,
         })
@@ -389,54 +280,6 @@ def register_next_ui(
         if action == "discard":
             prompt_store.discard_changes()
             return jsonify(prompt_store.snapshot("all"))
-
-        return jsonify({"error": "Unknown action"}), 400
-
-    # -----------------------------------------------------------------------
-    # GET /api/next-ui/evidence — unified evidence index + posture + lease
-    # -----------------------------------------------------------------------
-    @app.get("/api/next-ui/evidence")
-    def evidence_get():
-        evidence = evidence_fn()
-        posture = _fallback_posture(data_root_path)
-        lease = _fallback_lease(data_root_path)
-        return jsonify({
-            "evidence": evidence,
-            "posture": posture,
-            "lease": lease,
-        })
-
-    # -----------------------------------------------------------------------
-    # POST /api/next-ui/inheritance — living inheritance add/verify
-    # -----------------------------------------------------------------------
-    @app.post("/api/next-ui/inheritance")
-    def inheritance_post():
-        payload = request.get_json(silent=True) or {}
-        action = payload.get("action")
-
-        if action == "add":
-            title = payload.get("title", "")
-            corridor = payload.get("corridor", "next_ui")
-            item = inheritance_store.add_item(title=title, corridor=corridor)
-            return jsonify({"items": inheritance_store.list_items(corridor)})
-
-        if action == "verify":
-            item_id = payload.get("id")
-            if item_id is None:
-                return jsonify({"error": "Missing id"}), 400
-            inheritance_store.verify_item(item_id)
-            return jsonify({"items": inheritance_store.list_items(None)})
-
-        if action == "dismiss":
-            item_id = payload.get("id")
-            if item_id is None:
-                return jsonify({"error": "Missing id"}), 400
-            inheritance_store.dismiss_item(item_id)
-            return jsonify({"items": inheritance_store.list_items(None)})
-
-        if action == "list":
-            corridor = payload.get("corridor")
-            return jsonify({"items": inheritance_store.list_items(corridor)})
 
         return jsonify({"error": "Unknown action"}), 400
 
@@ -649,7 +492,6 @@ def _register_extra_routes(app: Flask, data_root_path: Path) -> None:
                     "slug": live["mission_banner"]["slug"],
                     "bearing": live["mission_banner"]["bearing"],
                 },
-                "your_mind": live["your_mind"],
                 "connections": live["connections"],
                 "settings_help": live["settings_help"],
                 "surfaces": live["connections"]["surfaces"],

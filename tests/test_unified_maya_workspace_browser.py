@@ -12,10 +12,9 @@ Verifies:
    - Clicking [data-ws-mode="mission"] switches the main canvas in-place to #mayaWorkspaceCanvas
      showing CURRENT MISSION, YOUR DECISION, THE AGREEMENT, and progress stepper.
    - Clicking [data-ws-mode="conversation"] restores the Conversation view (.chatcol).
-   - Clicking #mayaSidebar [data-door="your_mind"] renders the Mind page in-place (signal-mind.js:
-     Identity & voice, Prompt, Skills, Lessons; no Dreams section), and its Prompt Studio button
-     opens the 11-layer Prompt Studio in-place.
-   - Clicking #mayaSidebar [data-door="evidence"] renders Living Inheritance & Evidence Index in-place.
+   - Clicking #mayaSidebar [data-door="persona"] opens the persona picker in-place, and
+     [data-door="prompt_studio"] opens the 11-layer Prompt Studio in-place.
+   - Clicking #mayaSidebar [data-door="skills"] renders the Skills page in-place (signal-skills.js).
    - Clicking #mayaSidebar [data-door="connections"] renders Brain, Worker Drone, Channel Lease, and Keys in-place.
    - Clicking #mayaSidebar [data-door="settings_help"] renders Livery Skins, Request Inspector, and Status in-place.
    - Clicking #mayaSidebar [data-door="memory"] opens the Memory Palace docked to the right of #mayaSidebar
@@ -49,7 +48,7 @@ def test_chat_true_two_column_maya_layout_and_in_place_canvas_in_chromium():
     assert 'id="wsModeTabs"' in src, "Contextual #wsModeTabs (Conversation | Mission) must be in .keybar"
 
     html = Template(src).render(body_version="1.28.87-mind", shell_version="0.28.1",
-                                signal_scripts=["signal-bar.js", "signal-mind.js"])
+                                signal_scripts=["signal-bar.js", "signal-skills.js"])
     errors: list[str] = []
 
     live_payload = {
@@ -102,14 +101,6 @@ def test_chat_true_two_column_maya_layout_and_in_place_canvas_in_chromium():
             {"num": 2, "label": "Baseline checks complete", "desc": "Full 2-column geometry verified.", "active": True},
             {"num": 3, "label": "Workspace unified", "desc": "All 6 MAYA doors active in-place.", "active": True},
         ],
-        "your_mind": {
-            "cards": [
-                {"id": "identity_voice", "title": "Identity & voice", "summary": "Who your mind is, how it speaks, and the principles it holds", "items": ["Galadriel — Lady of Light & Logic", "SOUL.md active"]},
-                {"id": "prompt_manager", "title": "Prompt manager", "summary": "Inspect and control every piece of context sent to the model", "items": ["11 layered components", "Constitution required"]},
-                {"id": "skills", "title": "Skills", "summary": "Reusable capabilities and procedures your mind has learned", "items": ["30 active playbooks", "drone-dispatch v2.2"]},
-                {"id": "lessons", "title": "Lessons", "summary": "Hard-won rules from past mistakes that guard future work", "items": ["6/12 active scars", "S001–S006 enforced"]},
-            ]
-        },
         "connections": {
             "brain": {"model": "Claude Sonnet 5.5", "status": "connected"},
             "drone": {"model": "nvidia/Nemotron-3-Ultra-550b-a55b", "status": "qualified"},
@@ -123,10 +114,6 @@ def test_chat_true_two_column_maya_layout_and_in_place_canvas_in_chromium():
             "inspector": {"note": "Request inspector ready to capture next turn"},
             "manifest_count": 12,
         },
-        "evidence": [
-            {"id": "ev-1", "kind": "check", "title": "Readiness & Palace SQLite fast-path", "summary": "151,695 drawers verified in <1ms"},
-            {"id": "ev-2", "kind": "corridor", "title": "Active corridor: next-ui", "summary": "Scoped to Next UI & Clear Workspace"},
-        ],
     }
 
     def route(r):
@@ -243,27 +230,27 @@ def test_chat_true_two_column_maya_layout_and_in_place_canvas_in_chromium():
             assert "YOUR DECISION" in canvas_text
             assert "THE AGREEMENT" in canvas_text
 
-            # 3. Click 'Identity & Soul' (your_mind) in #mayaSidebar -> renders the Mind page in-place
-            page.locator("#mayaSidebar [data-door='your_mind']").click()
-            page.wait_for_selector("#mind-identity .mi-quote")
+            # 3. Click 'Persona' in #mayaSidebar -> the picker's place opens in-place
+            # (without signal-soul.js the door says the picker did not load)
+            page.locator("#mayaSidebar [data-door='persona']").click()
+            page.wait_for_selector("#mayaViewSoul")
             assert canvas.is_visible()
-            titles = page.evaluate("[...document.querySelectorAll('#mayaViewYourMind .mi-title')].map(e => e.textContent)")
-            assert titles == ["Identity & voice", "Prompt", "Skills", "Lessons", "Files"], titles
-            assert "Who your mind is, how it speaks" in page.locator("#mind-identity").inner_text()
-            assert page.locator("#mind-moved").count() == 0   # Steward & Dreamer switched off: no pointer to them
+            assert "persona picker did not load" in canvas.inner_text()
+            assert page.locator("#mayaSidebar [data-door='your_mind']").count() == 0   # Identity & Soul is retired
 
-            # The Mind page's Prompt Studio button opens Prompt Studio in-place
-            page.locator("#mayaWorkspaceCanvas [data-open-view='viewPromptStudio']").click()
+            # Prompt Studio is its own door, opened in-place
+            page.locator("#mayaSidebar [data-door='prompt_studio']").click()
             page.wait_for_timeout(150)
             # without the prompt manager script the door lists the layers and says sizes are not shown
             assert "Prompt Studio" in canvas.inner_text() and "sizes are not shown" in canvas.inner_text()
 
-            # 4. Switch to Knowledge pillar and click 'Evidence & Ledger' -> renders Living Inheritance in-place
+            # 4. Switch to Knowledge pillar and click 'Skills' -> the Skills page renders in-place
             page.locator("#triadTabs [data-pillar='knowledge']").click()
             page.wait_for_timeout(120)
-            page.locator("#mayaSidebar [data-door='evidence']").click()
-            page.wait_for_timeout(150)
-            assert "living inheritance" in canvas.inner_text().lower()   # the eyebrow is upper-cased by CSS
+            page.locator("#mayaSidebar [data-door='skills']").click()
+            page.wait_for_selector("#mind-skills")
+            assert "Skills" in canvas.inner_text()
+            assert page.locator("#mayaSidebar [data-door='evidence']").count() == 0   # Evidence & Inheritance is retired
 
             # 5. Switch to Mind pillar and click 'Brain & Drone' (connections) -> renders in-place
             page.locator("#triadTabs [data-pillar='mind']").click()
@@ -309,8 +296,10 @@ def test_chat_template_maya_unification_contract():
     assert 'id="mayaSidebar"' in src
     assert 'id="mayaWorkspaceCanvas"' in src
     assert 'id="wsModeTabs"' in src
-    for door in ("workspace", "evidence", "memory", "your_mind", "connections", "settings_help"):
+    for door in ("workspace", "persona", "prompt_studio", "connections", "routines", "memory", "skills", "settings_help"):
         assert f'data-door="{door}"' in src
+    for gone in ("evidence", "your_mind", "rhythms", "shelves"):
+        assert f'data-door="{gone}"' not in src
     assert "{#mayaSidebar" not in src, "Avoid Jinja2 comment token {#mayaSidebar"
     html = Template(src).render(body_version="1.28.87-mind", shell_version="0.28.1")
     assert "mayaWorkspaceCanvas" in html
@@ -318,9 +307,9 @@ def test_chat_template_maya_unification_contract():
     css = (STATIC_DIR / "aedelgard-uniform.css").read_text(encoding="utf-8")
     assert "body.maya-shell .keybar" in css
     assert ".maya-ws-canvas" in css
-    assert ".mwc-mind-grid" not in css, "the five-card grid is retired; the Mind page is signal-mind.js"
+    assert ".mwc-mind-grid" not in css, "the five-card grid is retired"
     js = (STATIC_DIR / "aedelgard-nav.js").read_text(encoding="utf-8")
-    for view_id in ("mayaViewMission", "mayaViewYourMind", "mayaViewPromptStudio", "mayaViewEvidence", "mayaViewConnections", "mayaViewSettings"):
+    for view_id in ("mayaViewMission", "mayaViewSoul", "mayaViewPromptStudio", "mayaViewSkills", "mayaViewRoutines", "mayaViewConnections", "mayaViewSettings"):
         assert view_id in js, f"Missing {view_id} in aedelgard-nav.js"
 
 
@@ -352,15 +341,14 @@ def test_maya_shell_nav_js_contract():
     assert "initMayaShell" in js
     for token in (
         "mayaViewMission",
-        "mayaViewYourMind",
+        "mayaViewSoul",
         "mayaViewPromptStudio",
-        "mayaViewEvidence",
+        "mayaViewSkills",
         "mayaViewConnections",
         "mayaViewSettings",
         "Current mission",
         "Your decision",
         "The agreement",
-        "Living Inheritance",
         "Worker drone",
     ):
         assert token in js, f"Missing {token!r} in aedelgard-nav.js"
@@ -386,7 +374,7 @@ def test_chat_html_maya_structure_contract():
     assert '<script src="/static/aedelgard-nav.js"></script>' in src
     assert 'id="mayaHubOvl"' not in src
     assert "top:76px" not in src
-    for door in ("workspace", "evidence", "memory", "your_mind", "connections", "settings_help"):
+    for door in ("workspace", "persona", "memory", "connections", "settings_help"):
         assert f'data-door="{door}"' in src
     assert "{#mayaSidebar" not in src
     html = Template(src).render(body_version="1.28.87-mind", shell_version="0.28.1")
@@ -394,56 +382,22 @@ def test_chat_html_maya_structure_contract():
     assert 1600 <= len(src.splitlines()) <= 4550
 
 
-def test_three_visual_bugs_soul_clamp_header_clean_and_toast_collapse_in_chromium(tmp_path):
-    """Verifies the 3 visual bugs caught in live 1440x900 screenshot inspection:
-    1. Your mind Identity & voice card clamps long SOUL.md summaries (<= 220 chars in workspace_live
-       and the Mind page shows at most 280 characters of it, so Identity & voice stays a short card
-       and the Prompt section still starts above the fold).
-    2. Clean contextual header: #missionModeLink is hidden in body.maya-shell, #wsModeTabs is visible
-       on the Workspace door and hidden when switching to Your mind / Evidence / Connections / Settings & help,
-       and restored when clicking Workspace again.
-    3. Keyring / malfunction notices with identical titles collapse into a single toast banner (showing
+def test_two_visual_bugs_header_clean_and_toast_collapse_in_chromium():
+    """Verifies two visual bugs caught in live 1440x900 screenshot inspection:
+    1. Clean contextual header: #missionModeLink is hidden in body.maya-shell, #wsModeTabs is visible
+       on the Workspace door and hidden when switching to another door (Persona), and restored when
+       clicking Workspace again.
+    2. Keyring / malfunction notices with identical titles collapse into a single toast banner (showing
        (+N older) and dismissing all grouped notices on click) instead of stacking 4+ banners down the right column.
+    (The third, a long SOUL.md blowing out the Identity & voice card, left with the Identity & Soul page.)
     """
-    import sys
-    if str(ROOT) not in sys.path:
-        sys.path.insert(0, str(ROOT))
-    from harness.workspace_live import _build_your_mind
-
-    # 1a. Backend _build_your_mind clamps huge SOUL.md text in summary
-    cfg = tmp_path / "config"
-    cfg.mkdir(parents=True, exist_ok=True)
-    huge_soul = "# SOUL.md\n\n" + ("Ancient wisdom meets bleeding-edge tech in the digital realm. " * 80)
-    (cfg / "SOUL.md").write_text(huge_soul, encoding="utf-8")
-    ym_data = _build_your_mind(tmp_path)
-    id_card = ym_data["cards"][0]
-    assert id_card["title"] == "Identity & voice"
-    assert len(id_card["summary"]) <= 220
-    assert len(id_card["items"]) <= 4
-    assert all(len(it) <= 100 for it in id_card["items"])
-
-    # 1b, 2, 3 in real headless Chromium at 1440x900
+    # In real headless Chromium at 1440x900
     html = Template(CHAT_TPL.read_text(encoding="utf-8")).render(
-        body_version="1.28.88-mind", shell_version="0.28.1", signal_scripts=["signal-bar.js", "signal-mind.js"]
+        body_version="1.28.88-mind", shell_version="0.28.1", signal_scripts=["signal-bar.js"]
     )
     dismissed_ids: list[str] = []
 
-    live_payload = {
-        "ok": True,
-        "your_mind": {
-            "cards": [
-                {
-                    "id": "identity_voice",
-                    "title": "Identity & voice",
-                    "summary": huge_soul,
-                    "items": [huge_soul, "Line 2", "Line 3", "Line 4", "Line 5", "Line 6"],
-                },
-                {"id": "prompt_manager", "title": "Prompt manager", "summary": "11 layered components", "items": ["1. Constitution", "2. Identity"]},
-                {"id": "skills", "title": "Skills", "summary": "30 skill modules", "items": ["a", "b", "c", "d", "e", "f", "g"]},
-                {"id": "lessons", "title": "Lessons", "summary": "6 lesson records", "items": ["S001", "S002", "S003", "S004", "S005", "S006"]},
-            ]
-        },
-    }
+    live_payload = {"ok": True}
 
     notices_payload = {
         "notices": [
@@ -497,16 +451,10 @@ def test_three_visual_bugs_soul_clamp_header_clean_and_toast_collapse_in_chromiu
             assert notice_bubbles.count() == 0
             assert sorted(dismissed_ids) == ["111111111111", "222222222222", "333333333333", "444444444444"]
 
-            # Bug 1 & Bug 2b: Switch to Your mind door -> #wsModeTabs hides, and a huge soul stays a short card
-            page.locator("#mayaSidebar [data-door='your_mind']").click()
-            page.wait_for_selector("#mind-identity .mi-quote")
+            # Bug 2b: Switch to the Persona door -> #wsModeTabs hides
+            page.locator("#mayaSidebar [data-door='persona']").click()
+            page.wait_for_selector("#mayaViewSoul")
             assert page.locator("#wsModeTabs").is_visible() is False
-
-            assert page.locator("#mayaViewYourMind .mi-sec").count() == 5
-            assert len(page.locator("#mind-identity .mi-quote").inner_text()) <= 280
-            hero = page.locator("#mind-identity").bounding_box()
-            assert hero["height"] <= 260, f"Identity & voice is {hero['height']}px tall: the soul was not clamped"
-            assert page.locator("#mind-prompt").bounding_box()["y"] < 900, "the soul pushed Prompt below the fold"
 
             # Switching back to Workspace keeps #triadTabs visible and restores .chatcol
             page.locator("#mayaSidebar [data-door='workspace']").click()
@@ -517,32 +465,10 @@ def test_three_visual_bugs_soul_clamp_header_clean_and_toast_collapse_in_chromiu
             browser.close()
 
 
-def test_workspace_live_soul_clamp_contract(tmp_path):
-    import sys
-    if str(ROOT) not in sys.path:
-        sys.path.insert(0, str(ROOT))
-    from harness.workspace_live import _build_your_mind
-
-    cfg = tmp_path / "config"
-    cfg.mkdir(parents=True, exist_ok=True)
-    huge_soul = "# SOUL.md\n\n" + ("Ancient wisdom meets bleeding-edge tech in the digital realm. " * 80)
-    (cfg / "SOUL.md").write_text(huge_soul, encoding="utf-8")
-    ym_data = _build_your_mind(tmp_path)
-    id_card = ym_data["cards"][0]
-    assert id_card["title"] == "Identity & voice"
-    assert len(id_card["summary"]) <= 220
-    assert len(id_card["items"]) <= 4
-    assert all(len(it) <= 100 for it in id_card["items"])
-
-
-def test_nav_js_ws_tabs_visibility_and_card_clamp_contract():
+def test_nav_js_ws_tabs_visibility_contract():
     js = (STATIC_DIR / "aedelgard-nav.js").read_text(encoding="utf-8")
     assert 'wsModeTabs.style.display = "none"' in js or "wsModeTabs.hidden = true" in js
     assert 'wsModeTabs.style.display = ""' in js or "wsModeTabs.hidden = false" in js
-    # the soul's words are clamped where they are drawn now: the Mind page (signal-mind.js)
-    mind = (STATIC_DIR / "signal-mind.js").read_text(encoding="utf-8")
-    assert "clamp(lines[0], 280)" in mind
-    assert "lines.slice(1, 4)" in mind
     assert "mayaViewYourMind()" not in js, "the five-card grid is back in aedelgard-nav.js"
 
 

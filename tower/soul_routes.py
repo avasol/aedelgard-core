@@ -23,9 +23,13 @@ def register_soul(app, agent, data_root: Path) -> None:
         cfg = getattr(getattr(agent, "memory", None), "config_dir", None)
         return Path(cfg) if isinstance(cfg, (str, Path)) else Path(data_root) / "config"
 
+    def local() -> bool:
+        return getattr(getattr(agent, "provider", None), "name", None) == "local"
+
     @app.route("/api/soul/gallery", methods=["GET"])
     def api_soul_gallery():
-        return jsonify(soul_gallery.gallery(config_dir(), data_root))
+        return jsonify(soul_gallery.waive_for_local(
+            soul_gallery.gallery(config_dir(), data_root), local()))
 
     @app.route("/api/soul/choose", methods=["POST"])
     def api_soul_choose():
@@ -34,10 +38,10 @@ def register_soul(app, agent, data_root: Path) -> None:
         if not isinstance(template, str) and not isinstance(archive, str):
             return jsonify({"error": "Say which soul: template or archive."}), 400
         try:
-            return jsonify(soul_gallery.choose(
+            return jsonify(soul_gallery.waive_for_local(soul_gallery.choose(
                 config_dir(), data_root,
                 template=template if isinstance(template, str) else None,
-                archive=None if isinstance(template, str) else archive))
+                archive=None if isinstance(template, str) else archive), local()))
         except LookupError:
             return jsonify({"error": "No such soul."}), 404
 

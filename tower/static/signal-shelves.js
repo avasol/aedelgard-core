@@ -1,6 +1,6 @@
 /* SHELVES — practices the person reads, ticks and bounds, on the Memory pillar.
  *
- * Mounted by the Shelves door (aedelgard-nav.js, door "shelves").
+ * Mounted by the Routines door (aedelgard-nav.js, door "routines"), under the heartbeat.
  *
  *   the read    GET  /api/practices         every shelf, each practice's whole
  *               file, its flags, its tick, this month's spend, the run log

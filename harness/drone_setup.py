@@ -22,6 +22,7 @@ __all__ = [
     "onboard",
     "QualificationStore",
     "dispatch_allowed",
+    "credential_ready",
 ]
 
 # The provider table is the one source of truth for slots (SPEC_provider_slots).
@@ -36,6 +37,7 @@ _ENDPOINT_SLOTS = ("local",)
 _DOOR_DEFAULTS = {
     "berget": "https://api.berget.ai/v1",
     "mistral": "https://api.mistral.ai/v1",
+    "local": "http://localhost:11434/v1",
 }
 
 # Wire dialect spoken by each slot.
@@ -125,6 +127,16 @@ def sandbox_policy(platform: str, which=shutil.which, exists=os.path.exists,
         "reason": "no_sandbox_unsupported",
         "remedy": "No sandbox is available on this platform; dispatch is refused.",
     }
+
+
+def credential_ready(slot: str, entry) -> bool:
+    """Can this ring entry drive a drone? A key for keyed slots; the keyless
+    local slot needs only its endpoint or model (it borrows no key)."""
+    if not isinstance(entry, dict):
+        return False
+    if slot in _ENDPOINT_SLOTS:
+        return bool(entry.get("base_url") or entry.get("model"))
+    return bool(entry.get("key"))
 
 
 def _attached(slot: str, entry) -> bool:

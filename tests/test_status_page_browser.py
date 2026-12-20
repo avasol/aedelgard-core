@@ -58,7 +58,7 @@ def _open(fn, calls=(), pulse=PULSE, viewport=(1280, 900), updates=(), problems=
         "/api/thinking/level": LEVEL, "/api/thinking": {"on": True},
         "/api/chat/active": {"alive": False}, "/api/approvals": {"pending": [{"id": "a1"}]},
         "/api/cascade/summary": {"counts": {}},
-        "/api/next-ui/live": {"your_mind": {"cards": []}, "triad": {"skills": []}},
+        "/api/next-ui/live": {"triad": {}},
         "/api/next-ui/livery": {"skins": [], "active": "obsidian-gold", "tokens": {}},
         "/api/vitals": {"started_at": STARTED, "uptime_s": 273120, "mind": "9.4.2-mind", "shell": "0.9.1",
                         "install": "source", "threads": 9, "messages": 204, "restarts_7d": 2},

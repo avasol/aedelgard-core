@@ -18,7 +18,7 @@ from test_adjudicator_view import _row, root  # noqa: F401  (the fixture)
 
 INIT = ("window.EventSource=class{constructor(u){this.url=u;this.readyState=1;}close(){}};"
         "EventSource.CONNECTING=0;EventSource.OPEN=1;EventSource.CLOSED=2;")
-LIVE = {"your_mind": {"cards": []}, "triad": {"skills": []}}
+LIVE = {"triad": {}}
 SHOWN_ITEMS = "[...document.querySelectorAll('#aeMenu .ae-item')].filter(e => e.offsetParent !== null).map(e => e.id)"
 
 

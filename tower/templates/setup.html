@@ -63,6 +63,8 @@
     .prov-badge { font-size: 0.68rem; font-family: 'JetBrains Mono', monospace; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); }
     .provider-card.selected .prov-badge { border-color: rgba(216,180,106,.4); color: var(--gold); }
     .prov-desc { font-size: 0.78rem; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+    .prov-where { font-size: 0.74rem; color: var(--muted); margin-top: 6px; }
+    .prov-where[data-reach="local"], .prov-where[data-reach="network"] { color: var(--ok); }
     .info-card { background: rgba(255,255,255,.018); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 1.2rem 0; }
     .info-card.success { border-color: rgba(78,201,160,.4); background: rgba(78,201,160,.05); }
     .info-card.warn { border-color: rgba(216,180,106,.3); background: rgba(216,180,106,.04); }
@@ -101,7 +103,7 @@
       </div>
       <div class="step-divider"></div>
       <div id="stepNode2" class="step-node">
-        <span class="step-num">2</span><span>Brain key</span>
+        <span class="step-num">2</span><span>Brain</span>
       </div>
       <div class="step-divider"></div>
       <div id="stepNode3" class="step-node">
@@ -115,10 +117,11 @@
       <p class="sub">This agent lives on your machine, and its memory stays on your disk. It thinks with a model you choose, and you can switch models at any time without losing anything.</p>
 
       <div class="info-card" id="whatYouNeed">
-        <div style="font-weight:600; color:var(--ink); font-size:.98rem;">What you need</div>
-        <p class="hint" style="margin-top:6px; color:var(--ink);"><strong>A pay-as-you-go API key</strong> from a model provider, such as <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic Console</a>, <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> or <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI Platform</a>. You pay the provider for what you use.</p>
+        <div style="font-weight:600; color:var(--ink); font-size:.98rem;">What you need: one of two things</div>
+        <p class="hint" style="margin-top:6px; color:var(--ink);"><strong>A model on this computer.</strong> Install <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> (or LM Studio, or vLLM) and pull a model. Nothing you say leaves the machine, and there is no bill. It needs a strong computer, ideally a graphics card with 16 GB or more.</p>
+        <p class="hint" style="color:var(--ink);"><strong>Or a pay-as-you-go API key</strong> from a model provider, such as <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic Console</a>, <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> or <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI Platform</a>. You pay the provider for what you use.</p>
         <p class="hint"><strong style="color:var(--ink);">A chat subscription is not an API key.</strong> ChatGPT Plus, Claude Pro or Max, and Gemini subscriptions don't work here. The key comes from the provider's developer console.</p>
-        <p class="hint"><strong style="color:var(--ink);">No key at all?</strong> Run a model on your own machine with <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a>, LM Studio or vLLM. You can also point Aedelgard at any OpenAI-compatible API.</p>
+        <p class="hint">You can also point Aedelgard at any other OpenAI-compatible API.</p>
         <p class="hint"><a href="#" id="modelsToggle">See the models you can use →</a></p>
         <div id="modelsPanel" style="display:none;"></div>
       </div>
@@ -154,7 +157,7 @@
     <!-- ==================== MOVEMENT 2: BRAIN KEY ==================== -->
     <div id="movement2" class="movement">
       <h1>Pick your brain</h1>
-      <p class="sub">Pick a provider and paste its API key (a developer key, not a chat subscription). We check the key, then show what it can do. You can add more providers on the Keys page once your mind is awake.</p>
+      <p class="sub">Pick a model on this computer, or a provider and its API key (a developer key, not a chat subscription). We check it, then show what it can do. You can add more providers on the Keys page once your mind is awake.</p>
 
       <div class="provider-grid" id="providerGrid"></div>
 
@@ -172,7 +175,9 @@
           <label style="margin:0 0 4px;">Endpoint (OpenAI-compatible base URL)</label>
           <input id="endpointUrl" class="mono" type="text" placeholder="https://…/v1">
           <label style="margin:10px 0 4px;">Model name</label>
-          <input id="endpointModel" class="mono" type="text" placeholder="llama3.2">
+          <input id="endpointModel" class="mono" type="text" placeholder="the model name" list="endpointModels">
+          <datalist id="endpointModels"></datalist>
+          <p id="endpointFound" class="hint" style="margin-top:6px;"></p>
         </div>
         <div id="keyVerifiedRow" style="display:none; margin-top:10px;">
           <span class="verified-badge">✓ Key verified — live and working</span>
@@ -227,10 +232,10 @@
     let assignedCapabilities = {};
 
     const defaultProviders = [
+      { id: "local", name: "Local / Ollama", badge: "No key", tagline: "The model runs on this computer, so the conversation stays here. No account, no bill.", models: [], key_label:"Optional auth key", placeholder:"(leave blank for default)", help_url:"https://ollama.com", help_text:"Install Ollama, pull a model that can use tools, and pick it below. Set its context length to 64k or more (the slider in Ollama's settings, or OLLAMA_CONTEXT_LENGTH=65536): the default 4k is too small for an agent. LM Studio and vLLM work too: change the endpoint." },
       { id: "anthropic", name: "Anthropic Claude", badge: "Workhorse", tagline: "Deep coding, tool cascades, prompt caching.", models: [{id:"claude-sonnet-5",name:"Claude Sonnet 5",default:true},{id:"claude-3-7-sonnet-20250219",name:"Claude 3.7 Sonnet"},{id:"claude-3-5-haiku-20241022",name:"Claude 3.5 Haiku"}], key_label:"Anthropic API Key (sk-ant-…)", placeholder:"sk-ant-api03-…", help_url:"https://console.anthropic.com/settings/keys", help_text:"Create a key at console.anthropic.com → API Keys and add credit. A Claude Pro or Max plan does not include API access." },
       { id: "gemini", name: "Google Gemini", badge: "Context Giant", tagline: "1M+ context, fast, cost-effective.", models: [{id:"gemini-3.1-pro-preview",name:"Gemini 3.1 Pro",default:true},{id:"gemini-3.8-flash",name:"Gemini 3.8 Flash"},{id:"gemini-2.5-flash",name:"Gemini 2.5 Flash"}], key_label:"Google Gemini API Key", placeholder:"AIzaSy…", help_url:"https://aistudio.google.com/apikey", help_text:"Create a key at aistudio.google.com → Get API key. A Gemini app subscription is not an API key." },
       { id: "openai", name: "OpenAI", badge: "Industry Standard", tagline: "Broad capability across reasoning and coding.", models: [{id:"gpt-4o",name:"GPT-4o",default:true},{id:"gpt-4o-mini",name:"GPT-4o Mini"}], key_label:"OpenAI API Key (sk-…)", placeholder:"sk-proj-…", help_url:"https://platform.openai.com/api-keys", help_text:"Create a secret key at platform.openai.com → API Keys and add credit. A ChatGPT Plus or Pro plan does not include API access." },
-      { id: "local", name: "Local / Ollama", badge: "100% Offline", tagline: "Runs on your GPU. Zero network, zero cost.", models: [], key_label:"Optional auth key", placeholder:"(leave blank for default)", help_url:"https://ollama.com", help_text:"Start Ollama (ollama run llama3.2) and type the model name below. LM Studio and vLLM work too: change the endpoint." }
     ];
 
     // Any other model: an OpenAI-compatible API (OpenRouter, DeepSeek, xAI,
@@ -329,6 +334,12 @@
         div.className = 'provider-card' + (p.id === selectedProvider ? ' selected' : '');
         div.onclick = () => { selectedProvider = p.id; renderProviders(); };
         div.innerHTML = `<div class="prov-title"><span>${p.name}</span><span class="prov-badge">${p.badge||''}</span></div><div class="prov-desc">${p.tagline||''}</div>`;
+        if (p.words && p.words.line) {           // where the words go, the same line the chat shows
+          const w = document.createElement('div');
+          w.className = 'prov-where'; w.dataset.reach = p.words.reach || 'unknown';
+          w.textContent = (p.words.reach === 'remote' ? '↗ ' : p.words.reach === 'unknown' ? '' : '⌂ ') + 'Your words: ' + p.words.line;
+          div.appendChild(w);
+        }
         grid.appendChild(div);
       });
       updateBrainFields();
@@ -392,7 +403,9 @@
         const url = document.getElementById('endpointUrl');
         if (selectedProvider === 'local' && !url.value.trim()) url.value = LOCAL_ENDPOINT;
         if (selectedProvider === 'custom' && url.value.trim() === LOCAL_ENDPOINT) url.value = '';
+        if (!url._bound) { url._bound = true; url.addEventListener('change', findLocalModels); }
       }
+      if (selectedProvider === 'local') findLocalModels(); else document.getElementById('endpointFound').textContent = '';
       document.getElementById('keyHelpLink').style.display = (isAed || !p.help_url) ? 'none' : '';
       document.getElementById('modelSelectGroup').style.display = (isAed || (isEndpoint && !(p.models||[]).length)) ? 'none' : '';
       renderModelMeta();
@@ -405,10 +418,36 @@
       updateVerifyButton();
     }
 
+    // The models the local server already holds, offered in the model field.
+    let localModelsFor = null;
+    async function findLocalModels() {
+      if (selectedProvider !== 'local') return;
+      const base = document.getElementById('endpointUrl').value.trim();
+      if (!base || base === localModelsFor) return;
+      localModelsFor = base;
+      const found = document.getElementById('endpointFound'), list = document.getElementById('endpointModels');
+      found.textContent = 'Looking for models at ' + base + '…';
+      try {
+        const r = await fetch('/api/setup/local-models?base_url=' + encodeURIComponent(base));
+        const j = await r.json();
+        list.innerHTML = '';
+        (j.models || []).forEach(id => { const o = document.createElement('option'); o.value = id; list.appendChild(o); });
+        const model = document.getElementById('endpointModel');
+        if (j.models && j.models.length) {
+          if (!model.value.trim()) model.value = j.models[0];
+          found.textContent = j.models.length === 1 ? 'Found 1 model on this server.' : 'Found ' + j.models.length + ' models on this server: pick one in the field above.';
+        } else {
+          found.textContent = j.error || 'The server answered but holds no models yet. Pull one, for example with: ollama pull <name>.';
+          localModelsFor = null;
+        }
+      } catch (e) { found.textContent = ''; localModelsFor = null; }
+    }
+
     function updateVerifyButton() {
       const btn = document.getElementById('btnToCapabilities');
       btn.disabled = !keyVerified;
-      btn.textContent = keyVerified ? 'Continue to capabilities →' : 'Verify your key above first →';
+      btn.textContent = keyVerified ? 'Continue to capabilities →' : (selectedProvider === 'local' ? 'Pick the model above first →' : 'Verify your key above first →');
+      if (!keyVerified) document.getElementById('btnVerifyKey').textContent = selectedProvider === 'local' ? 'Use this model' : 'Verify key';
     }
 
     async function verifyKey() {

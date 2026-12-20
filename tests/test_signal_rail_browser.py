@@ -228,7 +228,7 @@ def test_heartbeat_uses_unified_next_in_over_started_at_modulus():
     assert row["time"].startswith("1:3"), f"expected unified next_in ~1:35, got {row['time']!r}"
 
 
-def test_practice_turns_show_shelf_copy_practice_slug_and_shelves_action():
+def test_practice_turns_show_shelf_copy_practice_slug_and_routines_action():
     practices = [
         {"channel": "practice:dreamer-evening", "name": "Dreamer", "turn_id": "bg-p1"},
         {"channel": "practice:steward-morning", "name": "Steward", "turn_id": "bg-p2"},
@@ -258,7 +258,7 @@ def test_practice_turns_show_shelf_copy_practice_slug_and_shelves_action():
     assert "dreamer-evening" in d_row["sub"]
     assert s_row["state"] == "run" and s_row["name"] == "Steward at work"
     assert "keeping the books" in s_row["sub"] and "steward-morning" in s_row["sub"]
-    assert "Open shelves" in d_acts and "Open shelves" in s_acts
+    assert "Open routines" in d_acts and "Open routines" in s_acts
 
 
 def test_rail_dock_breakpoint_is_exact_complement_of_sidebar_drawer_media_query():

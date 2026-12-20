@@ -8,12 +8,12 @@ from _fidelity import DRONE, LEVEL, MODEL, history
 from _prompt_body import make_tower
 from _tower_page import open_page
 
-SCRIPTS = ["signal-bar.js", "signal-prompt.js"]
+SCRIPTS = ["signal-bar.js", "signal-prompt.js", "signal-markdown.js"]
 INIT = ("window.EventSource=class{constructor(u){this.url=u;this.readyState=1;}close(){}};"
         "EventSource.CONNECTING=0;EventSource.OPEN=1;EventSource.CLOSED=2;")
 
 
-def _open(fn, viewport=(1360, 950)):
+def _open(fn, viewport=(1360, 950), model=MODEL, drone=DRONE):
     _, memory, client = make_tower()
     texts = {lid: client.get(f"/api/prompt/layer/{lid}").get_json() for lid in ("soul", "constitution", "tools", "all")}
 
@@ -29,7 +29,7 @@ def _open(fn, viewport=(1360, 950)):
         return client.get("/api/next-ui/inspector").get_json()
 
     api = {
-        "/api/history": {"history": history()}, "/api/model": MODEL, "/api/drone": DRONE,
+        "/api/history": {"history": history()}, "/api/model": model, "/api/drone": drone,
         "/api/drone/tide": {"at_work": 0, "stalled": 0, "groups": []},
         "/api/thinking/level": LEVEL, "/api/thinking": {"on": True},
         "/api/chat/active": {"alive": False}, "/api/approvals": {"pending": [], "closed": []},
@@ -38,6 +38,7 @@ def _open(fn, viewport=(1360, 950)):
         "/api/prompt/anatomy": lambda args: client.get("/api/prompt/anatomy").get_json(),
         "/api/prompt/layers": layers,
         "/api/next-ui/inspector": inspector,
+        "/api/mind/file": lambda args: client.get("/api/mind/file?area=" + args.get("area", "") + "&name=" + args.get("name", "")).get_json(),
     }
     api.update({f"/api/prompt/layer/{lid}": body for lid, body in texts.items()})
 
@@ -92,9 +93,25 @@ def test_a_layer_can_be_read_and_the_whole_prompt_downloaded():
                 page.locator("#pmList .pm-item[data-id='soul'] .pm-switch").get_attribute("aria-checked"))
     ((title, text, href, copy, locked_switch, soul_on), errors, _), _, _ = _open(fn)
     assert errors == []
-    assert title == "Identity & voice" and text.startswith("# Soul")
+    assert title == "Persona" and text.startswith("# Soul")
     assert href == "/api/prompt/download" and copy == 1
     assert locked_switch == 0 and soul_on == "true"             # the constitution has no switch at all
+
+
+def test_a_layer_that_is_one_file_opens_that_file_read_only():
+    def fn(page):
+        page.locator("#pmBar .pm-seg[data-id='soul']").click()
+        page.locator("#pmOpenFile").click()
+        page.wait_for_selector(".aemd-panel")
+        opened = (page.locator(".aemd-name").inner_text(), page.locator(".aemd-panel").inner_text())
+        page.locator("[aria-label='Close the reader']").click()
+        page.wait_for_selector(".aemd-panel", state="detached")
+        page.locator("#pmList .pm-item[data-id='skills_index']").click()   # skills/ is a folder: no file to open
+        return opened, page.locator("#pmOpenFile").count()
+    (((name, text), folder_button), errors, _), _, _ = _open(fn)
+    assert errors == []
+    assert name == "SOUL.md" and "Soul" in text
+    assert folder_button == 0
 
 
 def test_a_quickset_is_previewed_then_applied_or_discarded():
@@ -140,3 +157,32 @@ def test_the_request_inspector_keeps_exactly_what_the_next_call_assembles():
     total = len(memory.build_stable_text()) + len(memory.build_dynamic_text())     # the stable block and the tail
     assert f"2 system blocks, {total:,} characters, 1 marked for the cache" in note
     assert ("POST", "/api/next-ui/inspector") in calls and download == 1
+
+
+def test_the_first_card_says_in_plain_words_what_leaves_this_computer():
+    remote = dict(MODEL, words={"reach": "remote", "to": "Anthropic", "region": None, "source": None,
+                                "line": "sent to Anthropic · region unknown"})
+    drone = dict(DRONE, words={"reach": "local", "line": "stays on this machine"})
+
+    def fn(page):
+        page.wait_for_function("document.querySelector('#pmWhere .pm-to') && document.querySelector('#pmWhere .pm-to').dataset.reach === 'remote'")
+        return page.evaluate("""(() => ({first: document.getElementById('promptManager').firstElementChild.id,
+            text: document.getElementById('pmWhere').innerText,
+            reach: [...document.querySelectorAll('#pmWhere .pm-to')].map(b => b.dataset.reach)}))()""")
+    (f, errors, _), _a, _m = _open(fn, model=remote, drone=drone)
+    assert errors == [] and f["first"] == "pmWhere"
+    assert "sent to Anthropic · region unknown" in f["text"] and "can read all of it" in f["text"]
+    assert "Stays on this computer" in f["text"] and "only what is recalled goes" in f["text"]
+    assert "Drone: stays on this machine" in f["text"]
+    assert f["reach"] == ["remote", "local"]
+
+
+def test_a_local_brain_is_told_without_a_company_reading_it():
+    local = dict(MODEL, words={"reach": "local", "line": "stays on this machine"})
+
+    def fn(page):
+        page.wait_for_function("document.querySelector('#pmWhere .pm-to').dataset.reach === 'local'")
+        return page.locator("#pmWhere").inner_text()
+    (text, errors, _), _a, _m = _open(fn, model=local, drone=dict(DRONE, selected=None))
+    assert errors == []
+    assert "Brain: stays on this machine. None of it leaves this computer." in text and "can read" not in text and "Drone:" not in text

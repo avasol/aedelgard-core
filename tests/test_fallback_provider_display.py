@@ -257,3 +257,14 @@ console.log(JSON.stringify({{ c1, c2 }}));
     assert "anthropic" in out["c2"]["provider"].lower()
     assert "fallback" in out["c2"]["provider"].lower()
     assert out["c2"]["badgeOn"] is True
+
+
+def test_api_model_says_where_the_active_rung_sends_words():
+    """The Brain chip's plain line comes from the rung that is serving, not the first."""
+    primary = SimpleNamespace(name="openai", base_url="https://api.openai.com/v1")
+    backup = SimpleNamespace(name="local", base_url="http://localhost:11434/v1")
+    fb = FallbackProvider([(primary, "gpt-x"), (backup, "llama")])
+    client = _model_client(fb, "gpt-x")
+    assert client.get("/api/model").get_json()["words"]["line"] == "sent to OpenAI · region unknown"
+    fb._active = 1
+    assert client.get("/api/model").get_json()["words"]["line"] == "stays on this machine"

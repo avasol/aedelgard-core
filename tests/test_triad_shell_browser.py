@@ -22,7 +22,8 @@ def test_triad_shell_pillars_zero_frame_switching_and_quiet_gear_in_chromium():
     for pillar in ("mind", "memory", "knowledge"):
         assert f'data-pillar="{pillar}"' in src, f"Missing data-pillar={pillar!r} in chat.html"
 
-    html = Template(src).render(body_version="1.28.92-mind", shell_version="0.28.1")
+    html = Template(src).render(body_version="1.28.92-mind", shell_version="0.28.1",
+                                signal_scripts=["signal-bar.js", "signal-skills.js"])
     errors: list[str] = []
 
     live_payload = {
@@ -49,11 +50,6 @@ def test_triad_shell_pillars_zero_frame_switching_and_quiet_gear_in_chromium():
             {"num": 3, "label": "Quiet gear", "desc": "Versions tucked in settings", "active": True},
         ],
         "triad": {
-            "pillars": [
-                {"id": "mind", "label": "Mind", "default_door": "workspace"},
-                {"id": "memory", "label": "Memory", "default_door": "palace"},
-                {"id": "knowledge", "label": "Knowledge", "default_door": "skills"},
-            ],
             "prompt_studio": {
                 "buckets": [
                     {
@@ -64,10 +60,10 @@ def test_triad_shell_pillars_zero_frame_switching_and_quiet_gear_in_chromium():
                             {"id": "constitution", "title": "Constitution", "tokens": 1400, "required": True},
                             {
                                 "id": "soul_md",
-                                "title": "SOUL.md",
+                                "title": "Persona",
                                 "tokens": 1850,
                                 "required": False,
-                                "sacrifice_warning": "Disabling SOUL.md removes your mind's identity and voice to save tokens.",
+                                "sacrifice_warning": "Switching the persona off (SOUL.md) removes its character to save tokens.",
                             },
                         ],
                     },
@@ -91,14 +87,7 @@ def test_triad_shell_pillars_zero_frame_switching_and_quiet_gear_in_chromium():
                     },
                 ]
             },
-            "skills": [
-                {"id": "drone-dispatch", "title": "drone-dispatch", "summary": "Dispatch coding work to the worker drone."},
-                {"id": "mind-release", "title": "mind-release", "summary": "Route A mind release verification."},
-            ],
         },
-        "evidence": [
-            {"id": "ev-1", "title": "Readiness & Palace SQLite fast-path", "summary": "153,459 drawers verified"},
-        ],
     }
 
     embed_html = """<!doctype html>
@@ -123,6 +112,12 @@ def test_triad_shell_pillars_zero_frame_switching_and_quiet_gear_in_chromium():
             return r.fulfill(status=200, content_type="application/json", body=json.dumps(live_payload))
         if path == "/api/history":
             return r.fulfill(status=200, content_type="application/json", body=json.dumps({"history": []}))
+        if path == "/api/lodge":
+            return r.fulfill(status=200, content_type="application/json", body=json.dumps({"skills": [
+                {"slug": "drone-dispatch", "trigger": "Dispatch coding work to the worker drone.", "status": "active",
+                 "benched": False, "in_prompt": True, "index_tokens": 12, "source": ""},
+                {"slug": "mind-release", "trigger": "Route A mind release verification.", "status": "active",
+                 "benched": False, "in_prompt": True, "index_tokens": 9, "source": ""}]}))
         return r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True}))
 
     with sync_playwright() as p:
@@ -153,32 +148,32 @@ def test_triad_shell_pillars_zero_frame_switching_and_quiet_gear_in_chromium():
                     .filter(b => !b.hidden && getComputedStyle(b).display !== 'none')
                     .map(b => b.getAttribute('data-door'))"""
             )
-            assert visible_mind == ["workspace", "mission", "your_mind", "prompt_studio", "connections"]
+            assert visible_mind == ["workspace", "mission", "persona", "prompt_studio", "connections"]
 
-            # Clicking Prompt Studio under Mind shows Triad-grouped token buckets + SOUL.md sacrifice warning
+            # Clicking Prompt Studio under Mind shows Triad-grouped buckets, the persona among them
             page.locator("#mayaSidebar [data-door='prompt_studio']").click()
             page.wait_for_selector("#mayaViewPromptStudio .mwc-step", state="visible", timeout=5000)   # drawn once the body answers
             ps_text = page.locator("#mayaViewPromptStudio").inner_text()
-            for token in ("Mind", "Memory", "Knowledge", "SOUL.md", "Constitution"):
+            for token in ("Mind", "Memory", "Knowledge", "Persona", "Constitution"):
                 assert token.lower() in ps_text.lower(), f"Expected {token!r} in Triad Prompt Studio"   # eyebrows are upper-cased by CSS
 
-            # 4. Pillar 2: Memory -> filters left rail to [rhythms, shelves, palace, memory, backup], opens rhythms first,
+            # 4. Pillar 2: Memory -> filters left rail to [routines, palace, memory, backup],
             #    and clicking Palace mounts /palace?embed=1 in-place
             page.locator("#triadTabs [data-pillar='memory']").click()
-            page.wait_for_selector("#mayaSidebar button[data-door='rhythms']", state="visible", timeout=5000)
+            page.wait_for_selector("#mayaSidebar button[data-door='routines']", state="visible", timeout=5000)
             visible_memory = page.evaluate(
                 """() => [...document.querySelectorAll('#mayaSidebar button[data-door]')]
                     .filter(b => !b.hidden && getComputedStyle(b).display !== 'none')
                     .map(b => b.getAttribute('data-door'))"""
             )
-            assert visible_memory == ["rhythms", "shelves", "palace", "memory", "backup"]
+            assert visible_memory == ["routines", "palace", "memory", "backup"]
             assert page.url == "http://body.test/chat"
             page.locator("#mayaSidebar [data-door='palace']").click()
             page.wait_for_selector("#mayaWorkspaceCanvas iframe.maya-embed-frame", state="visible", timeout=5000)
             frame_src = page.locator("#mayaWorkspaceCanvas iframe.maya-embed-frame").get_attribute("src") or ""
             assert "/palace" in frame_src and "embed=1" in frame_src
 
-            # 5. Pillar 3: Knowledge -> filters left rail to [skills, scars, media, evidence] and shows Skills in-place
+            # 5. Pillar 3: Knowledge -> filters left rail to [skills, scars, media] and shows Skills in-place
             page.locator("#triadTabs [data-pillar='knowledge']").click()
             page.wait_for_selector("#mayaSidebar button[data-door='skills']", state="visible", timeout=5000)
             visible_knowledge = page.evaluate(
@@ -186,9 +181,9 @@ def test_triad_shell_pillars_zero_frame_switching_and_quiet_gear_in_chromium():
                     .filter(b => !b.hidden && getComputedStyle(b).display !== 'none')
                     .map(b => b.getAttribute('data-door'))"""
             )
-            assert visible_knowledge == ["skills", "scars", "media", "evidence"]
-            page.wait_for_selector("#mayaViewSkills .mwc-card")          # drawn once the body answers
-            assert "drone-dispatch" in page.locator("#mayaWorkspaceCanvas").inner_text()
+            assert visible_knowledge == ["skills", "scars", "media"]
+            page.wait_for_selector("#mayaViewSkills .mi-skill")           # drawn once the body answers
+            assert "Drone dispatch" in page.locator("#mayaWorkspaceCanvas").inner_text()   # the slug, read as words
             assert page.url == "http://body.test/chat"
 
             # Clicking Media under Knowledge mounts /media?embed=1 in-place without leaving /chat

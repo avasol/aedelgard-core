@@ -74,33 +74,15 @@ def _make_app(tmp_path: Path) -> Flask:
     return app
 
 
-def test_live_workspace_exposes_your_mind_connections_and_settings_organs(tmp_path):
+def test_live_workspace_exposes_connections_and_settings_organs(tmp_path):
     _seed_full_harness(tmp_path)
     app = _make_app(tmp_path)
     client = app.test_client()
 
     live = client.get("/api/next-ui/live").get_json()
-    assert "your_mind" in live
+    assert "your_mind" not in live          # the Identity & Soul page is retired
     assert "connections" in live
     assert "settings_help" in live
-
-    # 1. your_mind has all 4 cards populated with real data; Dreams moved to Memory
-    ym = live["your_mind"]
-    assert len(ym["cards"]) == 4
-    titles = [c["title"] for c in ym["cards"]]
-    assert titles == [
-        "Identity & voice",
-        "Prompt manager",
-        "Skills",
-        "Lessons",
-    ]
-    by_title = {c["title"]: c for c in ym["cards"]}
-    assert "Calm, sovereign" in by_title["Identity & voice"]["summary"]
-    assert "11" in by_title["Prompt manager"]["summary"]
-    assert by_title["Skills"]["count"] >= 2
-    assert "drone-dispatch" in " ".join(by_title["Skills"]["items"])
-    assert by_title["Lessons"]["count"] >= 2
-    assert "S001" in " ".join(by_title["Lessons"]["items"])
 
     # 2. connections exposes brain, drone, channels/lease, and vault/surfaces
     conn = live["connections"]
@@ -132,7 +114,7 @@ def test_api_next_ui_hub_returns_complete_organ_directory(tmp_path):
     assert hub["ok"] is True
     assert "heading" in hub
     assert hub["heading"]["name"] == "next-ui"
-    assert "your_mind" in hub
+    assert "your_mind" not in hub
     assert "connections" in hub
     assert "settings_help" in hub
     assert len(hub["surfaces"]) >= 9

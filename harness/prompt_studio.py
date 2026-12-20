@@ -30,7 +30,7 @@ PROMPT_LAYERS = (
     {
         "order": 2,
         "id": "scars",
-        "title": "Lessons & Scars",
+        "title": "Scars",
         "required": False,
         "locked": False,
         "cache_block": "stable",
@@ -39,7 +39,7 @@ PROMPT_LAYERS = (
     {
         "order": 3,
         "id": "soul",
-        "title": "Identity & voice",
+        "title": "Persona",
         "required": False,
         "locked": False,
         "cache_block": "stable",
@@ -132,10 +132,10 @@ QUICKSETS = (
     {"id": "raw", "title": "Raw", "layers": (),
      "summary": "The constitution and the root line. Nothing else."},
     {"id": "persona", "title": "Persona", "layers": ("soul", "core"),
-     "summary": "Raw, plus identity and voice and the core."},
+     "summary": "Raw, plus the persona (SOUL.md) and the core."},
     {"id": "working", "title": "Working",
      "layers": ("scars", "soul", "extensions", "body_truths", "skills_index", "armory_index", "core"),
-     "summary": "Persona, plus lessons, extensions, body truths, skills, commands and the core. No memory, no daily log."},
+     "summary": "Persona, plus scars, extensions, body truths, skills, commands and the core. No memory, no daily log."},
     {"id": "full", "title": "Full", "layers": OPTIONAL_LAYERS,
      "summary": "Every layer."},
 )
