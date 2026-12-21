@@ -197,7 +197,7 @@
       acts.appendChild(bless);
     }
 
-    function scarItem(box, s) {
+    function scarItem(box, s, ev) {
       var it = h("div", "sc-item sc-scar"); it.dataset.scar = s.id; it.dataset.at = s.rung; box.appendChild(it);
       var top = h("div", "sc-row"); it.appendChild(top);
       top.appendChild(h("span", "sc-id", s.id));
@@ -208,10 +208,20 @@
       if (s.skill) chips.appendChild(h("span", "sc-chip " + (s.skill.state === "blessed" ? "ok" : "wait"),
         "skill " + s.skill.slug.replace(/^DRAFT_/, "") + (s.skill.state === "blessed" ? " · blessed" : " · awaits blessing")));
       else chips.appendChild(h("span", "sc-chip", "standing rule"));
+      // EVIDENCE (harness/evidence.py): did your corrections stop after it stood?
+      if (ev) {
+        if (ev.verdict === "holding") chips.appendChild(h("span", "sc-chip ok sc-verdict", "holding"));
+        if (ev.verdict === "returning") chips.appendChild(h("span", "sc-chip wait sc-verdict", "mistake came back"));
+        if (ev.offer) chips.appendChild(h("span", "sc-chip wait sc-offer", "offered for retirement"));
+        var line = h("div", "sc-meta sc-evidence", ev.line);
+        if (ev.corrections_as_of) line.title = "Your corrections were last counted on " + ev.corrections_as_of + ".";
+        it.appendChild(line);
+      }
       var acts = h("div", "sc-acts"); it.appendChild(acts);
       var a = btn("sc-btn sc-ask", "Ask the mind about it", "Writes the question into the chat. The mind judges; nothing is sent until you send it.");
       a.addEventListener("click", function () {
-        ask("Let's look at scar " + s.id + " (\"" + s.text + "\"). Is it still earning its place, or should it be retired?");
+        ask("Let's look at scar " + s.id + " (\"" + s.text + "\")." + (ev ? " The evidence: " + ev.line : "") +
+          " Is it still earning its place, or should it be retired?");
       });
       acts.appendChild(a);
     }
@@ -247,8 +257,10 @@
       sb.appendChild(h("div", "sc-eyebrow", "Standing scars"));
       var list = ladder.scars || [];
       if (!list.length) sb.appendChild(h("p", "", "No scars. The tissue is clean."));
-      else sb.appendChild(h("p", "", "Each one rides every reply as a single line. When one no longer earns its place, ask the mind to retire it."));
-      list.forEach(function (s) { scarItem(sb, s); });
+      else sb.appendChild(h("p", "", "Each one rides every reply as a single line. Under each: whether your corrections of that kind stopped " +
+        "after it was promoted, and what its check caught. When one no longer earns its place, ask the mind to retire it."));
+      var ev = data.evidence || {};
+      list.forEach(function (s) { scarItem(sb, s, ev[s.id]); });
 
       var orphans = ladder.orphans || [];
       if (orphans.length) {

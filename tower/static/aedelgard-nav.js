@@ -512,9 +512,10 @@
       } else if (door === "connections") {
         mayaViewConnections();
       } else if (door === "routines") {
-        // The heartbeat (signal-rhythms.js) and the practices on the shelves (signal-shelves.js), one page.
-        showCanvas('<div class="mwc-wrap" id="mayaViewRoutines"><h2 class="mwc-title">Routines</h2><div id="mayaViewRhythms"></div><div id="mayaViewShelves"></div></div>');
+        // The heartbeat (signal-rhythms.js), what happens outside (signal-when.js) and the practices on the shelves (signal-shelves.js), one page.
+        showCanvas('<div class="mwc-wrap" id="mayaViewRoutines"><h2 class="mwc-title">Routines</h2><div id="mayaViewRhythms"></div><div id="mayaViewWhen"></div><div id="mayaViewShelves"></div></div>');
         if (window.AeRhythmsMount) window.AeRhythmsMount(document.getElementById("mayaViewRhythms"));
+        if (window.AeWhenMount) window.AeWhenMount(document.getElementById("mayaViewWhen"));
         var shelves = document.getElementById("mayaViewShelves");
         if (window.AeShelvesMount) window.AeShelvesMount(shelves);
         else shelves.appendChild(h("p", "mwc-note", "The shelves did not load. Reload Aedelgard to try again."));

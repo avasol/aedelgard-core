@@ -153,3 +153,29 @@ def test_scars_fit_a_phone(body):
         return page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
     (fits, errors, _) = _open(client, fn, viewport=(390, 844))
     assert errors == [] and fits
+
+
+def test_each_scar_shows_its_evidence_and_the_ask_carries_it(body, monkeypatch):
+    """EVIDENCE (harness/evidence.py): whether the person's corrections stopped
+    after the scar stood, and that a scar with no check is not judged by silence."""
+    import json
+    client, root = body
+    monkeypatch.setenv("AEDELGARD_DOTENV", str(root / ".env"))    # the Tower's data root is this body
+    (root / "memory" / "scar_corrections.json").write_text(json.dumps({"as_of": "2026-12-20", "scars": {
+        "S003": {"before": 3, "after": 0}, "S007": {"before": 3, "after": 2}}}), encoding="utf-8")
+
+    def fn(page):
+        _scars_door(page)
+        lines = page.evaluate("Object.fromEntries([...document.querySelectorAll('#scars .sc-scar')].map("
+                              "s => [s.dataset.scar, [s.querySelector('.sc-evidence').textContent,"
+                              " [...s.querySelectorAll('.sc-verdict')].map(c => c.textContent)]]))")
+        page.locator("#scars .sc-scar[data-scar='S007'] .sc-ask").click()
+        return lines, page.locator("#input").input_value()
+    (lines, said), errors, _ = _open(client, fn)
+    assert errors == []
+    assert lines["S003"][1] == ["holding"]
+    assert lines["S003"][0].startswith("Holding: 3 corrections like it before it was promoted, none since.")
+    assert lines["S007"][1] == ["mistake came back"]
+    assert "came back: 2 corrections like it since it was promoted" in lines["S007"][0]
+    assert all("No check is attached" in text for text, _ in lines.values())
+    assert "The evidence: The mistake came back" in said

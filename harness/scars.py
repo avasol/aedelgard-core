@@ -313,6 +313,17 @@ def predicate_fires_since(data_root, since: str | None = None, *, days: int = 2)
     return out
 
 
+def _checked_scar_ids(data_root) -> set[str]:
+    """The scar ids an enabled predicate can fire for. Never raises."""
+    try:
+        from .scar_predicates import load_predicates
+        rows = load_predicates(data_root)
+    except Exception:  # noqa: BLE001 - no predicates, no checked scars
+        return set()
+    return {str(r.get("scar_id") or "").strip() for r in rows
+            if r.get("enabled", True) is not False and r.get("scar_id")}
+
+
 def scar_telemetry(data_root, *, today=None, config_dir=None) -> dict:
     """The tissue's vitals: activations, 90-day half-life weight, proposals.
 
@@ -323,8 +334,11 @@ def scar_telemetry(data_root, *, today=None, config_dir=None) -> dict:
 
     Per scar: fires_total / fires_7d / fires_30d / denied_total /
     would_deny_total / last_fired, days_since_activity (from last_fired, else
-    the promoted date), half_life_weight = 0.5 ** (days / 90), and a proposal
-    ("graft" at >= 5 fires in 7 days, "retire" at >= 90 days unfired) or None.
+    the promoted date), half_life_weight = 0.5 ** (days / 90), `checked`
+    (an enabled predicate in config/scar_predicates.json can fire for it), and
+    a proposal ("graft" at >= 5 fires in 7 days, "retire" at >= 90 days
+    unfired) or None. Only a checked scar can fire, so only a checked scar is
+    proposed for retirement: an unchecked one's silence is not evidence.
     """
     ref = _iso_day(today) or date.today()
 
@@ -339,6 +353,8 @@ def scar_telemetry(data_root, *, today=None, config_dir=None) -> dict:
         events = _predicate_events(data_root)
     except Exception:  # noqa: BLE001 - an unreadable trail yields no fires
         events = []
+
+    checked = _checked_scar_ids(data_root)
 
     totals = {"fires_total": 0, "fires_7d": 0, "denied_total": 0, "would_deny_total": 0}
     per: dict[str, dict] = {}
@@ -375,7 +391,7 @@ def scar_telemetry(data_root, *, today=None, config_dir=None) -> dict:
         days = max(0, (ref - activity).days) if activity is not None else 0
         if stats["fires_7d"] >= GRAFT_PROPOSAL_WEEKLY_FIRES:
             proposal = "graft"
-        elif days >= RETIRE_PROPOSAL_UNFIRED_DAYS:
+        elif days >= RETIRE_PROPOSAL_UNFIRED_DAYS and scar["id"] in checked:
             proposal = "retire"
         else:
             proposal = None
@@ -390,6 +406,7 @@ def scar_telemetry(data_root, *, today=None, config_dir=None) -> dict:
             "denied_total": stats["denied_total"], "would_deny_total": stats["would_deny_total"],
             "last_fired": stats["last_fired"], "days_since_activity": days,
             "half_life_weight": round(0.5 ** (days / HALF_LIFE_DAYS), 3),
+            "checked": scar["id"] in checked,
             "proposal": proposal,
         })
 

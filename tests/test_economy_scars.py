@@ -36,6 +36,8 @@ def test_economy_report_includes_scar_telemetry_and_proposals(tmp_path):
         "- [S004 | 2026-11-20 | 🧭 core] Active scar -> check B\n",
         encoding="utf-8",
     )
+    (cfg / "scar_predicates.json").write_text(json.dumps({"predicates": [
+        {"scar_id": "S001", "command_regex": "x", "check_cmd": ["true"]}]}), encoding="utf-8")
     adj_dir = tmp_path / "memory" / "adjudicator"
     adj_dir.mkdir(parents=True)
     rows = [

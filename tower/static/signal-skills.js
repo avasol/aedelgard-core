@@ -4,6 +4,9 @@
  *   POST /api/lodge/bench       in or out of the prompt
  *   POST /api/lodge/remove      set aside into skills/_removed/
  *
+ * Each of the mind's own skills carries its evidence: how often the mind opened
+ * or ran it, and an offer to retire it after 30 days unused (harness/evidence.py).
+ *
  * A write is never one click: removing asks first, in the row. Every write
  * redraws the list from the body's own answer.
  *
@@ -99,6 +102,7 @@
     ".mi-name{font-size:13.5px;font-weight:600;color:var(--ink-strong);overflow-wrap:anywhere}",
     ".mi-what{margin-top:2px;font-size:12.5px;line-height:1.45;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}",
     ".mi-meta{margin-top:6px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}",
+    ".mi-evidence{margin-top:2px}.mi-evidence.offered{color:var(--amber)}",
     ".mi-acts{display:flex;gap:6px;align-items:center}",
     ".mi-switch{font:inherit;font-size:11.5px;cursor:pointer;height:26px;padding:0 10px;border-radius:13px;background:transparent;border:1px solid rgba(var(--ink-rgb),.3);color:var(--muted);white-space:nowrap}",
     ".mi-switch[aria-checked='true']{border-color:rgba(var(--amber-rgb),.8);color:var(--amber)}",
@@ -244,6 +248,12 @@
       if (s.in_prompt) meta.push("about " + s.index_tokens + " tokens a turn");
       if (s.version && s.version !== "?") meta.push("v" + s.version);
       text.appendChild(h("div", "mi-meta", meta.join(" · ")));
+      // EVIDENCE (harness/evidence.py): is the mind still using it?
+      if (s.evidence) {
+        var ev = h("div", "mi-meta mi-evidence" + (s.evidence.offer ? " offered" : ""), s.evidence.line);
+        ev.title = "Counted when the mind opens or runs it (skills/.usage.json).";
+        text.appendChild(ev);
+      }
 
       var acts = h("div", "mi-acts");
       if (!draft) {

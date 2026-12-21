@@ -309,11 +309,17 @@
       para(c, [["Palace retirement", "b"], " proposal: " + retire.join(", ") + " has not fired for " +
                num(sc.retire_threshold_days) + " days; retire it to the palace with history kept."]);
     }
+    var unchecked = rows.filter(function (s) { return s.checked === false; }).length;
+    if (unchecked) {
+      para(c, [[num(unchecked), "b"], unchecked === 1 ? " scar has" : " scars have",
+               " no check attached, so it can never fire; its silence is not counted against it. ",
+               "Whether your corrections stopped after each scar is shown under Knowledge › Scars & Grafts."]);
+    }
     if (rows.length) {
       scarTable(c, ["Scar", "Corridor", "7d", "Total", "Prevented", "Half-life", "Status"],
         rows.map(function (s) {
           var status = s.proposal === "graft" ? "Graft"
-            : s.proposal === "retire" ? "Retire" : "Holding";
+            : s.proposal === "retire" ? "Retire" : s.checked === false ? "No check" : "Holding";
           return [s.id, s.corridor || "—", num(s.fires_7d), num(s.fires_total), num(s.denied_total),
                   weight(s.half_life_weight) + " · " + num(s.days_since_activity) + "d", status];
         }));

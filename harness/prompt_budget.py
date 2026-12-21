@@ -38,7 +38,8 @@ DEFAULT_BUDGETS = {"soul": 8192, "memory": 16384, "project_context": 16384}
 # plus about 5%. Raising one is a decision: do it in the PR that needs it and
 # say why there.
 SHIPPED_CEILINGS = {
-    "constitution": 8600,      # every article, the Workshop included (8,210)
+    "constitution": 9200,      # every article, the Workshop included (8,834 after
+                               # the two principles joined the Authority, 2026-12-20)
     "soul": 3700,              # the largest persona template (3,455)
     "memory": 300,             # the shipped config/MEMORY.md layer (231)
     "skills_index": 2300,      # the seeded default skills (2,119)

@@ -1,0 +1,73 @@
+# Aedelgard checks: run this repository's tests on every pull request.
+#
+# Drop this file into .github/workflows/ of any repository. It needs nothing
+# else: no secret, no token, no Aedelgard account. Each run shows up on the
+# pull request as a check called "tests". A mind that watches the pull request
+# hears about it through its GitHub wakes (Keys page, then Routines): a failed
+# check, or every check green, wakes it as your rules say.
+#
+# What it runs, in order, whichever applies first:
+#   1. a script you own:  .github/aedelgard-test.sh   (anything you like)
+#   2. Node:              package.json      -> npm ci (or npm install), npm test
+#   3. Python:            pyproject.toml, setup.py or requirements*.txt
+#                                           -> pip install, then pytest
+# If none applies it says so and passes, so an empty repo is not red.
+#
+# Cost: free on public repositories; private ones use the Actions minutes your
+# GitHub plan includes, then GitHub's own prices.
+
+name: Aedelgard checks
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aedelgard-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: What kind of repository is this?
+        id: kind
+        run: |
+          if [ -f .github/aedelgard-test.sh ]; then echo "kind=script" >> "$GITHUB_OUTPUT"
+          elif [ -f package.json ]; then echo "kind=node" >> "$GITHUB_OUTPUT"
+          elif [ -f pyproject.toml ] || [ -f setup.py ] || ls requirements*.txt >/dev/null 2>&1; then echo "kind=python" >> "$GITHUB_OUTPUT"
+          else echo "kind=none" >> "$GITHUB_OUTPUT"; fi
+
+      - if: steps.kind.outputs.kind == 'script'
+        run: bash .github/aedelgard-test.sh
+
+      - if: steps.kind.outputs.kind == 'node'
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - if: steps.kind.outputs.kind == 'node'
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npm test
+
+      - if: steps.kind.outputs.kind == 'python'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - if: steps.kind.outputs.kind == 'python'
+        run: |
+          python -m pip install --upgrade pip
+          for f in requirements*.txt; do [ -f "$f" ] && pip install -r "$f"; done
+          if [ -f pyproject.toml ] || [ -f setup.py ]; then pip install -e . || pip install .; fi
+          pip install pytest
+          pytest -q || [ $? -eq 5 ]   # 5 means pytest found no tests: not a failure here
+
+      - if: steps.kind.outputs.kind == 'none'
+        run: echo "No tests found. Add .github/aedelgard-test.sh to say how this repository is tested."

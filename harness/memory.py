@@ -334,6 +334,11 @@ class MemoryManager:
         is paid only when walked. THE LODGE renders this verbatim."""
         out = []
         benched = self._benched_slugs()
+        try:  # EVIDENCE: opens, runs and an offer to retire (harness/evidence.py)
+            from harness import evidence as _evidence
+            used = {r["slug"]: r for r in _evidence.skill_evidence(self.skills_dir)}
+        except Exception:
+            used = {}
         if self.skills_dir.is_dir():
             for f in sorted(self.skills_dir.glob("*.md")):
                 if f.name.lower() == "readme.md":
@@ -354,6 +359,7 @@ class MemoryManager:
                     "index_tokens": max(1, len(line) // 4),
                     "playbook_tokens": max(1, len(text) // 4),
                     "source": "",
+                    "evidence": used.get(f.stem),
                 })
         try:
             from harness import extensions as _extensions

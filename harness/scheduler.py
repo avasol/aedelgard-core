@@ -196,9 +196,27 @@ DEFAULT_HEARTBEAT_PROMPT = (
 )
 
 from .scheduler_silent import is_silent_tick as _is_silent_tick_check
+from .scheduler_silent import silent_reason as _silent_reason
+from . import wake_outcomes as _wake_outcomes
 
 # State file lives in config/ (ReadWritePaths in systemd)
 STATE_FILE_NAME = "scheduler_state.json"
+
+
+def _log_wake(memory_dir, channel_id, outcome, reason, started, prompt) -> None:
+    """Every wake ends in one logged outcome (harness/wake_outcomes.py).
+    ``outcome`` None means it spoke: acted if it used a tool, else reported."""
+    if not memory_dir:
+        return
+    try:
+        tools = _wake_outcomes.tools_since(memory_dir, channel_id, started)
+        if outcome is None:
+            outcome = "acted" if tools else "reported"
+        text = str(prompt or "").strip()
+        _wake_outcomes.record(Path(memory_dir).parent, channel_id, outcome, reason,
+                              tools=tools, what=text.splitlines()[0] if text else "")
+    except Exception as e:  # noqa: BLE001 - the log never breaks the wake
+        log.warning(f"Scheduler [{channel_id}] wake outcome not logged: {e}")
 
 
 class Scheduler:
@@ -1063,6 +1081,17 @@ class Scheduler:
         except Exception:
             return ""
 
+    def _evidence_note(self) -> str:
+        """EVIDENCE ON EVERY SELF-MADE CHANGE (harness/evidence.py): the scars
+        and skills up for a word with the person tonight, or ''."""
+        try:
+            from . import evidence
+            data_root = self._state_path.resolve().parent.parent
+            skills_dir = getattr(getattr(self.agent, "memory", None), "skills_dir", None)
+            return evidence.goodnight_note(data_root, skills_dir)
+        except Exception:
+            return ""
+
     # ── One-shot Wake Loop ───────────────────────────────────────
 
     @staticmethod
@@ -1282,6 +1311,8 @@ class Scheduler:
         """
         log.info("Goodnight routine starting...")
         note = self._backup_note()
+        evidence = await asyncio.to_thread(self._evidence_note)
+        note = "\n\n".join(n for n in (note, evidence) if n)
         prompt = _hb_sched.goodnight_prompt(self, note)
         await self._send_agent_message(
             prompt=prompt,
@@ -1332,6 +1363,7 @@ class Scheduler:
         a legitimate "nothing to add" state), we log it and skip the send.
         """
         cm = None
+        started, mem = _wake_outcomes.now_iso(), getattr(self, "_memory_dir", None)
         try:
             clock = {"t": None}
             def _beat(*a, **k):
@@ -1377,6 +1409,7 @@ class Scheduler:
                     except Exception as e:
                         log.warning(
                             f"Scheduler [{channel_id}] timeout notice failed: {e}")
+                _log_wake(mem, channel_id, "failed", "turn timed out before replying", started, prompt)
                 return False
             spoken = response.strip()
             # Empty replies, the provider's empty-reply placeholder, and the
@@ -1387,6 +1420,7 @@ class Scheduler:
                 self._last_send_error_kind = None
                 self._last_send_error_text = None
                 log.info(f"Scheduler [{channel_id}] silent tick — nothing to report, skipping send")
+                _log_wake(mem, channel_id, "silent", _silent_reason(spoken, channel_id) or "", started, prompt)
                 return True
             log.info(f"Scheduler [{channel_id}] response: {response[:100]}...")
 
@@ -1394,12 +1428,16 @@ class Scheduler:
             landed = await self._deliver(response, channel_id=channel_id)
             self._last_send_error_kind = None if landed is not False else "error"
             self._last_send_error_text = None if landed is not False else "delivery failed"
+            delivered = landed is not False
+            _log_wake(mem, channel_id, None if delivered else "failed",
+                      spoken if delivered else "delivery failed", started, prompt)
             return landed is not False
 
         except Exception as e:
             log.exception(f"Scheduler [{channel_id}] error: {e}")
             self._last_send_error_kind = "quota" if _is_quota_exhausted(e) else "error"
             self._last_send_error_text = str(e)[:500]
+            _log_wake(mem, channel_id, "failed", str(e), started, prompt)
             return False
         finally:
             if cm is not None:

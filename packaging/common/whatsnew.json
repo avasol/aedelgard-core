@@ -1,12 +1,12 @@
 {
- "version": "1.30.5-mind",
- "name": "Prompt budget, slimmer tool shelf, persona waiver checkbox",
- "codename": "Prompt budget, slimmer tool shelf, persona waiver checkbox",
- "date": "2026-12-20",
- "summary": "Each prompt layer carries a visible byte budget and reports real disk sizes on config edits; tool definitions shrink by nearly a third and shelve rare tools behind more_tools; the persona waiver becomes a reversible checkbox.",
+ "version": "1.30.6-mind",
+ "name": "Authority principles, GitHub wake rules, scar & skill evidence",
+ "codename": "Authority principles, GitHub wake rules, scar & skill evidence",
+ "date": "2026-12-21",
+ "summary": "The Authority opens with plain principles and bounded self-improvement; every scheduled wake records its outcome and GitHub rules govern the full PR lifecycle; standing scars and skills show whether corrections stopped and how often each is used.",
  "lines": [
-  "Prompt budget & disk truth: per-layer byte budgets in Prompt Studio (told, not cut), body-appended real disk byte count and sha256 on config/*.md edits, and shipped release ceilings (#111).",
-  "Slimmer tool block & on-demand shelf: trimmed core tool descriptions, dropped unused palace_search hall parameter, and shelved rare tools behind per-turn more_tools, cutting every call's tool schema by ~3.2 KB (#112).",
-  "Persona waiver checkbox: an on/off 'I'm in it for the character' checkbox shows or hides the persona cards without touching the active persona, and fixes the hidden waiver box (#110)."
+  "The Authority's opening principles: anti-sycophancy, shared interests, and bounded self-improvement over scars, skills and routines without touching the fixed core (#114).",
+  "Wake outcomes & GitHub rules: every scheduled wake logs how it ended (acted, reported, silent with reason, failed, capped, or logged) to the Activity rail; GitHub wakes connect on Keys with a mandatory monthly cap, plain event rules in Routines, and a bundled drop-in test workflow (#115).",
+  "Evidence on self-made changes: correction counts before and after each scar's promotion judge whether the rule is holding, unchecked prose scars are never retired by silence, and skills track opens and 30-day idle retirement offers (#116)."
  ]
 }
