@@ -20,7 +20,7 @@ def register_setup_verify(app, *, _validate_brain_key):
         broker = (data.get("broker") or data.get("aedelgard_broker_url") or "https://hq.aedelgard.com").strip()
         if not aedk:
             return jsonify({"error": "Paste your Aedelgard key (starts with aedk_)."}), 400
-        if not (aedk.startswith("aedk_") or aedk.startswith("grk_")):
+        if not aedk.startswith(("aedk_", "aedkp_", "grk_")):
             if aedk.startswith("sk-"):
                 return jsonify({"error": "That looks like a model-provider key (sk-…), not an Aedelgard key. This step takes your Aedelgard key (aedk_…). Your model key comes next in Step 2."}), 400
             return jsonify({"error": "That's not an Aedelgard key — it should start with aedk_ (or grk_)."}), 400

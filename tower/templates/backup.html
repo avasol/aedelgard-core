@@ -22,7 +22,7 @@
 <a href="https://aedelgard.com/summon" target="_blank" rel="noopener">Review cloud service details ↗</a>
 <div id="connectPanel">
 <label for="cloudKey">Already have a cloud key?</label><br>
-<input id="cloudKey" type="password" autocomplete="off" placeholder="aedk_…" oninput="clearPreview()">
+<input id="cloudKey" type="password" autocomplete="off" placeholder="aedk_… or aedkp_…" oninput="clearPreview()">
 <button id="inspect" onclick="inspectCloud()">Inspect destination</button>
 <p id="previewText" role="status"></p>
 <button id="connect" hidden onclick="connectCloud()">Connect without transferring memory</button>
@@ -61,7 +61,7 @@
 </div><script>
 async function refresh(){
  try{const r=await fetch('/api/backup/preferences');if(!r.ok)throw new Error('Could not read backup preferences.');const j=await r.json();
- document.getElementById('cloudState').textContent=j.cloud_key_present?'A cloud key is configured. This is not a check of subscription status or backup freshness.':'No cloud key is configured. Local use continues without one.';
+ document.getElementById('cloudState').textContent=j.cloud_key_present?('A cloud key is configured. This is not a check of subscription status or backup freshness. '+(j.cloud_key_private?'The key was made on this machine and the service has never seen it, so the service cannot open your backup.':'The service issued this key and has seen it, so it could open your backup. Make it private on the Aedelgard key page (cog menu).')):'No cloud key is configured. Local use continues without one.';
  document.getElementById('transferPanel').hidden=!j.cloud_key_present;
  const m=j.preference.mode;
  document.getElementById('status').textContent=m==='self_managed'?'Self-managed backups selected. Cloud-backup invitations are off.':m==='dismissed'?'Backup invitations are off.':'';

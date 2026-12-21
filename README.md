@@ -97,9 +97,12 @@ Every architectural claim above is tested in the open, pre-registered **[G1 Memo
   provider. Aedelgard is not on the wire.
 - **Encrypted backup (optional).** An optional Aedelgard key backs up your mind as an
   encrypted `AEDMIND2` envelope, sealed on your machine. There is no account, email, or password,
-  and the service stores only a hash of your key and no personal data. It is not yet
-  zero-knowledge: the service issues the key and sees it when your body signs in. A lost key means
-  a lost vault, by design.
+  and the service stores only a hash of your key and no personal data. The key the service
+  issues has been seen by the service, so a backup sealed under it is not private from the
+  service. One click on the Aedelgard key page fixes that: your body makes a new key on your
+  machine and gives the service only a token derived from it, which opens nothing, so the service
+  cannot open backups sealed under the new key. Nobody can recover that key for you. A lost key
+  means a lost vault, by design.
 - **Portable forever.** A mind is a zip archive with a plain-text export readable without any
   database library. The format is CC BY 4.0, so anyone can build a reader, converter, or
   competing product.

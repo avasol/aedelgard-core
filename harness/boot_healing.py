@@ -91,7 +91,7 @@ def diagnose(env: dict) -> HealDecision | None:
             return None
     else:
         # Prefix + cleanliness check: refuse to heal onto a garbage aedk.
-        if not (aedk.startswith("aedk_") or aedk.startswith("grk_")):
+        if not aedk.startswith(("aedk_", "aedkp_", "grk_")):
             return None
         from .keyring import secret_defect
         if secret_defect(aedk):

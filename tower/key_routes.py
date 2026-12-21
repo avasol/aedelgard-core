@@ -38,7 +38,8 @@ def _ask_service(dotenv: Path, key: str, broker: str) -> dict:
     out = {"accepted": None, "checked_at": time.time(), "tier": None, "includes": [],
            "generation": None, "backup": dict(_NO_BACKUP)}
     try:
-        r = httpx.post(f"{broker.rstrip('/')}/v1/key/verify", json={"key": key}, timeout=8.0)
+        from harness.device_key import wire
+        r = httpx.post(f"{broker.rstrip('/')}/v1/key/verify", json={"key": wire(key)}, timeout=8.0)
         if r.status_code != 200:
             return out
         body = r.json()
@@ -97,7 +98,9 @@ def register_key_routes(app, agent) -> None:
     @app.route("/api/aedk/overview", methods=["GET"])
     def api_aedk_overview():
         key, broker = kr.aedk_and_broker(dotenv(), os.environ)
+        from harness.device_key import is_device_key
         out = {"present": bool(key), "tail": key[-4:] if key else "",
+               "private": is_device_key(key),
                "reveal_allowed": (request.remote_addr or "") in _LOOPBACK,
                "accepted": None, "checked_at": None, "tier": None, "includes": [],
                "generation": None, "backup": dict(_NO_BACKUP)}

@@ -65,9 +65,11 @@ _PATTERNS: list[tuple[str, re.Pattern, int]] = [
     # `path:line:` prefix. Added 2026-09-30: AEDELGARD_AEDK
     # carries none of the words in the env_value name list, so the one secret a
     # body most needs veiled slipped through every shape. `aedk_` is the normal
-    # mint; `grk_` is admin-issued. The value is opaque (the broker hashes the
-    # whole string), so length is the only guarantee we lean on.
-    ("aedelgard_key", re.compile(r"\b(?:aedk|grk)_[A-Za-z0-9_\-]{16,}\b"), 0),
+    # mint; `grk_` is admin-issued; `aedkp_` is made on the device and
+    # `aedt_` is the token derived from it (harness/device_key.py). The value is
+    # opaque (the broker hashes the whole string), so length is the only
+    # guarantee we lean on.
+    ("aedelgard_key", re.compile(r"\b(?:aedkp|aedk|aedt|grk)_[A-Za-z0-9_\-]{16,}\b"), 0),
     # URL query-string tokens: ?token=…  &api_key=…
     ("url_token", re.compile(
         r"(?i)[?&](?:token|api_key|apikey|access_token|key)=([A-Za-z0-9_\-\.%]{16,})"), 1),

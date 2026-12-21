@@ -90,10 +90,22 @@ def _get_json(url: str, headers: dict | None = None) -> dict:
         return json.loads(r.read().decode("utf-8"))
 
 
+def _wire_key(aedk: str) -> str:
+    """A device-made key (aedkp_) never leaves the machine: the service is
+    given its derived token instead. Same rule as harness/device_key.wire,
+    repeated here because the frozen launcher has no harness package; a test
+    keeps the two equal."""
+    if not aedk.startswith("aedkp_"):
+        return aedk
+    import hmac
+    prk = hmac.new(b"aedelgard-auth-salt-v1", aedk.encode("utf-8"), hashlib.sha256).digest()
+    return "aedt_" + hmac.new(prk, b"aedelgard-broker-auth-v1\x01", hashlib.sha256).hexdigest()
+
+
 def _mint_device_token(broker: str, aedk: str, fingerprint: str) -> str:
     resp = _post_json(
         f"{broker}/v1/sessions",
-        {"registration_key": aedk, "device_fingerprint": fingerprint},
+        {"registration_key": _wire_key(aedk), "device_fingerprint": fingerprint},
     )
     tok = resp.get("device_token", "")
     if not tok:

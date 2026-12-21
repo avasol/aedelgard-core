@@ -55,7 +55,7 @@ def register_keys_state(
             "ground": ground_section,
             "aedk_present": bool(aedk),
             "aedk_tail": aedk[-4:] if len(aedk) >= 12 else "",
-            "aedk_prefix": ("grk_" if aedk.startswith("grk_") else "aedk_") if aedk else "",
+            "aedk_prefix": next((p for p in ("aedkp_", "grk_") if aedk.startswith(p)), "aedk_") if aedk else "",
             "thinking": os.environ.get("AGENT_PROVIDER", "aedelgard"),
             "active": active or ("unconfigured" if _uses_local_ring(aedk) else "aedelgard"),
             "local_only": not bool(aedk),
@@ -535,7 +535,7 @@ def register_aedk(app, *, _data_root, _dotenv_path, _aedk_and_broker, _validate_
                             "— set one via setup, not here."}), 403
         if not new:
             return jsonify({"error": "Paste the new Aedelgard key (aedk_…)."}), 400
-        if not (new.startswith("aedk_") or new.startswith("grk_")):
+        if not new.startswith(("aedk_", "aedkp_", "grk_")):
             if new.startswith("sk-"):
                 return jsonify({"error": "That looks like a model-provider key "
                                 "(sk-…), not an Aedelgard key. Provider keys "

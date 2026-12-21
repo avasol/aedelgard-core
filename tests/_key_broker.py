@@ -37,7 +37,9 @@ class FakeBroker:
         self.keys[key] = {"tenant": tenant, "state": "active", "expires": 0}
 
     def accepts(self, key: str) -> bool:
-        return self._tenant_of(key) is not None
+        """As the Body presents it: a device-made key goes as its token."""
+        from harness.device_key import wire
+        return self._tenant_of(wire(key)) is not None
 
     def pending_keys(self) -> list[str]:
         return [k for k, r in self.keys.items() if r["state"] == "pending"]
@@ -94,9 +96,9 @@ class FakeBroker:
             return None
         return r["tenant"]
 
-    def _mint(self, tenant: str) -> str:
+    def _mint(self, tenant: str, supplied: str | None = None) -> str:
         self._n += 1
-        new = f"aedk_made_up_{self._n:02d}_" + "n" * 24
+        new = supplied or f"aedk_made_up_{self._n:02d}_" + "n" * 24
         for r in self.keys.values():
             if r["tenant"] == tenant and r["state"] == "pending":
                 r["state"] = "revoked"
@@ -184,9 +186,18 @@ class FakeBroker:
             tenant = me._tenant_of(b.get("registration_key", ""))
             if not tenant:
                 return jsonify(REFUSED), 401
-            new = me._mint(tenant)
+            # A service that takes device-made keys registers the token it is
+            # given; "no_device_keys" stands for one that predates them.
+            supplied = None if "no_device_keys" in me.faults else b.get("new_registration_key")
+            if supplied and "collide_once" in me.faults:
+                me.faults.discard("collide_once")
+                return jsonify(error="that token cannot be registered; make a new one"), 409
+            new = me._mint(tenant, supplied)
             if "rotate_reply_lost" in me.faults:
                 return jsonify(error="upstream reset"), 500
+            if supplied:
+                return jsonify(status="pending", supplied=True,
+                               generation=me.tenants[tenant]["generation"] + 1, expires_in=900)
             return jsonify(status="pending", registration_key=new,
                            generation=me.tenants[tenant]["generation"] + 1, expires_in=900)
 

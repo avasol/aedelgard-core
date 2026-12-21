@@ -1,12 +1,11 @@
 {
- "version": "1.30.6-mind",
- "name": "Authority principles, GitHub wake rules, scar & skill evidence",
- "codename": "Authority principles, GitHub wake rules, scar & skill evidence",
+ "version": "1.30.7-mind",
+ "name": "Private backups: keys made on the device",
+ "codename": "Private backups: keys made on the device",
  "date": "2026-12-21",
- "summary": "The Authority opens with plain principles and bounded self-improvement; every scheduled wake records its outcome and GitHub rules govern the full PR lifecycle; standing scars and skills show whether corrections stopped and how often each is used.",
+ "summary": "Regenerated Aedelgard keys are now minted locally on your machine (aedkp_) and never leave it; the cloud service receives only a derived authentication token (aedt_) that opens nothing, making backups sealed under the new key unreadable to the service.",
  "lines": [
-  "The Authority's opening principles: anti-sycophancy, shared interests, and bounded self-improvement over scars, skills and routines without touching the fixed core (#114).",
-  "Wake outcomes & GitHub rules: every scheduled wake logs how it ended (acted, reported, silent with reason, failed, capped, or logged) to the Activity rail; GitHub wakes connect on Keys with a mandatory monthly cap, plain event rules in Routines, and a bundled drop-in test workflow (#115).",
-  "Evidence on self-made changes: correction counts before and after each scar's promotion judge whether the rule is holding, unchecked prose scars are never retired by silence, and skills track opens and 30-day idle retirement offers (#116)."
+  "Device-made keys (aedkp_): regenerating your Aedelgard key or clicking 'Make my backup private' creates a 256-bit key locally and sends the service only an HKDF-SHA256 authentication token (aedt_) that cannot unseal your AEDMIND2 mind archive or AEDKRNG1 keyring (#105).",
+  "Plain backup privacy indicator: the Aedelgard key and Backup pages state plainly whether the active key was issued by the service or made on your machine, with automatic collision retry and redaction across logs and Prompt Studio (#105)."
  ]
 }

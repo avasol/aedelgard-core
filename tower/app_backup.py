@@ -36,7 +36,9 @@ def register_backup(app, *, _data_root, _dotenv_path, _aedk_and_broker, _local_k
                 return jsonify({"error": "Could not save the preference safely."}), 400
         state = bp.load(root)
         aedk, _ = _aedk_and_broker()
+        from harness.device_key import is_device_key
         return jsonify({"preference": state, "cloud_key_present": bool(aedk),
+                        "cloud_key_private": is_device_key(aedk),
                         "reminders_available": False})
 
     @app.route("/api/backup/preview", methods=["POST"])
@@ -52,7 +54,7 @@ def register_backup(app, *, _data_root, _dotenv_path, _aedk_and_broker, _local_k
         if not isinstance(key, str):
             return jsonify({"error": "Provide an Aedelgard cloud key."}), 400
         key = key.strip()
-        if not key.startswith(("aedk_", "grk_")) or secret_defect(key):
+        if not key.startswith(("aedk_", "aedkp_", "grk_")) or secret_defect(key):
             return jsonify({"error": "That is not a valid Aedelgard cloud key format."}), 400
         if not _local_keys_consented():
             return jsonify({"error": "Complete local setup and accept its permissions first."}), 403
@@ -86,7 +88,7 @@ def register_backup(app, *, _data_root, _dotenv_path, _aedk_and_broker, _local_k
         if not _local_keys_consented():
             return jsonify({"error": "Accept local setup permissions first."}), 403
         key = data.get("key")
-        if not isinstance(key, str) or not key.startswith(("aedk_", "grk_")) or secret_defect(key):
+        if not isinstance(key, str) or not key.startswith(("aedk_", "aedkp_", "grk_")) or secret_defect(key):
             return jsonify({"error": "Provide a valid cloud key."}), 400
         try:
             remote = MindSyncClient(broker_url=BROKER, aedk=key,

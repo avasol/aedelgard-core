@@ -20,6 +20,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from harness import device_key as dk
 from harness import keyring as kr
 from harness import local_keyring as lk
 
@@ -34,6 +35,9 @@ KEY_VAR = "AEDELGARD_AEDK"
 # until the ring has been re-sealed under the new one.
 PREVIOUS_VAR = "AEDELGARD_AEDK_PREVIOUS"
 _TIMEOUT = 15.0
+#: Registering a device-made key can lose a race (HTTP 409). Each attempt uses a
+#: freshly minted key, so a spent token is never retried.
+ROTATE_ATTEMPTS = 3
 _DEFAULTS = {"state": "idle", "generation": None, "started_at": None,
              "old_key_off_at": None, "keyring_uploaded": None,
              "mind_uploaded": None, "key_refused": False, "refused_at": None}
@@ -237,11 +241,12 @@ def _fingerprint() -> str:
     return AedelgardProvider._stable_fingerprint()
 
 
-def _post(broker: str, path: str, key: str):
+def _post(broker: str, path: str, key: str, **extra):
+    """A device-made key is never sent: `dk.wire` swaps in its token."""
     import httpx
     return httpx.post(f"{broker.rstrip('/')}{path}", timeout=_TIMEOUT,
-                      json={"registration_key": key,
-                            "device_fingerprint": _fingerprint()})
+                      json={"registration_key": dk.wire(key),
+                            "device_fingerprint": _fingerprint(), **extra})
 
 
 def _accepted(broker: str, key: str) -> bool:
@@ -307,25 +312,45 @@ def _ring_holds_key(dotenv_path) -> bool:
 
 
 def _rotate(dotenv_path, broker: str, old: str) -> tuple[str, int]:
-    try:
-        r = _post(broker, "/v1/key/rotate", old)
-    except Exception as e:  # noqa: BLE001 - any transport failure is "cannot reach"
-        raise RotationError("rotate", f"The service cannot be reached: {e}. "
-                            "Nothing was changed.") from e
-    if r.status_code in (401, 403):
-        note_refused(dotenv_path)
-        raise RotationError("preflight", "The service does not accept the current key.")
-    try:
-        if r.status_code != 200:
-            raise RuntimeError(f"HTTP {r.status_code}")
-        body = r.json()
-        new = (body.get("registration_key") or "").strip()
-        if not new.startswith("aedk_") or kr.secret_defect(new):
-            raise RuntimeError("the service returned no usable key")
-        return new, int(body.get("generation") or 0)
-    except Exception as e:  # noqa: BLE001
-        raise RotationError("rotate", "The service did not issue a new key "
-                            f"({e}). Nothing was changed.") from e
+    """The new key is made HERE and the service is told only its token, so
+    the backup sealed under it is one the service cannot open. A service that
+    predates device-made keys ignores the token and mints a key itself; that
+    key is adopted as before (the backup then stays one the service could
+    open, and the key page says so).
+
+    A token can lose a registration race (HTTP 409): it is then spent, so the
+    whole device key is minted afresh and the rotate call retried with the new
+    token. Only a fresh key gets a fresh token; a refused one is never reused."""
+    for _attempt in range(ROTATE_ATTEMPTS):
+        device = dk.mint()
+        try:
+            r = _post(broker, "/v1/key/rotate", old,
+                      new_registration_key=dk.service_token(device))
+        except Exception as e:  # noqa: BLE001 - any transport failure is "cannot reach"
+            raise RotationError("rotate", f"The service cannot be reached: {e}. "
+                                "Nothing was changed.") from e
+        if r.status_code in (401, 403):
+            note_refused(dotenv_path)
+            raise RotationError("preflight", "The service does not accept the current key.")
+        if r.status_code == 409:
+            # A collision, not a refusal of the Body: mint a new key and retry.
+            continue
+        try:
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            body = r.json()
+            if body.get("supplied") is True:
+                return device, int(body.get("generation") or 0)
+            new = (body.get("registration_key") or "").strip()
+            if not new.startswith("aedk_") or kr.secret_defect(new):
+                raise RuntimeError("the service returned no usable key")
+            return new, int(body.get("generation") or 0)
+        except Exception as e:  # noqa: BLE001
+            raise RotationError("rotate", "The service did not issue a new key "
+                                f"({e}). Nothing was changed.") from e
+    raise RotationError("rotate", "The service would not register a device-made key "
+                        f"after {ROTATE_ATTEMPTS} attempts (HTTP 409). "
+                        "Nothing was changed.")
 
 
 def _confirm(broker: str, new: str) -> dict:
@@ -350,7 +375,8 @@ def _after_confirm(dotenv_path, data_root, new, old, broker, generation) -> dict
     uploaded = _upload_keyring(dotenv_path, new, broker)
     _journal(dotenv_path, keyring_uploaded=uploaded)
     return {"status": "rotated", "generation": generation,
-            "old_key_off_at": off_at, "keyring_uploaded": uploaded}
+            "old_key_off_at": off_at, "keyring_uploaded": uploaded,
+            "private": dk.is_device_key(new)}
 
 
 def _upload_keyring(dotenv_path, key: str, broker: str):
@@ -445,7 +471,7 @@ def replace(dotenv_path, data_root, new_key: str) -> dict:
     """Adopt a key regenerated elsewhere. Moves no memory."""
     _repair(dotenv_path)
     new_key = (new_key or "").strip().strip("'\"")
-    if not new_key.startswith(("aedk_", "grk_")) or kr.secret_defect(new_key):
+    if not new_key.startswith(("aedk_", dk.DEVICE_PREFIX, "grk_")) or kr.secret_defect(new_key):
         raise KeyNotAccepted("That is not an Aedelgard key.")
     old, broker = kr.aedk_and_broker(dotenv_path, os.environ)
     if not old:

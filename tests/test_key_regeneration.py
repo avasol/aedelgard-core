@@ -121,7 +121,8 @@ def test_regenerate_on_a_legacy_ring(kro, legacy, broker):
     assert out["generation"] == 2
     assert out["old_key_off_at"] > 0
     new = _env_key(dotenv)
-    assert new.startswith("aedk_") and new != OLD
+    assert new.startswith("aedkp_") and new != OLD      # made on this machine
+    assert out["private"] is True
     assert os.environ["AEDELGARD_AEDK"] == new
     assert OLD not in dotenv.read_text(encoding="utf-8")
     assert broker.accepts(new) and not broker.accepts(OLD)
@@ -191,7 +192,8 @@ def test_confirm_unreachable_keeps_the_pending_key_and_resume_finishes(kro, lega
     assert _env_key(dotenv) == OLD and broker.accepts(OLD)
     ring = kr.load(dotenv, OLD)
     pending = ring["_aedk_pending"]["secret"]
-    assert pending in broker.pending_keys()
+    from harness.device_key import wire
+    assert wire(pending) in broker.pending_keys()
     assert kro.status(dotenv)["state"] == "pending"
     assert kro.resume(dotenv, root)["action"] == "waiting"       # still down
     with pytest.raises(kro.RotationError) as again:

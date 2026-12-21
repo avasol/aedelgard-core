@@ -29,7 +29,7 @@ We especially welcome reports affecting:
 ## Out of Scope / By Design
 
 - **Exposing port `8080` publicly:** Tower has no built-in login and is designed for `127.0.0.1` only. Exposing it directly to a LAN or the public internet without an authenticated reverse proxy is unsupported.
-- **Lost recovery keys:** Optional encrypted `AEDMIND2` backups are zero-knowledge by design. A lost key cannot be recovered.
+- **Lost recovery keys:** Optional encrypted `AEDMIND2` backups sealed under a key made on the device (`aedkp_…`) cannot be opened by the service, which only ever receives a token derived from that key. A key the service issued (`aedk_…`) was seen by the service; make it private from the Aedelgard key page. Either way a lost key cannot be recovered.
 - **User-approved destructive commands:** Commands explicitly approved by the operator through a red-tier or DEFCON 1 gate are operating as intended.
 
 ## Supported Versions

@@ -2197,8 +2197,9 @@ def create_tower(agent, scheduler=None) -> Flask:
                     return ("Anthropic rejected that key (invalid or revoked). "
                             "Mint a fresh one at console.anthropic.com and try again.")
             elif provider == "aedelgard":
+                from harness.device_key import wire as _wire
                 r = httpx.post(f"{broker}/v1/sessions",
-                               json={"registration_key": key,
+                               json={"registration_key": _wire(key),
                                      "device_fingerprint": "setup-validate"},
                                timeout=10.0)
                 if r.status_code in (401, 403):
@@ -2310,7 +2311,7 @@ def create_tower(agent, scheduler=None) -> Flask:
 
         # UNIFIED ONBOARDING FLOW: carries both Aedelgard key (harness & vault) AND selected brain
         if aedk and provider in ("anthropic", "gemini", "openai", "local", "custom"):
-            if not (aedk.startswith("aedk_") or aedk.startswith("grk_")):
+            if not aedk.startswith(("aedk_", "aedkp_", "grk_")):
                 if aedk.startswith("sk-"):
                     return jsonify({"error": "That looks like a model-provider key (sk-…), not an Aedelgard key. This screen takes your Aedelgard key (aedk_…); your model key goes into the brain section."}), 400
                 return jsonify({"error": "That's not an Aedelgard key — it should start with aedk_ (or grk_)."}), 400
@@ -2452,7 +2453,7 @@ def create_tower(agent, scheduler=None) -> Flask:
             broker = (data.get("aedelgard_broker_url") or "https://hq.aedelgard.com").strip()
             if not aedk:
                 return jsonify({"error": "Paste your Aedelgard key (aedk…)."}), 400
-            if not (aedk.startswith("aedk_") or aedk.startswith("grk_")):
+            if not aedk.startswith(("aedk_", "aedkp_", "grk_")):
                 # Guard the mis-paste: a Claude key (sk-ant-…) in the Aedelgard
                 # field would be written verbatim and fail to mint a device
                 # token at boot. The prefix is COSMETIC on the broker side (the
