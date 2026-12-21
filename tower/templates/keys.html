@@ -316,7 +316,7 @@
         setMsg('Paste the new Aedelgard key first.', 'err');
         return;
       }
-      if (!(key.startsWith('aedk_') || key.startsWith('grk_'))) {
+      if (!(key.startsWith('aedk_') || key.startsWith('aedkp_') || key.startsWith('grk_'))) {
         const msg = key.startsWith('sk-')
           ? "That looks like a model-provider key (sk-…), not an Aedelgard key. Provider keys attach in the slots below."
           : "That doesn't look like an Aedelgard key — it should start with aedk_ (or grk_).";

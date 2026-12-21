@@ -35,7 +35,7 @@ def connect(dotenv_path, key, *, env=None):
     from harness import local_keyring as lk, mind_sync as ms
     from harness.keyring import secret_defect
     import json
-    if not isinstance(key, str) or not key.startswith(('aedk_', 'grk_')) or secret_defect(key):
+    if not isinstance(key, str) or not key.startswith(('aedk_', 'aedkp_', 'grk_')) or secret_defect(key):
         raise ValueError('Invalid cloud credential format')
     env = os.environ if env is None else env
     path = Path(dotenv_path).resolve()

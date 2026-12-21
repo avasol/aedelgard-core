@@ -960,9 +960,10 @@ class MindSyncClient:
     def _mint(self, client) -> None:
         # registration_key is the AEDK — never the vault key. This payload is
         # the only place a secret of ours crosses the wire, and it must be the
-        # one the broker is allowed to know.
+        # one the broker may know: an aedkp_ key goes as its token (device_key).
+        from harness import device_key
         r = client.post(f"{self.broker_url}/v1/sessions",
-                        json={"registration_key": self.aedk,
+                        json={"registration_key": device_key.wire(self.aedk),
                               "device_fingerprint": self.device_fingerprint})
         from harness import key_rotation
         if r.status_code != 200:

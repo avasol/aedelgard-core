@@ -27,6 +27,7 @@ import time
 from typing import Any, Protocol, runtime_checkable
 
 # Sol 6.2+ /v1/responses routing and Gemini 4 / thinking-config helpers (pure).
+from harness.device_key import wire
 from harness.anthropic_thinking import anthropic_thinking_kwargs, complete_with_adaptive_retry
 from harness.provider_routing import (
     build_gemini_prompt_parts, gemini_thinking_config, is_chat_tools_responses_400,
@@ -1214,11 +1215,9 @@ class AedelgardProvider:
                 "Aedelgard device token expired and no AEDELGARD_AEDK is set to "
                 "re-mint it. Re-paste your Aedelgard key."
             )
-        r = await client.post(
-            f"{self.broker_url}/v1/sessions",
-            json={"registration_key": self.aedk,
-                  "device_fingerprint": self.device_fingerprint},
-        )
+        # A device-made key never leaves the machine; its token goes instead.
+        r = await client.post(f"{self.broker_url}/v1/sessions", json={
+            "registration_key": wire(self.aedk), "device_fingerprint": self.device_fingerprint})
         if r.status_code != 200:
             detail = ""
             try:

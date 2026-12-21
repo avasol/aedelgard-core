@@ -35,11 +35,25 @@
     ["More on the same key.", "New features attach to the key you already hold. The list here comes from the service, so they appear without a new download."]
   ];
 
-  var WARN = "A new key is created and the old one is turned off within a minute. " +
+  var WARN = "A new key is made on this machine and the old one is turned off within a minute. " +
+    "The service is given only a token derived from the new key, which opens nothing, so it cannot open " +
+    "the backups sealed under it. Nobody can recover the new key for you: save it in your password manager, " +
+    "because losing it on every machine means losing the backup for good. " +
     "Other machines stop syncing until you paste the new key there. " +
     "Copies of your backup that were already downloaded with the old key can still be opened, " +
     "so afterwards change the model keys and GitHub tokens in your keyring at their providers. " +
     "Kin links made with the old key must be paired again.";
+  // Where the backup stands with the service, in words that do not oversell.
+  var PRIVATE_YES = ["Only you can open your backup",
+    "This key was made on this machine. The service was only ever given a token derived from it, and that token opens nothing. " +
+    "Your memory and the keys in your keyring are sealed under the key itself before they leave, so the service stores ciphertext it cannot read.",
+    "The price: nobody can recover this key for you, not even us. Lose it on every machine and the backup cannot be opened by anyone. Keep a copy in your password manager."];
+  var PRIVATE_NO = ["The service could open this backup",
+    "This key was issued by the service, and the service sees it each time this machine signs in. " +
+    "Backups are encrypted, but with a key the service has seen, so whoever runs the service could open them.",
+    "Make it private: this machine makes a new key and gives the service only a token derived from it. " +
+    "The next backup is sealed under the new key, and the older copies on the service are deleted when it lands. " +
+    "Nobody can recover the new key for you, so save it in your password manager."];
   var REFUSED = "Your Aedelgard key is no longer accepted. Backup is paused. " +
     "Memory on this machine is untouched. " +
     "If you regenerated the key on another machine, paste the new one with Replace.";
@@ -182,6 +196,7 @@
       : o.accepted === false ? chip("bad", "not accepted") : chip("warn", "service not reached"));
     if (o.generation) chips.appendChild(chip("", "generation " + o.generation));
     if (o.tier) chips.appendChild(chip("", o.tier));
+    chips.appendChild(o.private ? chip("ok", "only you can open the backup") : chip("warn", "the service has seen this key"));
     var b = o.backup || {};
     chips.appendChild(b.exists === true ? chip(b.stale ? "warn" : "ok", b.stale ? "backup sealed with the previous key" : "backup stored")
       : b.exists === false ? chip("warn", "no backup stored yet") : chip("", "backup state unknown"));
@@ -199,6 +214,7 @@
     if (o.reveal_allowed) safety(root, box, note, steps, o);
     box.appendChild(steps); box.appendChild(note);
     progress(steps, o.rotation || {}, root);
+    privacy(root, box, note, steps, o);
 
     var inc = h("div", "ak-box"); root.appendChild(inc);
     inc.appendChild(h("h3", "", "What your key includes"));
@@ -218,7 +234,7 @@
 
   function secret(box, o) {
     var row = h("div", "ak-secret"); box.appendChild(row);
-    var masked = "aedk_… ends " + (o.tail || "····");
+    var masked = (o.private ? "aedkp_" : "aedk_") + "… ends " + (o.tail || "····");
     var val = h("code", "ak-val", masked); row.appendChild(val);
     var eye = btn("ak-btn ak-eye", "Show"), copy = btn("ak-btn ak-copy", "Copy");
     copy.disabled = true; eye.disabled = !o.reveal_allowed;
@@ -275,38 +291,14 @@
     var regen = btn("ak-btn ak-regen", "Regenerate key"), repl = btn("ak-btn ak-replace", "Replace key");
     acts.appendChild(regen); acts.appendChild(repl);
 
-    regen.addEventListener("click", function () {
-      if (box.querySelector(".ak-regen-panel")) return;
-      var panel = h("div", "ak-regen-panel"); box.insertBefore(panel, steps);
-      panel.appendChild(h("p", "", WARN));
-      var row = h("div", "ak-acts"); panel.appendChild(row);
-      var go = btn("ak-btn go ak-regen-go", "Regenerate now"), cancel = btn("ak-btn", "Cancel");
-      row.appendChild(go); row.appendChild(cancel);
-      cancel.addEventListener("click", function () { panel.remove(); });
-      go.addEventListener("click", function () {
-        go.disabled = true; note.textContent = "Asking the service for a new key…";
-        call("POST", "/api/aedk/regenerate", { confirm: true }).then(function () {
-          panel.remove(); hideShown();
-          return keyringNames().then(function (names) {
-            return load(root, true).then(function () {
-              // The panel was redrawn: the second note is the one under the key.
-              var notes = root.querySelectorAll(".ak-note");
-              if (notes[1]) notes[1].textContent =
-                "The old key is turned off. Show the new key and save it in your password manager. " +
-                "These were inside the backup, so change them at their providers if the old key was exposed: " +
-                (names.join(", ") || "no keys attached") + ".";
-            });
-          });
-        }).catch(function (err) { go.disabled = false; note.textContent = "Not regenerated: " + err.message + " Nothing else was changed."; });
-      });
-    });
+    regen.addEventListener("click", function () { regenPanel(root, box, note, steps, "Regenerate now"); });
 
     repl.addEventListener("click", function () {
       var old = box.querySelector(".ak-form");
       if (old) return old.querySelector("input").focus();
       var form = h("form", "ak-form"); box.insertBefore(form, steps);
       var input = h("input"); input.type = "password"; input.name = "key"; input.autocomplete = "off";
-      input.placeholder = "Key regenerated on another machine (aedk_…)";
+      input.placeholder = "Key regenerated on another machine (aedkp_… or aedk_…)";
       var save = btn("ak-btn go", "Use this key"); save.type = "submit";
       var cancel = btn("ak-btn", "Cancel");
       form.appendChild(input); form.appendChild(save); form.appendChild(cancel);
@@ -325,6 +317,52 @@
       });
       input.focus();
     });
+  }
+
+  /* The one confirm step for a new key, whether asked for as "regenerate" or
+     as "make my backup private": both make the key on this machine. */
+  function regenPanel(root, box, note, steps, label) {
+    var shown = box.querySelector(".ak-regen-panel");
+    if (shown) { shown.scrollIntoView({ block: "nearest" }); return; }
+    var panel = h("div", "ak-regen-panel"); box.insertBefore(panel, steps);
+    panel.appendChild(h("p", "", WARN));
+    var row = h("div", "ak-acts"); panel.appendChild(row);
+    var go = btn("ak-btn go ak-regen-go", label), cancel = btn("ak-btn", "Cancel");
+    row.appendChild(go); row.appendChild(cancel);
+    cancel.addEventListener("click", function () { panel.remove(); });
+    panel.scrollIntoView({ block: "nearest" });
+    go.addEventListener("click", function () {
+      go.disabled = true; note.textContent = "Making a new key and telling the service its token…";
+      call("POST", "/api/aedk/regenerate", { confirm: true }).then(function (d) {
+        panel.remove(); hideShown();
+        return keyringNames().then(function (names) {
+          return load(root, true).then(function () {
+            // The panel was redrawn: the second note is the one under the key.
+            var notes = root.querySelectorAll(".ak-note");
+            if (notes[1]) notes[1].textContent =
+              "The old key is turned off. Show the new key and save it in your password manager now. " +
+              (d.private === false
+                ? "The service does not take keys made on this machine yet, so it issued this one itself and has seen it. "
+                : "Nobody else holds it, so nobody can give it back to you. ") +
+              "These were inside the backup, so change them at their providers if the old key was exposed: " +
+              (names.join(", ") || "no keys attached") + ".";
+          });
+        });
+      }).catch(function (err) { go.disabled = false; note.textContent = "Not changed: " + err.message + " Nothing else was changed."; });
+    });
+  }
+
+  function privacy(root, keyBox, note, steps, o) {
+    var words = o.private ? PRIVATE_YES : PRIVATE_NO;
+    var box = h("div", "ak-box ak-privacy"); root.appendChild(box);
+    box.appendChild(h("h3", "", words[0]));
+    box.appendChild(h("p", "", words[1]));
+    box.appendChild(h("p", "", words[2]));
+    if (o.private || !o.reveal_allowed) return;
+    var acts = h("div", "ak-acts"); box.appendChild(acts);
+    var make = btn("ak-btn go ak-make-private", "Make my backup private");
+    acts.appendChild(make);
+    make.addEventListener("click", function () { regenPanel(root, keyBox, note, steps, "Make it private now"); });
   }
 
   function open() {

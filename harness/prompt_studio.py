@@ -315,7 +315,7 @@ class PromptStudioStore:
 # ──────────────────────────────────────────────────────────────────────────────
 
 _SK_PATTERN = re.compile(r"sk-[A-Za-z0-9_-]+")
-_AEDK_PATTERN = re.compile(r"aedk_[A-Za-z0-9_-]+")
+_AEDK_PATTERN = re.compile(r"(?:aedkp|aedk|aedt|grk)_[A-Za-z0-9_-]+")
 _BEARER_PATTERN = re.compile(r"Bearer\s+[A-Za-z0-9._-]+")
 
 
