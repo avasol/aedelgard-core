@@ -37,6 +37,34 @@ def _write_adj(root: Path, day: str, rows: list[dict | str]) -> None:
     (adj_dir / f"{day}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _write_checks(root: Path, scar_ids: list[str], enabled: bool = True) -> None:
+    cfg = root / "config"
+    cfg.mkdir(parents=True, exist_ok=True)
+    rows = [{"scar_id": sid, "command_regex": "x", "check_cmd": ["true"], "enabled": enabled}
+            for sid in scar_ids]
+    (cfg / "scar_predicates.json").write_text(json.dumps({"predicates": rows}), encoding="utf-8")
+
+
+def test_unchecked_scar_is_never_proposed_for_retirement(tmp_path):
+    # No predicate can fire for S001, so 180 days of silence is no evidence.
+    _write_scars(tmp_path, ["- [S001 | 2026-06-03 | 🧭 core] Trigger -> Check",
+                            "- [S002 | 2026-06-03 | 🧭 core] Trigger -> Check"])
+    _write_checks(tmp_path, ["S002"])
+    tel = scars.scar_telemetry(tmp_path, today=date(2026, 11, 30))
+    by_id = {s["id"]: s for s in tel["scars"]}
+    assert by_id["S001"]["checked"] is False and by_id["S001"]["proposal"] is None
+    assert by_id["S002"]["checked"] is True and by_id["S002"]["proposal"] == "retire"
+    assert tel["proposals"]["retire"] == ["S002"]
+
+
+def test_disabled_check_does_not_count(tmp_path):
+    _write_scars(tmp_path, ["- [S001 | 2026-06-03 | 🧭 core] Trigger -> Check"])
+    _write_checks(tmp_path, ["S001"], enabled=False)
+    tel = scars.scar_telemetry(tmp_path, today=date(2026, 11, 30))
+    assert tel["scars"][0]["checked"] is False
+    assert tel["proposals"]["retire"] == []
+
+
 def test_empty_data_root_returns_zeroed_telemetry(tmp_path):
     tel = scars.scar_telemetry(tmp_path, today=date(2026, 11, 30))
     assert tel["active_count"] == 0
@@ -61,6 +89,7 @@ def test_half_life_decay_at_0_90_180_days(tmp_path):
             "- [S003 | 2026-06-03 | 🧭 core] Trigger C -> Check C",
         ],
     )
+    _write_checks(tmp_path, ["S001", "S002", "S003"])
     tel = scars.scar_telemetry(tmp_path, today=date(2026, 11, 30))
     by_id = {s["id"]: s for s in tel["scars"]}
     assert by_id["S001"]["days_since_activity"] == 0

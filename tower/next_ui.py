@@ -392,7 +392,9 @@ def _register_extra_routes(app: Flask, data_root_path: Path) -> None:
     from harness.livery_picker import LiveryPickerStore
     from harness.mission_events import collect_mission_events, build_mission_canopy_state
     from tower.github_routes import register_github
-    register_github(app)  # GITHUB WAKE: the signed webhook door; 404 while off
+    register_github(app, data_root_path)  # GITHUB WAKE: settings, rules, the signed webhook door (404 while off)
+    from tower.wake_routes import register_wakes
+    register_wakes(app, data_root_path)  # WAKE OUTCOMES: how each wake ended
 
     @app.get("/api/mission/events")
     def mission_events_get():

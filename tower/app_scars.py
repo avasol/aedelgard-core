@@ -16,8 +16,9 @@ def register_scars(app, _data_root=None):
     @app.route("/api/scars")
     def api_scars():
         """THE BLESSING: scars (gates earned by failure) + the skill drafts
-        they produced, each with its motivating scar. Drafts never ride the
-        prompt until blessed here (or by the mind)."""
+        they produced, each with its motivating scar, + each scar's evidence
+        (harness/evidence.py). Drafts never ride the prompt until blessed here
+        (or by the mind)."""
         from harness import graft, scars as _scars
         out = {"scars": [], "drafts": [], "max": _scars.MAX_SCARS}
         try:
@@ -28,6 +29,12 @@ def register_scars(app, _data_root=None):
             out["drafts"] = graft.list_drafts()
         except Exception as e:
             log.debug("draft list failed: %s", e)
+        try:  # EVIDENCE: what each scar caught, and whether corrections stopped
+            if _data_root is not None:
+                from harness import evidence
+                out["evidence"] = {r["id"]: r for r in evidence.scar_evidence(_data_root())}
+        except Exception as e:
+            log.debug("scar evidence failed: %s", e)
         return jsonify(out)
 
     @app.route("/api/scars/moments", methods=["GET"])

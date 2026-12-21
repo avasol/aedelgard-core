@@ -11,7 +11,11 @@
  *
  * Fed by GET /api/keychain (tower/keychain_routes.py) and, for the slots that
  * can still be attached, GET /api/keys; attaching, deleting, replacing and key
- * tests use the existing /api/keys routes. The Aedelgard key itself lives in
+ * tests use the existing /api/keys routes. GitHub wakes (what happens on
+ * GitHub wakes the mind) are connected under GitHub accounts: a door, the
+ * account it reads with, the mandatory monthly cap and, for the webhook door,
+ * its secret (GET/POST /api/github/wake, tower/github_routes.py); the rules
+ * live in Routines. The Aedelgard key itself lives in
  * its own panel (signal-aedelgard-key.js). A signal script
  * (docs/SPEC_signal_convoy.md §0): one IIFE, no dependencies, its own CSS on
  * the livery tokens. The gear's Keys & Repos item calls AeKeychain.open().
@@ -52,6 +56,11 @@
     ".kc-note:empty{display:none}",
     ".kc-attach{display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--line)}",
     ".kc-attach b{color:var(--ink-strong);font-weight:600}",
+    ".kc-wake .kc-form{align-items:flex-end}",
+    ".kc-wake label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--muted);flex:1 1 180px}",
+    ".kc-wake label[hidden],.kc-wake .kc-btn[hidden]{display:none}",
+    ".kc-wake label input,.kc-wake label select{flex:none;width:100%;box-sizing:border-box}",
+    ".kc-wake code{font-family:var(--mono,ui-monospace,monospace);font-size:11.5px;overflow-wrap:anywhere}",
     "#kcMsg{color:var(--ink-strong)}",
     "@media (max-width:640px){.kc-row{grid-template-columns:minmax(0,1fr)}.kc-acts{justify-content:flex-start}}"
   ].join("");
@@ -436,6 +445,74 @@
       });
     }
 
+    // GitHub wakes: connecting here switches them on; the rules are in Routines.
+    function wakeBox(box, names) {
+      var wrap = h("div", "kc-attach kc-wake"); wrap.id = "kcGithubWake"; box.appendChild(wrap);
+      wrap.appendChild(h("b", "", "GitHub wakes"));
+      var state = h("p", ""); wrap.appendChild(state);
+      var form = h("form", "kc-form"); wrap.appendChild(form);
+      var note = h("div", "kc-note"); wrap.appendChild(note);
+      function labelled(text, input) { var l = h("label", "", text); l.appendChild(input); form.appendChild(l); return input; }
+      var door = labelled("How GitHub reaches the mind", h("select"));
+      [["off", "Off"], ["poll", "Ask GitHub every 5 minutes (works behind a home router)"],
+       ["webhook", "GitHub calls this Tower (needs a public address)"]].forEach(function (o) {
+        var op = h("option", "", o[1]); op.value = o[0]; door.appendChild(op);
+      });
+      var acc = labelled("Account it reads with", h("select"));
+      var def = h("option", "", "the default account"); def.value = ""; acc.appendChild(def);
+      names.forEach(function (n) { var op = h("option", "", n); op.value = n; acc.appendChild(op); });
+      var cap = labelled("Monthly cap in dollars (required)", h("input"));
+      cap.type = "number"; cap.min = "0.01"; cap.step = "0.01"; cap.placeholder = "e.g. 5";
+      var secret = labelled("Webhook secret (the same one you give GitHub)", h("input"));
+      secret.type = "password"; secret.autocomplete = "off";
+      var make = btn("kc-btn", "Make one", "Fill in a random secret, shown so you can copy it to GitHub");
+      var save = btn("kc-btn kc-save", "Save"); save.type = "submit";
+      form.appendChild(make); form.appendChild(save);
+      var hint = h("p", ""); wrap.appendChild(hint);
+      make.addEventListener("click", function () {
+        var a = new Uint8Array(24); (window.crypto || {}).getRandomValues(a);
+        secret.value = Array.prototype.map.call(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+        secret.type = "text";
+      });
+      function paint(st) {
+        door.value = st.door; acc.value = st.account || ""; cap.value = st.cap_usd != null ? st.cap_usd : "";
+        door.disabled = st.door_from_env; cap.disabled = st.cap_from_env;
+        var web = door.value === "webhook";
+        secret.parentNode.hidden = make.hidden = !web || st.secret_from_env;
+        secret.value = ""; secret.type = "password";
+        secret.placeholder = st.secret_set ? "kept in the sealed ring; type to replace" : "";
+        var spent = "$" + Number(st.spent_usd || 0).toFixed(2) + " of $" + Number(st.cap_usd || 0).toFixed(2) + " spent this month";
+        var w = st.watching || { prs: [], repos: [] }, n = w.prs.length + w.repos.length;
+        state.textContent = st.ready
+          ? "On, " + (st.door === "poll" ? "asking GitHub every 5 minutes" : "GitHub calls this Tower") + ". " + spent +
+            ". Watching " + (n ? n + (n === 1 ? " thing" : " things") : "nothing yet") + ". What wakes the mind is set in Routines."
+          : (st.door === "off" ? "Off. Comments, reviews, checks, merges and releases on what the mind watches can wake it, inside a monthly cap. Merging stays yours unless you allow it in Routines."
+             : "Not on yet: " + (st.cap_usd == null ? "it needs a monthly cap." : st.door === "poll" ? "it needs a GitHub account above." : "it needs a webhook secret."));
+        if (st.door_from_env || st.cap_from_env) state.textContent += " Some of this is set in the environment and is shown, not changed, here.";
+        hint.textContent = "";
+        if (web) {
+          hint.appendChild(document.createTextNode("In the repo's Settings, Webhooks: payload URL "));
+          hint.appendChild(h("code", "", window.location.origin + st.webhook_path));
+          hint.appendChild(document.createTextNode(", content type application/json, this secret, and the events Issue comments, Pull requests, Pull request reviews, Pull request review comments, Check runs and Releases. The address must be in TOWER_ALLOWED_HOSTS."));
+        }
+      }
+      var last = null;
+      door.addEventListener("change", function () { if (last) paint(Object.assign({}, last, { door: door.value })); });
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var body = { door: door.value, account: acc.value };
+        if (!cap.disabled) body.cap_usd = cap.value;
+        if (secret.value.trim()) body.secret = secret.value.trim();
+        save.disabled = true; note.textContent = "Saving…";
+        call("POST", "/api/github/wake", body).then(function (st) {
+          last = st; paint(st); note.textContent = st.ready ? "Saved. GitHub wakes are on." : "Saved.";
+        }).catch(function (err) { note.textContent = "Not saved: " + err.message; })
+          .then(function () { save.disabled = false; });
+      });
+      call("GET", "/api/github/wake").then(function (st) { last = st; paint(st); })
+        .catch(function () { wrap.remove(); });
+    }
+
     function draw(d, k, notice) {
       hideAll(); body.innerHTML = "";
       var allowed = !!d.reveal_allowed;
@@ -473,6 +550,7 @@
       gh.accounts.forEach(function (acc) { accountRow(gb, acc, gh, allowed); });
       githubForm(gb);
       var names = gh.accounts.map(function (x) { return x.name; }), kinds = {};
+      wakeBox(gb, names);
       gh.accounts.forEach(function (x) { kinds[x.name] = x.kind; });
       var rb = section("Repositories", "Working trees the mind may commit in, and the account each one pushes as.");
       if (!d.repos.length) rb.appendChild(h("p", "", "No repositories registered yet."));

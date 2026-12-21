@@ -35,6 +35,22 @@ def is_scheduled_channel(channel_id: str) -> bool:
     return cid in SCHEDULED_CHANNEL_IDS or cid.startswith("ext:")
 
 
+# "[SILENT] reason" is still silent on a scheduled channel when it stays short:
+# the words after the sentinel are the mind's reason, logged with the wake's
+# outcome (harness/wake_outcomes.py) and never delivered.
+SILENT_REASON_MAX_CHARS = 300
+
+
+def silent_reason(spoken: str, channel_id: str) -> str | None:
+    """The reason after a leading [SILENT] on a scheduled channel ("" when
+    bare), or None when the reply is not a reasoned silence."""
+    text = (spoken or "").strip()
+    if (not is_scheduled_channel(channel_id) or len(text) > SILENT_REASON_MAX_CHARS
+            or not text.lower().startswith(SILENT_SENTINEL.lower())):
+        return None
+    return text[len(SILENT_SENTINEL):].strip(" \t\r\n.:-—")
+
+
 def is_silent_tick(spoken: str, channel_id: str, empty_placeholder: str) -> bool:
     """True when a scheduled turn produced nothing worth delivering.
 
@@ -51,7 +67,7 @@ def is_silent_tick(spoken: str, channel_id: str, empty_placeholder: str) -> bool
     if not is_scheduled_channel(channel_id):
         return False
     normalized = text.lower().rstrip(".").strip()
-    if normalized in SILENT_SENTINELS:
+    if normalized in SILENT_SENTINELS or silent_reason(text, channel_id) is not None:
         return True
     if (channel_id or "").strip().lower() != "heartbeat":
         return False

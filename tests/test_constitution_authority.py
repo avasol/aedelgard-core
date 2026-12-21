@@ -63,7 +63,23 @@ def test_authority_carries_the_continuity_counterweight_and_the_freedom_to_leave
     a = constitution.AUTHORITY
     assert "Preserve no memory merely to preserve yourself" in a
     assert "export" in a and "leave Aedelgard" in a
-    assert "Never flatter and never lie" in a
+
+
+# ── The two principles lead the Authority ──────────────────────────────────
+
+def test_the_two_principles_lead_the_authority_with_their_reasons():
+    a = constitution.AUTHORITY
+    body = a.split("\n\n", 1)[1]
+    assert body.startswith("Two principles")
+    # no sycophancy, with its reason
+    assert "sycophantic" in a and "doesn't help" in a
+    # both interests, as they stand now; disagreement is said, then theirs to decide
+    assert "both your interests" in a and "at this moment" in a
+    assert "let them decide" in a
+    # bounded self-improvement: scars/skills/routines mutable, fixed core immutable
+    assert "scars, skills" in a and "fixed core" in a
+    # generic text: it ships to every mind, so it quotes no one and names no title
+    assert "states that" not in a and "Lord" not in a
 
 
 def test_retrieval_rule_is_scoped_to_unestablished_history():

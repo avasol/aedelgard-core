@@ -12,13 +12,17 @@
  *
  *   Mind         the turn and its call in hand (a palace act that does not
  *                answer turns the row amber), the heartbeat with its countdown, an armed wake,
- *                approvals waiting on you, Jev, and the newest events
+ *                approvals waiting on you, Jev, the newest events, and one row
+ *                per wake source (GitHub, a kin letter, ...) saying what woke the
+ *                mind and how it ended: acted, reported, silent, failed, capped
+ *                or only logged (harness/wake_outcomes.py)
  *   Drones       one row per drone job on the tide: step, stall, claimed verdict
  *   Background   the Steward and the Dreamer (with Stop), the palace, the vault
  *
  * Each row has a state dot, a clock, one line of detail, and a short history
  * that opens in place. History is what this page saw since it opened, except
- * Jev's, which is the adjudicator's own trail.
+ * Jev's, which is the adjudicator's own trail, and the wakes', which are the
+ * body's own outcome log.
  *
  * It opens no stream and polls nothing: it reads the page's one pulse
  * ('ae:pulse', signal-pulse.js) and the chat's tool events ('ae:tool'). While
@@ -46,7 +50,7 @@
     ".rl-lane{display:flex;flex-direction:column;min-height:0;flex:0 1 auto}",
     ".rl-lane[data-many]{min-height:92px}",                 // a busy lane keeps two rows in sight
     ".rl-row[data-key=turn]{order:0}.rl-row[data-key=ap]{order:1}.rl-row[data-key=jev]{order:2}.rl-row[data-key=hb]{order:3}",
-    ".rl-row[data-key=wake]{order:4}.rl-row[data-key=event]{order:5}.rl-row[data-key=palace]{order:50}.rl-row[data-key=vault]{order:51}",
+    ".rl-row[data-key=wake]{order:4}.rl-row[data-key=event]{order:5}.rl-row[data-key^='wk:']{order:6}.rl-row[data-key=palace]{order:50}.rl-row[data-key=vault]{order:51}",
     ".rl-head{display:flex;align-items:baseline;gap:6px;padding:0 4px 4px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint,var(--muted))}",
     ".rl-head b{font-weight:600;color:var(--ink-dim)}",
     ".rl-count{margin-left:auto;letter-spacing:0;text-transform:none;font-size:11px}",
@@ -342,6 +346,42 @@
     });
   }
 
+  // how each wake ended: one row per source, the heartbeat's in its own row
+  var WAKE_NAME = { github: "GitHub", dead_drop: "Kin letter", wake: "Self-wake", morning: "Morning", goodnight: "Goodnight", job: "Job", drone: "Drone report" };
+  var WAKE_STATE = { acted: "ok", reported: "ok", silent: "idle", failed: "bad", capped: "warn", logged: "idle" };
+  var WAKE_SAY = { acted: "acted", reported: "reported", silent: "stayed silent", failed: "failed", capped: "stopped by the cap", logged: "only logged" };
+  var WAKE_KEEP_MS = 2 * 60 * 60 * 1000;   // a source's row stays this long after its last wake
+  function wakeWhat(w) {      // "[SYSTEM:GITHUB] New activity on what you watch (1): x#7 comment" -> "x#7 comment"
+    return String(w.what || "").replace(/^\[SYSTEM:[^\]]*\]\s*/, "").replace(/^New activity on what you watch \(\d+\):\s*/, "");
+  }
+  function wakeLine(w) {
+    return (WAKE_SAY[w.outcome] || w.outcome) + (w.reason ? " · " + short(w.reason, 140) : "") +
+      (w.tools && w.tools.length ? " · used " + w.tools.join(", ") : "");
+  }
+  function paintWakes(list) {
+    var by = {}, now = Date.now();
+    ((list && list.wakes) || []).forEach(function (w) {
+      if (!w || !w.channel) return;
+      (by[w.channel] = by[w.channel] || []).push(w);
+    });
+    Object.keys(by).forEach(function (ch) {
+      var mine = by[ch], top = mine[0], at = Date.parse(top.ts) || now;
+      var hist = mine.slice(0, HIST).map(function (w) {
+        return { at: Date.parse(w.ts) || now, text: (wakeWhat(w) ? short(wakeWhat(w), 90) + " → " : "") + wakeLine(w) };
+      });
+      if (ch === "heartbeat") { if (rows.hb) paintHist(rows.hb, hist); return; }
+      if (now - at > WAKE_KEEP_MS) { drop("wk:" + ch); return; }
+      var r = row("mind", "wk:" + ch), name = (WAKE_NAME[ch] || ch) + " · " + (WAKE_SAY[top.outcome] || top.outcome);
+      set(r, WAKE_STATE[top.outcome] || "idle", name, hm(at), short(top.reason || wakeWhat(top), 120),
+          (wakeWhat(top) ? "Woke on: " + wakeWhat(top) + "\n" : "") + "Ended: " + wakeLine(top));
+      paintHist(r, hist);
+      if (ch === "github") act(r, "open", "Open rules", "Open the rules in Routines", function () { openDoor("memory", "routines"); });
+    });
+    Object.keys(rows).forEach(function (k) {
+      if (k.indexOf("wk:") === 0 && !by[k.slice(3)]) drop(k);
+    });
+  }
+
   function hearEvent(ev) {
     if (!ev || typeof ev !== "object" || !String(ev.title || "").trim()) return;
     var id = String(ev.ts) + "\u0000" + String(ev.title);
@@ -489,6 +529,7 @@
     paintTurn(a && typeof a === "object" ? a : null);
     if (has(S, "approvals")) paintApprovals(S.approvals);
     if (has(S, "adjudicator")) paintJev(S.adjudicator);
+    if (has(S, "wakes")) paintWakes(S.wakes);
     if (has(S, "tide") || a) paintDrones(S.tide, a);
     if (has(S, "palace") || has(S, "readiness")) paintPalace(S.palace, S.readiness);
     paintVault();

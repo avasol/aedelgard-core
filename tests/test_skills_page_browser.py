@@ -149,3 +149,23 @@ def test_without_the_script_the_door_says_so():
     (text, cards), errors, _ = open_page(fn, api=_api(_state()), viewport=(1360, 950))
     assert errors == [], errors
     assert "did not load" in text and cards == 0
+
+
+def test_each_own_skill_shows_its_evidence_and_an_offer_stands_out():
+    """EVIDENCE (harness/evidence.py): how often the mind opened or ran it, and
+    an offer to retire it after 30 days unused."""
+    state = _state()
+    state["skills"][0]["evidence"] = {"line": "Opened 4 times, run once, last on 2026-12-18.", "offer": None}
+    state["skills"][3]["evidence"] = {"line": "Opened twice, last on 2026-10-01. Unused for 80 days. "
+                                              "Offered for retirement.", "offer": "retire"}
+
+    def fn(page):
+        return page.evaluate("Object.fromEntries([...document.querySelectorAll('.mi-skill')].map(e => {"
+                             " const v = e.querySelector('.mi-evidence');"
+                             " return [e.dataset.slug, v ? [v.textContent, v.classList.contains('offered')] : null]; }))")
+
+    out, errors, _ = _open(fn, state, [])
+    assert errors == [], errors
+    assert out["architecture-schematic"] == ["Opened 4 times, run once, last on 2026-12-18.", False]
+    assert out["morning_ritual"][1] is True and "Offered for retirement." in out["morning_ritual"][0]
+    assert out["audit_ui_panels"] is None, "no evidence, no line"
