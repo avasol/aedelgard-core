@@ -20,7 +20,7 @@
 <link rel="stylesheet" href="/static/aedelgard-uniform.css"><!-- shared chat DNA (vendored; the same file the web app wears) -->
 <link rel="stylesheet" href="/static/tide.css"><!-- THE TIDE (T2): the chip + docked panel of the drones at work -->
 <link rel="stylesheet" href="/static/remembered.css"><!-- THE REMEMBERED CHIPS: the memories a reply drew on -->
-<link rel="stylesheet" href="/static/prompt-buffer.css"><!-- THE HELD THOUGHT: the harness tray for prompts written mid-turn -->
+<link rel="stylesheet" href="/static/model-picker.css"><!-- brain picker table + sort buttons --><link rel="stylesheet" href="/static/prompt-buffer.css"><!-- THE HELD THOUGHT: the harness tray for prompts written mid-turn -->
 <script src="/static/signal-working.js"></script><!-- THE WORKING SIGNAL: phrases, elapsed, renderer/media hooks -->
 <style>
   /* ── top bar (local: no key field — the mind is already yours here) ── */
@@ -331,10 +331,10 @@
   #waymarkBar li .wm-note{color:var(--muted);font-style:italic;font-size:.9em}
 
   /* ── Brain pane: grouped model picker (v0.21.34) ── */
-  .model-picker{max-height:320px;overflow-y:auto;margin-bottom:8px}
+  .model-picker{max-height:min(58vh,620px);overflow-y:auto;margin-bottom:8px}
   .mp-group{margin-bottom:10px}
   .mp-provider{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-dim);padding:4px 2px 3px;border-bottom:1px solid var(--line);margin-bottom:4px}
-  .mp-row{display:flex;align-items:center;justify-content:space-between;padding:6px 7px;border-radius:7px;cursor:pointer;gap:6px;transition:background .12s}
+  .mp-row{padding:6px 7px;border-radius:7px;cursor:pointer;transition:background .12s}
   .mp-row:hover{background:rgba(var(--ink-rgb),.05)}
   .mp-row.active{background:rgba(var(--amber-rgb),.1);border:1px solid rgba(var(--amber-rgb),.25)}
   .mp-row.locked{opacity:.65}
@@ -342,8 +342,7 @@
   .mp-left{display:flex;align-items:center;gap:6px;min-width:0}
   .mp-name{font-size:.88rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mp-tier{font-size:.65rem;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-dim);white-space:nowrap}
-  .mp-right{display:flex;align-items:center;gap:5px;flex-shrink:0}
-  .mp-cost{font-size:.72rem;color:var(--ink-dim);white-space:nowrap}
+  .mp-right{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-shrink:0}
   .mp-lock{font-size:.8rem;opacity:.7}
   .mp-active-dot{color:var(--amber);font-size:.75rem}
   .mp-key{font-size:.82rem;flex-shrink:0}
@@ -370,7 +369,6 @@
   .cmd-price{font-size:.72rem;color:var(--ink-dim);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap}
   .mp-key.has{color:var(--ok);opacity:.95}
   .mp-key.need{color:var(--amber);opacity:.95}
-  .mp-nocache{font-size:.68rem;color:var(--faint);opacity:.75}
   /* ── THE HELMSMAN'S PILL: brain picker in the top bar (v0.24.x) ── */
   .brain-top{margin-left:auto;position:relative;display:grid;grid-template-columns:auto auto auto;grid-template-rows:auto auto;align-items:center;justify-items:start;gap:4px 16px;row-gap:6px}
    /* ROW 1: Brain | Drone (peers). ROW 2: Show thinking | Heading (right). */
@@ -826,7 +824,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
 
 <!-- CACHE & CONTEXT panel (right pop-in): gauge, ledger, price card, cache mode.
      Its JavaScript is the static seam below, loaded BEFORE the page script. -->
-<script src="/static/endpoint-marks.js"></script><!-- brand marks for the Brain/Drone chips -->
+<script src="/static/endpoint-marks.js"></script><script src="/static/model-picker.js"></script><!-- brand marks for the Brain/Drone chips -->
 <script src="/static/chat-cache-panel.js"></script>
 <!-- THE TIDE (T2): the chip + docked panel viewer, its own static seam. -->
 <script src="/static/tide.js"></script>
@@ -3417,40 +3415,15 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         if(badge){badge.textContent='\u2193';badge.classList.toggle('on',demoted);}
       }else{ if(wrap)wrap.style.display='none'; if(badge)badge.classList.remove('on'); }
     }
+    // The row's right edge: the active dot and the key state (🔑 needed, 🗝 on file).
+    function rowMarks(m,currentId,right){
+      if(isCurrentModel(m,currentId)){ var ck=document.createElement('span'); ck.className='mp-active-dot'; ck.textContent='\u25cf'; right.appendChild(ck); }
+      if(m.key_present===false){ var lk=document.createElement('span'); lk.className='mp-key need'; lk.title='no key yet \u2014 you\u2019ll be asked when you pick this brain'; lk.textContent='\ud83d\udd11'; right.appendChild(lk); }
+      else if(m.key_present===true){ var kh=document.createElement('span'); kh.className='mp-key has'; kh.title='key on file'; kh.textContent='\ud83d\udddd'; right.appendChild(kh); }
+    }
     function buildPicker(models,currentId){
-      picker.innerHTML='';
-      var byProvider={};
-      models.forEach(function(m){ var p=m.provider||'other'; if(!byProvider[p])byProvider[p]=[]; byProvider[p].push(m); });
-      Object.keys(byProvider).sort().forEach(function(p){
-        var group=byProvider[p]; if(!group||!group.length)return;
-        var gEl=document.createElement('div'); gEl.className='mp-group';
-        var hdr=document.createElement('div'); hdr.className='mp-provider'; hdr.textContent=PROVIDER_LABEL[p]||p; gEl.appendChild(hdr);
-        function tord(t){ var i=TIER_ORDER.indexOf(t||'unclassified'); return i<0?99:i; }
-        group.sort(function(a,b){ return tord(a.tier)-tord(b.tier); });
-        group.forEach(function(m){
-          var row=document.createElement('div');
-          row.title=m.availability_note||'';
-          if(m.selectable===false){row.setAttribute('aria-disabled','true');row.style.opacity='0.5';}
-          row.className='mp-row'+(isCurrentModel(m,currentId)?' active':'')+(m.key_present===false?' locked':'')+(m.key_health==='failed'?' attention':'');
-          row.dataset.id=m.id;
-          var left=document.createElement('div'); left.className='mp-left';
-          var name=document.createElement('span'); name.className='mp-name'; name.textContent=(m.key_health==='failed'?'⚠ ':'')+(m.label||m.id);
-          var tier=document.createElement('span'); tier.className='mp-tier'; tier.textContent=TIER_LABEL[m.tier]||m.tier||'';
-          left.appendChild(name); left.appendChild(tier);
-          var right=document.createElement('div'); right.className='mp-right';
-          if(m.cost_str){ var cs=document.createElement('span'); cs.className='mp-cost'; cs.textContent=m.cost_str; right.appendChild(cs); }
-          // THE HONEST DIAL (2026-08-29): quiet badge, no noise by default —
-          // only surfaces when this brain structurally CAN'T do something.
-          if(m.caching==='none'){ var nc=document.createElement('span'); nc.className='mp-nocache'; nc.title='no prompt caching under the current wiring \u2014 every turn re-sends full context'; nc.textContent='\u2205\ud83d\udcbe'; right.appendChild(nc); }
-          if(isCurrentModel(m,currentId)){ var ck=document.createElement('span'); ck.className='mp-active-dot'; ck.textContent='\u25cf'; right.appendChild(ck); }
-          if(m.key_present===false){ var lk=document.createElement('span'); lk.className='mp-key need'; lk.title='no key yet \u2014 you\u2019ll be asked when you pick this brain'; lk.textContent='\ud83d\udd11'; right.appendChild(lk); }
-          else if(m.key_present===true){ var kh=document.createElement('span'); kh.className='mp-key has'; kh.title='key on file'; kh.textContent='\ud83d\udddd'; right.appendChild(kh); }
-          row.appendChild(left); row.appendChild(right);
-          row.addEventListener('click',function(){ selectModel(m); });
-          gEl.appendChild(row);
-        });
-        picker.appendChild(gEl);
-      });
+      window.AeModelPicker.build(picker,models,currentId,{isCurrent:isCurrentModel,pick:function(m){selectModel(m);},marks:rowMarks,
+        tierLabel:TIER_LABEL,providerLabel:PROVIDER_LABEL,tierOrder:TIER_ORDER});
     }
     function selectModel(m){
       if(m.selectable===false){bubble(m.availability_note||'Not supported by this picker.','bad',{ttl:6000});return;}

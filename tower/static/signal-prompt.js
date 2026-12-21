@@ -285,6 +285,13 @@
     return card;
   }
 
+  // The daily logs are cut, not told: config/prompt_budget.json "caps", in characters.
+  function capOne(n) { return n ? num(n) : "no cap"; }
+  function capLabel(c) {
+    return c.today && c.today === c.yesterday ? "cut at " + num(c.today) + " chars a day"
+      : "today " + capOne(c.today) + " · yesterday " + capOne(c.yesterday);
+  }
+
   function drawList() {
     var card = el("div", "pm-card");
     card.appendChild(el("div", "pm-eyebrow", "Layers, in the order they ride"));
@@ -296,7 +303,8 @@
       wrap.style.setProperty("--h", hue(id));
       var nm = el("span", "nm", title); nm.appendChild(el("small", "", source));
       var ch = el("span", "n ch", chars == null ? "—" : num(chars));
-      ch.appendChild(el("small", "", row && row.budget ? (row.over ? "over " : "of ") + num(row.budget) + " B budget" : "chars"));
+      ch.appendChild(el("small", "", row && row.budget ? (row.over ? "over " : "of ") + num(row.budget) + " B budget"
+        : row && row.cap ? capLabel(row.cap) : "chars"));
       var tk = el("span", "n", est == null ? "—" : "≈ " + num(est)); tk.appendChild(el("small", "", "tokens"));
       wrap.appendChild(el("span", "sw")); wrap.appendChild(nm); wrap.appendChild(ch); wrap.appendChild(tk);
       if (row && row.switchable) {
@@ -338,11 +346,15 @@
     card.appendChild(el("p", "pm-note", "Source: " + r.source));
     var facts = el("div", "pm-facts");
     [["Characters", num(r.chars)], ["Bytes", num(r.bytes)], ["Tokens", r.est_tokens == null ? "—" : "≈ " + num(r.est_tokens)],
-     ["Hash", r.sha12 || "—"]].concat(r.budget ? [["Budget, bytes", num(r.budget) + (r.over ? " · over" : "")]] : []).forEach(function (f) {
+     ["Hash", r.sha12 || "—"]].concat(r.budget ? [["Budget, bytes", num(r.budget) + (r.over ? " · over" : "")]] : [])
+     .concat(r.cap ? [["Today's cap, chars", capOne(r.cap.today)], ["Yesterday's cap, chars", capOne(r.cap.yesterday)]] : []).forEach(function (f) {
       var d = el("div", r.over && f[0] === "Budget, bytes" ? "over" : ""); d.appendChild(el("b", "", f[1])); d.appendChild(el("small", "", f[0])); facts.appendChild(d);
     });
     card.appendChild(facts);
     if (r.over) card.appendChild(el("p", "pm-note pm-gap", "This layer is " + num(r.bytes - r.budget) + " bytes over its budget. It still rides whole; the mind is told in a Budget note at the end of the stable prefix. Budgets live in config/prompt_budget.json."));
+    if (r.cap) card.appendChild(el("p", "pm-note pm-gap", "Cut, not told. This layer is rebuilt every turn and never cached, so the body cuts it: "
+      + "the newest part of today rides, older entries are shortened, then dropped with a pointer to the file in memory/. "
+      + "Yesterday rides as a digest under its own cap. The files on disk are never changed. Caps live in config/prompt_budget.json under \"caps\"."));
     var acts = el("div", "pm-actions"), copy = el("button", "pm-btn", "Copy"), dl = el("button", "pm-btn", "Download");
     acts.style.marginLeft = "0"; copy.type = dl.type = "button"; copy.id = "pmCopyLayer"; dl.id = "pmDownloadLayer";
     var pre = el("pre", "pm-text", r.chars === 0 ? "This layer has nothing to say right now." : r.chars == null ? "Not read while switched off." : "Reading…");

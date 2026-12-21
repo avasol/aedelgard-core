@@ -88,7 +88,7 @@ def _client(tmp_path, monkeypatch, mem):
 def test_api_fold(tmp_path, monkeypatch):
     mem, _, _ = _logs(tmp_path)
     monkeypatch.setattr(fold, "daily_folds",
-                        lambda d, today=None: [{"date": "2026-10-25", "kind": "lean"}])
+                        lambda d, today=None, caps=None: [{"date": "2026-10-25", "kind": "lean"}])
     c = _client(tmp_path, monkeypatch, mem)
     r = c.get("/api/fold")
     assert r.status_code == 200
@@ -106,7 +106,7 @@ def test_fold_page(tmp_path, monkeypatch):
     item = dict(date="2026-10-24", kind="digest", file="2026-10-24.md",
                 original_chars=100, folded_chars=40, cut_pct=60,
                 facts_total=3, facts_kept=2, lost=["<b>x</b>"])
-    monkeypatch.setattr(fold, "daily_folds", lambda d, today=None: [item])
+    monkeypatch.setattr(fold, "daily_folds", lambda d, today=None, caps=None: [item])
     html = _client(tmp_path, monkeypatch, mem).get("/fold").get_data(as_text=True)
     assert "Yesterday (digest)" in html and "60% cut" in html
     assert "checkable facts kept 2/3" in html
@@ -117,7 +117,7 @@ def test_fold_page(tmp_path, monkeypatch):
 
 def test_fold_page_empty(tmp_path, monkeypatch):
     mem, _, _ = _logs(tmp_path)
-    monkeypatch.setattr(fold, "daily_folds", lambda d, today=None: [])
+    monkeypatch.setattr(fold, "daily_folds", lambda d, today=None, caps=None: [])
     html = _client(tmp_path, monkeypatch, mem).get("/fold").get_data(as_text=True)
     assert "Nothing folded today." in html
 

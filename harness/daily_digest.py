@@ -32,7 +32,7 @@ _ENTRY_RE = re.compile(r"^- \*\*(\d{2}:\d{2}):\*\* ", re.M)
 _OMIT_NOTE = "_({n} chat echo lines omitted — verbatim in memory/journal/)_"
 
 # Inserted when older *non-chat* entries were dropped from today's log.
-_TODAY_OMIT_NOTE = "_({n} earlier entries omitted — verbatim in today's daily log)_"
+_TODAY_OMIT_NOTE = "_({n} earlier entries omitted — verbatim in {where})_"
 
 # Inserted when older entries were dropped from yesterday's digest.
 _YESTERDAY_OMIT_NOTE = "_({n} earlier entries omitted — full text in memory/{filename})_"
@@ -40,7 +40,9 @@ _YESTERDAY_OMIT_NOTE = "_({n} earlier entries omitted — full text in memory/{f
 # The cap on an other-entry body (after the timestamp), excluding the ellipsis.
 _BODY_CAP = 240
 
-# Hard budget for each part of the uncached ``daily_context`` layer.
+# Hard budget for each part of the uncached ``daily_context`` layer. A mind
+# sets its own in config/prompt_budget.json "caps" (harness/prompt_budget.py);
+# ``max_chars=None`` lifts the cap.
 _YESTERDAY_MAX_CHARS = 8000
 _TODAY_MAX_CHARS = 8000
 
@@ -111,32 +113,42 @@ def _compact_entry(stamp, body):
     return f"- **{stamp}:** {body}"
 
 
-def _assemble_today(head, compacted, tail, chat_dropped, omitted):
+def _assemble_today(head, compacted, tail, chat_dropped, omitted, where):
     """Assemble a capped today log: head, compacted older, verbatim tail, notes."""
     out = head + "".join(compacted) + "".join(tail)
     if out and not out.endswith("\n"):
         out += "\n"
     if omitted:
-        out += _TODAY_OMIT_NOTE.format(n=omitted) + "\n"
+        out += _TODAY_OMIT_NOTE.format(n=omitted, where=where) + "\n"
     if chat_dropped:
         out += _OMIT_NOTE.format(n=chat_dropped) + "\n"
     return out
 
 
-def lean_today(text, max_chars=_TODAY_MAX_CHARS, keep_recent=_TODAY_VERBATIM_TAIL):
+def _cap(max_chars, default):
+    """The cap as a number: ``None`` is no cap; a bad value is the default."""
+    if max_chars is None:
+        return float("inf")
+    try:
+        return int(max_chars)
+    except Exception:
+        return default
+
+
+def lean_today(text, max_chars=_TODAY_MAX_CHARS, keep_recent=_TODAY_VERBATIM_TAIL,
+               filename=None):
     """Drop every chat-echo entry, keep the rest byte-for-byte, in order.
 
     When the result fits in ``max_chars`` it is returned exactly as the lean
     daily always returned it. Otherwise the newest ``keep_recent`` non-chat
     entries stay verbatim, the older ones are compacted, and if that is still
     too long the oldest compacted entries (then, if need be, the oldest
-    verbatim ones) are dropped with a pointer to today's file on disk.
+    verbatim ones) are dropped with a pointer to today's file on disk
+    (``memory/<filename>`` when given). ``max_chars=None`` is no cap.
     """
     try:
-        try:
-            cap = int(max_chars)
-        except Exception:
-            cap = _TODAY_MAX_CHARS
+        cap = _cap(max_chars, _TODAY_MAX_CHARS)
+        where = f"memory/{filename}" if filename else "today's daily log"
         head, entries = split_entries(text)
         kept = []
         dropped = 0
@@ -177,17 +189,17 @@ def lean_today(text, max_chars=_TODAY_MAX_CHARS, keep_recent=_TODAY_VERBATIM_TAI
                 compacted.append(line + "\n")
 
         omitted = 0
-        out = _assemble_today(head, compacted, tail, dropped, omitted)
+        out = _assemble_today(head, compacted, tail, dropped, omitted, where)
         # Still too long: drop the oldest compacted entries from the front.
         while len(out) > cap and compacted:
             compacted.pop(0)
             omitted += 1
-            out = _assemble_today(head, compacted, tail, dropped, omitted)
+            out = _assemble_today(head, compacted, tail, dropped, omitted, where)
         # Even the verbatim tail is too long: keep as many newest as fit (>= 1).
         while len(out) > cap and len(tail) > 1:
             tail.pop(0)
             omitted += 1
-            out = _assemble_today(head, compacted, tail, dropped, omitted)
+            out = _assemble_today(head, compacted, tail, dropped, omitted, where)
         return out
     except Exception:
         return text
@@ -219,10 +231,7 @@ def digest_yesterday(text, filename, max_chars=_YESTERDAY_MAX_CHARS):
             line = _compact_entry(stamp, body)
             if line:
                 lines.append(line)
-        try:
-            cap = int(max_chars)
-        except Exception:
-            cap = _YESTERDAY_MAX_CHARS
+        cap = _cap(max_chars, _YESTERDAY_MAX_CHARS)
 
         def assemble(selected, omitted):
             parts = [header]

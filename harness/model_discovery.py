@@ -716,7 +716,8 @@ def merge(rows: list[dict], sources: dict, *, registry_of, current=(None, None))
             new = {k: v for k, v in (meta or {}).items()
                    if k in ("tier", "cost", "cost_str", "features", "capability_profile",
                             "chat", "tools", "context_window", "context_window_source",
-                            "caching", "reasoning_effort", "modality", "good_for", "purpose")}
+                            "caching", "reasoning_effort", "modality", "good_for", "purpose",
+                            "latency")}
             if not is_ground:
                 new.update(key_present=True, selectable=True)
             new.update(id=m["id"], provider=provider, label=m.get("label") or m["id"],

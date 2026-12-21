@@ -266,10 +266,11 @@ def _history(records, n=30) -> list[dict]:
 
 def build(stable_every, dynamic, excluded, *, tools=None, records=(), context_window=0,
           ttl="1h", now=0.0, prefix_now=None, prefix_sent=None, volatile_tail=False,
-          provider="", model="", budgets=None) -> dict:
+          provider="", model="", budgets=None, caps=None) -> dict:
     """The whole anatomy. ``records`` are prompt-trace records, newest first.
     ``budgets`` ({layer id: bytes}, harness/prompt_budget.py) marks each row
-    with its budget and whether it is over it."""
+    with its budget and whether it is over it. ``caps`` (prompt_budget.load_caps)
+    puts the daily-log caps, in characters, on the daily_context row."""
     cal = calibration(records)
     ratio = cal["ratio"]
     layers = measure(stable_every, dynamic, set(excluded or ()))
@@ -277,6 +278,8 @@ def build(stable_every, dynamic, excluded, *, tools=None, records=(), context_wi
         row["est_tokens"] = _est(row["chars"], ratio)
         row["budget"] = (budgets or {}).get(row["id"])
         row["over"] = bool(row["budget"] and row["bytes"] and row["bytes"] > row["budget"])
+        if row["id"] == "daily_context" and caps is not None:
+            row["cap"] = {"today": caps.get("daily_today"), "yesterday": caps.get("daily_yesterday")}
     tools_text = json.dumps(tools or [], ensure_ascii=False, default=str) if tools else ""
     last = (records or [None])[0]
     conv_est = int((last or {}).get("messages_est_tokens") or 0)
