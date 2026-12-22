@@ -193,3 +193,85 @@ def journal_key(ext, conv):
     if ext == DISCORD_EXT:
         return conv
     return f"{ext}:{conv}"
+
+
+# ── the unified owner DM (one thread on every surface) ──────────────────────
+#
+# A paired Discord DM and the in-app Tower chat are ONE conversation: the
+# operator speaks to the same mind in both, so the DM's history, its pills and
+# its turns belong to 'tower'. A guild room (a different conv of the same
+# extension) stays a separate thread, and every other extension keeps its own
+# ``ext:conv`` key. These helpers are the one place that decides this.
+
+OWNER_CHANNEL = "tower"
+
+
+def owner_convs(owners, ext=DISCORD_EXT) -> set:
+    """The non-empty conversations of ``ext`` that belong to the owner.
+
+    The bound conversation (``owners.conv_for``), every bound row that carries a
+    ``conv``, and the DM-shaped ``dm:<sender>`` alias of those rows only. An
+    unbound ``owners.bind(EXT, "42")`` therefore names NOTHING: a sender alone is
+    not a conversation. Never raises; a missing/odd ``owners`` is an empty set.
+    """
+    out: set = set()
+    if owners is None:
+        return out
+    try:
+        conv = owners.conv_for(ext)
+    except Exception:
+        conv = None
+    if conv:
+        out.add(str(conv))
+    try:
+        rows = owners.bound(ext) or []
+    except Exception:
+        rows = []
+    for row in rows:
+        if not isinstance(row, dict) or not row.get("conv"):
+            continue
+        out.add(str(row.get("conv")))
+        sender = row.get("sender")
+        if sender is not None:
+            out.add(f"dm:{sender}")
+    return out
+
+
+def is_owner_dm(ext, conv, owners) -> bool:
+    """True iff ``conv`` is the owner's Discord DM, i.e. the Tower thread.
+
+    Only Discord unifies (its bound conv IS the operator's DM); any other
+    extension, a missing ``owners`` and an empty ``conv`` are never the DM.
+    """
+    if ext != DISCORD_EXT or owners is None or not conv:
+        return False
+    try:
+        return str(conv) in owner_convs(owners, DISCORD_EXT)
+    except Exception:
+        return False
+
+
+def owner_journal_key(ext, conv, owners=None) -> str:
+    """The journal/conversation key for an inbound turn.
+
+    'tower' for the unified owner DM, else the unchanged :func:`journal_key`
+    (so a guild room and every other extension keep their own history).
+    """
+    if is_owner_dm(ext, conv, owners):
+        return OWNER_CHANNEL
+    return journal_key(ext, conv)
+
+
+def owner_channel_aliases(data_root) -> set:
+    """Every journal channel name that belongs to the unified owner thread.
+
+    Always contains 'tower'; adds the bound Discord DM conversations. Read from
+    the mind's ``channels/owners.json`` under ``data_root``. Never raises.
+    """
+    aliases = {OWNER_CHANNEL}
+    try:
+        from .channel_owners import Owners
+        aliases |= owner_convs(Owners(data_root), DISCORD_EXT)
+    except Exception as exc:  # a broken/unreadable mind root is just 'tower'
+        log.debug("owner aliases unavailable for %r: %s", data_root, exc)
+    return aliases

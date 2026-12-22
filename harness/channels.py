@@ -27,6 +27,27 @@ log = logging.getLogger("aedelgard.channels")
 # explicit ``target=None`` (caller wants local-only delivery).
 _UNSET = object()
 
+# The one thread every surface of the owner's conversation is filed under.
+OWNER_CHANNEL = "tower"
+
+
+def _takes_kw(fn, name) -> bool:
+    """True when ``fn`` accepts ``name`` (or **kwargs). Duck-typed transports."""
+    import inspect
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(p.name == name or p.kind is p.VAR_KEYWORD for p in params)
+
+
+def _is_connected(ch) -> bool:
+    """True iff ``ch.connected()`` is truthy; a raising channel is not."""
+    try:
+        return bool(ch.connected())
+    except Exception:
+        return False
+
 
 @asynccontextmanager
 async def hub_activity(hub):
@@ -104,9 +125,17 @@ class ChannelHub:
         self._agent_getter = agent_getter
         self._channels: list = []
         self._default: str | None = None
+        self._loop = None
         # WHOSE MOVE, EVERYWHERE (SPEC_whose_move_everywhere.md): a callable ->
         # chip str appended to every outbound external text, or None for no chip.
         self.whose_move = None
+        # ONE QUESTION, EVERY SURFACE: the shared pill registry tells us when a
+        # group settles anywhere, so every connected surface can strike it out.
+        try:
+            from . import pill_sync
+            pill_sync.on_settled(self._on_pill_settled)
+        except Exception as e:
+            log.warning(f"pill_sync subscription failed: {e}")
 
     def _whose_move_chip(self):
         """The chip to append to an external text, or None. Never raises."""
@@ -160,22 +189,22 @@ class ChannelHub:
 
     def _target(self):
         """Pick ONE target: the default if set, registered and connected,
-        else the first connected channel in order."""
-        if self._default is not None:
-            for c in self._channels:
-                if getattr(c, "name", None) == self._default:
-                    try:
-                        if c.connected():
-                            return c
-                    except Exception:
-                        pass
-                    break
-        for c in self._channels:
-            try:
-                if c.connected():
-                    return c
-            except Exception:
-                continue
+        else the first connected channel in order.
+
+        A connected channel WITHOUT ``reads_pending`` wins first: a surface that
+        already draws every pending item (Edge) is a mirror, not the one
+        destination, so it is only chosen when nothing else is connected.
+        """
+        connected = [c for c in self._channels if _is_connected(c)]
+        preferred = [c for c in connected
+                     if not getattr(c, "reads_pending", False)]
+        for group in (preferred, connected):
+            if self._default is not None:
+                for c in group:
+                    if getattr(c, "name", None) == self._default:
+                        return c
+            if group:
+                return group[0]
         return None
 
     def _bound_target(self, name: str):
@@ -300,9 +329,20 @@ class ChannelHub:
                         "external_delivered": [],
                         "external_target": name,
                         "external_status": "failed"}
+        # ONE shared pill group for this wake: every surface gets the same id, so
+        # whichever surface the operator taps first retires the question
+        # everywhere. Only unsolicited routing (legacy ``_UNSET``) mints one; a
+        # bound or scoped delivery answers an existing id.
+        pgid = ""
+        shared = target is _UNSET and not scoped
+        if shared:
+            pgid = self._register_pills(text)
+            self._remember_loop()
         try:
             if scoped:
                 ok = await deliver_to(outbound, conversation)
+            elif pgid and _takes_kw(chosen.deliver, "pill_group_id"):
+                ok = await chosen.deliver(outbound, pill_group_id=pgid)
             else:
                 ok = await chosen.deliver(outbound)
         except asyncio.CancelledError:
@@ -312,10 +352,219 @@ class ChannelHub:
             log.warning(f"Channel {name or '?'} delivery failed: {e}")
             ok = False
         delivered = [name] if ok else []
+        if shared:
+            # 3-SURFACE FAN-OUT: a surface that already draws every pending item
+            # (reads_pending, e.g. Edge) gets the same wake instead of a second
+            # question of its own. An idle surface is skipped cleanly.
+            delivered.extend(await self._fan_out(outbound, chosen, pgid))
         return {"local_recorded": local_recorded,
                 "external_delivered": delivered,
                 "external_target": name,
                 "external_status": "delivered" if ok else "failed"}
+
+    # ── Shared pills & owner-turn mirroring ──────────────────────
+
+    def _remember_loop(self):
+        """Remember the running loop so a sync callback can reach it later."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return None
+        if not loop.is_closed():
+            self._loop = loop
+            return loop
+        return None
+
+    def _running_loop(self):
+        loop = self._remember_loop() or getattr(self, "_loop", None)
+        return loop if (loop is not None and not loop.is_closed()) else None
+
+    def _spawn(self, coro) -> bool:
+        """Schedule ``coro`` on the hub's loop; False (and closed) when none."""
+        loop = self._running_loop()
+        if loop is None:
+            try:
+                coro.close()
+            except Exception:
+                pass
+            return False
+        try:
+            asyncio.run_coroutine_threadsafe(coro, loop)
+            return True
+        except Exception as e:
+            log.warning(f"Could not schedule owner-turn work: {e}")
+            try:
+                coro.close()
+            except Exception:
+                pass
+            return False
+
+    def _register_pills(self, text) -> str:
+        """Open the shared pill group a wake's options ask for, or '' for none."""
+        from . import pill_sync, pills as _pills
+        try:
+            if not _pills.enabled():
+                return ""
+            _, opts = _pills.split(text)
+            if not opts:
+                return ""
+            return pill_sync.register_group(opts, channel=OWNER_CHANNEL)
+        except Exception as e:
+            log.warning(f"Shared pill group registration failed: {e}")
+            return ""
+
+    def _pending_channels(self) -> list:
+        """Connected surfaces that draw the shared pending registry themselves."""
+        return [c for c in self._channels
+                if getattr(c, "reads_pending", False) and _is_connected(c)]
+
+    async def _fan_out(self, outbound, chosen, pill_group_id="") -> list[str]:
+        """Deliver the same text to every OTHER connected pending surface."""
+        names = []
+        for c in self._pending_channels():
+            if c is chosen:
+                continue
+            deliver = getattr(c, "deliver", None)
+            if not callable(deliver):
+                continue
+            try:
+                if pill_group_id and _takes_kw(deliver, "pill_group_id"):
+                    ok = await deliver(outbound, pill_group_id=pill_group_id)
+                else:
+                    ok = await deliver(outbound)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.warning(f"Channel {getattr(c, 'name', None) or '?'} "
+                            f"fan-out failed: {e}")
+                ok = False
+            if ok:
+                names.append(getattr(c, "name", None))
+        return names
+
+    def _bump_pending_turns(self) -> None:
+        """Mark one finished turn on every pending surface (no text sent)."""
+        for c in self._pending_channels():
+            turns = getattr(getattr(c, "state", None), "turns", None)
+            begin = getattr(turns, "begin", None)
+            end = getattr(turns, "end", None)
+            if not callable(begin) or not callable(end):
+                continue
+            try:
+                end(begin())
+            except Exception as e:
+                log.warning(f"Channel {getattr(c, 'name', None) or '?'} turn "
+                            f"bump failed: {e}")
+
+    def _owner_turn_text(self, user_text, reply_text, origin_surface) -> str:
+        """The mirrored turn: what the operator said, then what the mind said.
+
+        Any trailing ``[[options: ...]]`` tag stays intact here so the outbound
+        channel host (``ChannelHost._send``) splits it into native buttons and
+        attaches ``pill_group_id``.
+        """
+        outbound = present(
+            reply_text, self._agent(), move=self._whose_move_chip()
+        ) if reply_text else ""
+        said = user_text or "[attachment]"
+        return (f"\U0001f4ac **You ({origin_surface.capitalize()}):** {said}"
+                + (f"\n\n{outbound}" if outbound else ""))
+
+    async def _deliver_owner_turn_text(self, text, pill_group_id="") -> bool:
+        """Mirror a finished owner turn onto the connected Discord surface."""
+        from .channel_migration import DISCORD_EXT
+        ch = self._bound_target(DISCORD_EXT)
+        if ch is None:
+            return False
+        deliver = getattr(ch, "deliver", None)
+        if not callable(deliver):
+            return False
+        try:
+            if pill_group_id and _takes_kw(deliver, "pill_group_id"):
+                return bool(await deliver(text, pill_group_id=pill_group_id))
+            return bool(await deliver(text))
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning(f"Owner-turn mirror delivery failed: {e}")
+            return False
+
+    async def mirror_owner_turn(self, user_text, reply_text, *,
+                                origin_surface, pill_group_id=None) -> str:
+        """Mirror one interactive owner turn onto the OTHER surfaces.
+
+        Returns the shared pill group id the turn carries ('' for none). A turn
+        that ran on Edge does not bump Edge's own turn list; a turn that ran on
+        Tower or Edge is drawn on Discord so the DM thread shows the whole
+        conversation.
+        """
+        self._remember_loop()
+        pgid = pill_group_id if pill_group_id is not None \
+            else self._register_pills(reply_text)
+        pgid = pgid or ""
+        if origin_surface != "edge":
+            self._bump_pending_turns()
+        if origin_surface in ("tower", "edge"):
+            text = self._owner_turn_text(user_text, reply_text, origin_surface)
+            await self._deliver_owner_turn_text(text, pgid)
+        return pgid
+
+    def on_external_owner_turn(self, user_text="", reply_text="", *,
+                               origin_surface="discord", pill_group_id=None):
+        """Sync callback for an owner turn that ran OUTSIDE the hub.
+
+        A Discord DM turn already reached the operator on its own surface, so it
+        is mirrored to Discord only when it came from Tower or Edge; every
+        surface that is not the origin gets a finished-turn mark. Never raises.
+        """
+        try:
+            pgid = pill_group_id if pill_group_id is not None \
+                else self._register_pills(reply_text)
+            pgid = pgid or ""
+            if origin_surface != "edge":
+                self._bump_pending_turns()
+            if origin_surface in ("tower", "edge"):
+                text = self._owner_turn_text(user_text, reply_text,
+                                             origin_surface)
+                self._spawn(self._deliver_owner_turn_text(text, pgid))
+            return pgid
+        except Exception as e:
+            log.warning(f"Owner-turn mirror failed: {e}")
+            return ""
+
+    # ── Pill settle notifications ────────────────────────────────
+
+    def _on_pill_settled(self, event) -> None:
+        """pill_sync listener: tell every connected surface a group closed."""
+        if not isinstance(event, dict):
+            return
+        try:
+            self._spawn(self._notify_pill_closed(dict(event)))
+        except Exception as e:
+            log.warning(f"pill_closed broadcast failed: {e}")
+
+    async def _notify_pill_closed(self, payload) -> list[str]:
+        """Notify every connected channel that a shared pill group settled."""
+        notified = []
+        for c in self._channels:
+            if not _is_connected(c):
+                continue
+            name = getattr(c, "name", None)
+            hook = getattr(c, "notify_pill_closed", None)
+            notify = getattr(c, "notify", None)
+            try:
+                if callable(hook):
+                    await hook(dict(payload))
+                elif callable(notify):
+                    await notify("pill_closed", dict(payload))
+                else:
+                    continue
+                notified.append(name)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.warning(f"Channel {name or '?'} pill_closed failed: {e}")
+        return notified
 
     # ── Broadcast ────────────────────────────────────────────────
 

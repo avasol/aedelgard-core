@@ -46,7 +46,7 @@ MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 TYPING_MAX_SECONDS = 7200
 
 # A pill's custom id, unchanged since the first version (docs/SPEC_convoy3.md S2).
-PILL_TEMPLATE = r"pill:(?P<index>\d+)"
+PILL_TEMPLATE = r"pill:(?:(?P<group>[A-Za-z0-9_-]+):)?(?P<index>\d+)"
 
 
 # ── pure helpers (tested) ────────────────────────────────────────────────────
@@ -210,15 +210,24 @@ def select_options(options) -> list[discord.SelectOption]:
     return out
 
 
-def pill_tap_params(conv, user_id, user_name, label, message_id) -> dict:
-    """The body-facing message params for a pill tap (all strings)."""
-    return {
+def pill_tap_params(conv, user_id, user_name, label, message_id,
+                    pill_group_id=None) -> dict:
+    """The body-facing message params for a pill tap (all strings).
+
+    Without a ``pill_group_id`` the payload is exactly the legacy five keys;
+    a synced pill group adds the group id so the body can settle the same
+    question across every surface.
+    """
+    params = {
         "conv": str(conv),
         "sender": str(user_id),
         "sender_name": str(user_name),
         "text": str(label),
         "message_id": str(message_id),
     }
+    if pill_group_id:
+        params["pill_group_id"] = str(pill_group_id)
+    return params
 
 
 def _pill_callback(view, label, on_tap, button):
@@ -240,13 +249,20 @@ def _pill_callback(view, label, on_tap, button):
     return callback
 
 
-def pill_view(options, on_tap) -> discord.ui.View:
-    """One button per label; a tap calls ``on_tap(interaction, label)``."""
+def pill_view(options, on_tap, pill_group_id=None) -> discord.ui.View:
+    """One button per label; a tap calls ``on_tap(interaction, label)``.
+
+    Legacy ids stay exactly ``pill:<index>``; a synced pill group carries its
+    id in the custom id (``pill:<group>:<index>``) so a tap on any surface can
+    be matched back to the one question.
+    """
     view = discord.ui.View(timeout=None)
+    prefix = f"pill:{pill_group_id}" if pill_group_id else "pill"
     buttons = []
     for index, label in enumerate(options):
         button = discord.ui.Button(
-            label=(str(label) if len(str(label)) <= 80 else str(label)[:79] + "\u2026"), custom_id=f"pill:{index}",
+            label=(str(label) if len(str(label)) <= 80 else str(label)[:79] + "\u2026"),
+            custom_id=f"{prefix}:{index}",
             style=discord.ButtonStyle.secondary)
         buttons.append((button, str(label)))
     for button, label in buttons:
@@ -321,7 +337,7 @@ else:  # pragma: no cover - the extension ships without discord.py
     PillButton = None
 
 
-def _pill_tap_handler(worker, conv):
+def _pill_tap_handler(worker, conv, pill_group_id=None):
     """Build the tap handler: notify the body the label as the user's words."""
     async def on_tap(interaction, label):
         user = getattr(interaction, "user", None)
@@ -332,6 +348,7 @@ def _pill_tap_handler(worker, conv):
             getattr(user, "display_name", "") or getattr(user, "name", ""),
             label,
             getattr(message, "id", ""),
+            pill_group_id=pill_group_id,
         ))
         try:
             worker._start_typing(conv)
@@ -370,6 +387,16 @@ async def handle_orphan_pill_tap(worker, interaction, custom_id) -> None:
     if label is None:
         return
 
+    # A grouped custom id still names the pill group the tap belongs to, so
+    # the body can settle that one question across every surface.
+    pill_group_id = None
+    try:
+        match = re.fullmatch(PILL_TEMPLATE, str(custom_id or ""))
+        if match is not None:
+            pill_group_id = match.group("group")
+    except Exception:
+        pill_group_id = None
+
     try:
         view = _orphan_pill_view(getattr(interaction, "message", None), custom_id)
         await interaction.response.edit_message(view=view)
@@ -377,7 +404,8 @@ async def handle_orphan_pill_tap(worker, interaction, custom_id) -> None:
         log.warning("could not disable orphaned pill buttons")
 
     try:
-        handler = _pill_tap_handler(worker, str(interaction.channel_id))
+        handler = _pill_tap_handler(worker, str(interaction.channel_id),
+                                    pill_group_id=pill_group_id)
         await handler(interaction, label)
     except Exception:
         log.exception("orphan pill tap failed")
@@ -928,8 +956,13 @@ class DiscordWorker:
         attachments = params.get("attachments")
         reply_to = params.get("reply_to")
         options = params.get("options")
+        pill_group_id = params.get("pill_group_id")
         try:
-            if options:
+            if options and pill_group_id:
+                self._submit(self._deliver(conv, text, attachments,
+                                           reply_to=reply_to, options=options,
+                                           pill_group_id=pill_group_id))
+            elif options:
                 self._submit(self._deliver(conv, text, attachments,
                                            reply_to=reply_to, options=options))
             else:
@@ -941,7 +974,7 @@ class DiscordWorker:
             return {"ok": False}
 
     async def _deliver(self, conv, text, attachments=None, reply_to=None,
-                       options=None):
+                       options=None, pill_group_id=None):
         DiscordWorker._maybe_stop_typing(self, conv)
         channel = await self._resolve_channel(conv)
         files, notes = files_from_attachments(
@@ -983,7 +1016,8 @@ class DiscordWorker:
             reference = discord.MessageReference(
                 message_id=int(rid), channel_id=getattr(channel, "id", None),
                 fail_if_not_exists=False)
-        view = pill_view(options, _pill_tap_handler(self, conv)) if options else None
+        view = (pill_view(options, _pill_tap_handler(self, conv, pill_group_id),
+                          pill_group_id=pill_group_id) if options else None)
         for i, chunk in enumerate(chunks):
             last = i == len(chunks) - 1
             files_arg = discord_files if last else None
@@ -1011,6 +1045,14 @@ class DiscordWorker:
                     self.__dict__.setdefault("_live_pill_ids", set()).add(message.id)
                 except Exception:
                     log.warning("could not record a live pill message")
+                if pill_group_id:
+                    try:
+                        # A synced group keeps its Discord message so a
+                        # settle elsewhere (pill_closed) can retire the view.
+                        self.__dict__.setdefault(
+                            "_pill_groups", {})[str(pill_group_id)] = message
+                    except Exception:
+                        log.warning("could not record a pill group's message")
 
     def ask_approval(self, params):
         try:
@@ -1125,6 +1167,50 @@ class DiscordWorker:
                 view=None)
         except Exception:
             log.exception("could not close approval message")
+
+    def pill_closed(self, params):
+        try:
+            self._submit(self._pill_closed(params))
+        except Exception:
+            log.exception("pill_closed failed")
+
+    async def _pill_closed(self, params):
+        """Retire a synced pill group's Discord view (settled ANY surface).
+
+        The body owns the question; this only forgets the buttons. A settle
+        with a concrete choice made elsewhere is noted on the message so the
+        channel history stays honest about what was decided.
+        """
+        group_key = str(params.get("id") or "")
+        groups = self.__dict__.get("_pill_groups", {})
+        message = groups.pop(group_key, None) if group_key else None
+        if message is None:
+            return
+        try:
+            self.__dict__.get("_live_pill_ids", set()).discard(
+                getattr(message, "id", None))
+        except Exception:
+            log.warning("could not forget a closed pill message")
+        try:
+            pill_msgs = self.__dict__.get("_pill_msgs", {})
+            for conv_key, held in list(pill_msgs.items()):
+                if held is message:
+                    pill_msgs.pop(conv_key, None)
+        except Exception:
+            log.warning("could not clear a closed pill message")
+        choice = params.get("choice")
+        surface = params.get("surface")
+        try:
+            if params.get("outcome") == "chosen" and choice and surface \
+                    and surface != "discord":
+                await message.edit(
+                    content=(message.content or "") +
+                    f"\n_\u2713 {choice} \u00b7 via {surface}_",
+                    view=None)
+            else:
+                await message.edit(view=None)
+        except Exception:
+            log.exception("could not close a pill message")
 
     def ask_choice(self, params):
         try:
@@ -1271,6 +1357,11 @@ def main():
     def approval_closed(params):
         if worker is not None:
             worker.approval_closed(params)
+
+    @srv.on("pill_closed")
+    def pill_closed(params):
+        if worker is not None:
+            worker.pill_closed(params)
 
     @srv.on("ask_choice")
     def ask_choice(params):

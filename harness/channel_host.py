@@ -23,7 +23,7 @@ from . import ui_approval
 from . import pills
 from . import livery_deliver
 from .channel_owners import InboundRouter
-from .channel_migration import DISCORD_EXT
+from .channel_migration import DISCORD_EXT, owner_journal_key
 
 log = logging.getLogger("aedelgard.channels")
 
@@ -41,7 +41,7 @@ class ProcessChannel:
     def __init__(self, name, cmd, env, cwd, owners, respond, command=None,
                  mind_name="", commands=None, inbox=None, approval_timeout=None,
                  backoff=(5, 30, 120, 600), media=None, whose_move=None,
-              stderr_log=None):
+              stderr_log=None, on_owner_turn=None):
         self.name = name
         self.stderr_log = stderr_log
         self.cmd = list(cmd)
@@ -75,7 +75,7 @@ class ProcessChannel:
         self._router = InboundRouter(
             name, owners, self._wrap_respond(respond), send=self._send, command=command,
             mind_name=mind_name, inbox=inbox, ask_choice=self._ask_choice,
-            media=media, whose_move=whose_move)
+            media=media, whose_move=whose_move, on_owner_turn=on_owner_turn)
 
     def _conv_from_journal_key(self, key):
         if not isinstance(key, str):
@@ -423,6 +423,9 @@ class ProcessChannel:
         conv = params.get("conv") if isinstance(params, dict) else None
         if not isinstance(conv, str):
             conv = None
+        # The unified owner DM serialises on 'tower': a DM and a Tower turn are
+        # one conversation and must never interleave.
+        conv = owner_journal_key(self.name, conv, self.owners)
         lock = self._conv_locks.get(conv)
         if lock is None:
             lock = asyncio.Lock()
@@ -453,7 +456,8 @@ class ProcessChannel:
             self._last_error = params.get("error")
 
     # ── outbound ─────────────────────────────────────────────────────────
-    async def _send(self, conv, text, attachments=None, reply_to=None):
+    async def _send(self, conv, text, attachments=None, reply_to=None,
+                    pill_group_id=None):
         try:
             options = []
             if pills.enabled():
@@ -478,16 +482,31 @@ class ProcessChannel:
                 params["reply_to"] = reply_to
             if options:
                 params["options"] = options
+            # Only ever present when there IS a shared group: an exact-dict
+            # transport test must see today's params for today's messages.
+            if pill_group_id:
+                params["pill_group_id"] = pill_group_id
             result = await self.request("deliver", params)
             return bool(result.get("ok"))
         except Exception:
             return False
 
-    async def deliver(self, text):
+    async def deliver(self, text, pill_group_id=None):
         conv = self.owners.conv_for(self.name)
         if conv is None:
             return False
-        return await self._send(conv, text)
+        return await self._send(conv, text, pill_group_id=pill_group_id)
+
+    async def notify_pill_closed(self, payload):
+        """Tell the surface a shared pill group settled somewhere (any surface).
+
+        The card it drew must be struck out, whichever surface the operator
+        tapped, so a second tap never answers the same question twice.
+        """
+        try:
+            await self.notify("pill_closed", payload)
+        except Exception as exc:
+            log.warning(f"Channel {self.name} pill_closed notify failed: {exc}")
 
     async def _safe_notify_closed(self, approval_id, outcome, surface=None):
         params = {"id": approval_id, "outcome": outcome}

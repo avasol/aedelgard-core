@@ -11,6 +11,10 @@ from pathlib import Path
 from concurrent.futures import TimeoutError as FuturesTimeout
 from harness.response_status import present, present_body, status_of, status_known, Reply
 from harness import aedelsten, drone_service, local_mind, model_discovery, word_route
+from harness import pill_sync
+from tower.pill_sync_routes import (already_settled, claim_or_settle_inbound,
+                                    finish_owner_turn, finish_owner_turn_sync,
+                                    owner_aliases)
 from flask import Flask, render_template, request, jsonify, Response
 
 log = logging.getLogger("aedelgard.tower")
@@ -336,6 +340,10 @@ def create_tower(agent, scheduler=None) -> Flask:
         images = data.get("images") or []
         if not message and not images:
             return jsonify({"error": "Empty message"}), 400
+        pill_group_id = str((data or {}).get("pill_group_id") or "").strip()
+        claimed = claim_or_settle_inbound(message, pill_group_id, surface="tower")
+        if already_settled(claimed):
+            return jsonify({"already_settled": True, "settled": claimed}), 200
         content, img_err = _build_content(message, images)
         if img_err:
             return jsonify({"error": img_err}), 400
@@ -351,7 +359,12 @@ def create_tower(agent, scheduler=None) -> Flask:
                 # 5 min: a heavy first turn (long letter + full memory/palace load
                 # on a fresh body) can legitimately exceed 2 min on a big model.
                 response = future.result(timeout=300)
-                return jsonify({"response": str(response), "display_response": present(response), "status": status_of(response), "usage": getattr(agent, "last_usage", {}) or {}, "media": _public_media(agent)})
+                gid = finish_owner_turn_sync(
+                    agent, scheduler, message, str(response), origin_surface="tower")
+                body = {"response": str(response), "display_response": present(response), "status": status_of(response), "usage": getattr(agent, "last_usage", {}) or {}, "media": _public_media(agent)}
+                if gid:
+                    body["pill_group_id"] = gid
+                return jsonify(body)
             except FuturesTimeout:
                 # Don't drop the connection (-> browser 'Failed to fetch'); the
                 # mind is still thinking. Tell the user honestly so they can wait
@@ -389,7 +402,12 @@ def create_tower(agent, scheduler=None) -> Flask:
                 response = loop.run_until_complete(
                     agent.respond(content, channel_id="tower")
                 )
-                return jsonify({"response": str(response), "display_response": present(response), "status": status_of(response), "usage": getattr(agent, "last_usage", {}) or {}, "media": _public_media(agent)})
+                gid = finish_owner_turn_sync(
+                    agent, scheduler, message, str(response), origin_surface="tower")
+                body = {"response": str(response), "display_response": present(response), "status": status_of(response), "usage": getattr(agent, "last_usage", {}) or {}, "media": _public_media(agent)}
+                if gid:
+                    body["pill_group_id"] = gid
+                return jsonify(body)
             except Exception as e:
                 from harness.error_humanizer import is_terminal_auth
                 if is_terminal_auth(e):
@@ -446,6 +464,11 @@ def create_tower(agent, scheduler=None) -> Flask:
         images = data.get("images") or []
         if not message and not images:
             return jsonify({"error": "Empty message"}), 400
+        pill_group_id = str((data or {}).get("pill_group_id") or "").strip()
+        claimed = claim_or_settle_inbound(message, pill_group_id, surface="tower")
+        if already_settled(claimed):
+            # $0.00 duplicate tap: another surface already answered this group.
+            return jsonify({"already_settled": True, "settled": claimed}), 200
         content, img_err = _build_content(message, images)
         if img_err:
             return jsonify({"error": img_err}), 400
@@ -470,11 +493,14 @@ def create_tower(agent, scheduler=None) -> Flask:
             try:
                 text = await agent.respond(content, channel_id="tower",
                                            progress=_progress, turn_id=turn_id)
+                gid = await finish_owner_turn(agent, scheduler, message, str(text),
+                                              origin_surface="tower")
                 q.put({"type": "done", "text": str(text), "display_text": present(text),
                         "display_body": present_body(text), "status": status_of(text),
                         "status_known": status_known(text), "actions": _done_actions(agent, turn_id),
                        "usage": getattr(agent, "last_usage", {}) or {},
-                       "media": _public_media(agent)})
+                       "media": _public_media(agent),
+                       **({"pill_group_id": gid} if gid else {})})
             except Exception as e:
                 from harness.error_humanizer import is_terminal_auth, humanize_anthropic_error
                 if is_terminal_auth(e):
@@ -520,10 +546,13 @@ def create_tower(agent, scheduler=None) -> Flask:
         """THE HONEST ASKING: list every waiting red-tier gate so a reloaded
         chat page can re-render cards it never saw."""
         from harness import ui_approval
-        if request.args.get("include_closed"):
-            return jsonify({"pending": ui_approval.pending(),
-                            "closed": ui_approval.closed()})
-        return jsonify({"pending": ui_approval.pending()})
+        want_closed = bool(request.args.get("include_closed"))
+        body = {"pending": ui_approval.pending()}
+        if want_closed:
+            body["closed"] = ui_approval.closed()
+        if want_closed or request.args.get("include_pills"):
+            body["pills"] = pill_sync.state_view("tower")
+        return jsonify(body)
 
     @app.route("/api/approval/<approval_id>", methods=["POST"])
     def api_approval(approval_id):
@@ -752,6 +781,9 @@ def create_tower(agent, scheduler=None) -> Flask:
         import json as _json
         from datetime import datetime as _datetime, timezone as _tz, timedelta as _td
         channel = request.args.get("channel", "tower")
+        # ONE OPERATOR, ONE HISTORY: on the tower channel the operator's own
+        # Discord DM conversation (and its aliases) belong to this thread too.
+        wanted = owner_aliases(_data_root()) if channel == "tower" else {channel}
         items = []
         # Journal files are named by UTC date (journal.append uses datetime.now(UTC)).
         # Use UTC here so the history endpoint reads the same files on any timezone.
@@ -761,7 +793,7 @@ def create_tower(agent, scheduler=None) -> Flask:
         items.sort(key=lambda i: i.get("ts", ""))
         history = []
         for it in items:
-            if it.get("channel") != channel:
+            if it.get("channel") not in wanted:
                 continue
             role = it.get("role")
             if role == "event":
@@ -819,7 +851,16 @@ def create_tower(agent, scheduler=None) -> Flask:
                     h["media"] = _media.public_list(
                         [_media.get(mem, i) for i in mids])
             history.append(h)
-        return jsonify({"history": history})
+        pills_state = pill_sync.state_view(channel)
+        active_id = (pills_state.get("active") or {}).get("id")
+        if active_id:
+            # The live question belongs to the newest assistant bubble, so the
+            # window can tag its buttons with the group a tap must claim.
+            for row in reversed(history):
+                if row.get("role") == "assistant":
+                    row["pill_group_id"] = active_id
+                    break
+        return jsonify({"history": history, "pills": pills_state})
 
     @app.route("/api/media/settings", methods=["GET", "POST"])
     def api_media_settings():
@@ -976,6 +1017,9 @@ def create_tower(agent, scheduler=None) -> Flask:
         data = request.get_json(silent=True) or {}
         channel = data.get("channel", "tower")
         agent.clear_history(channel)
+        if channel == "tower":
+            # A cleared thread retires the question it was still asking.
+            pill_sync.settle_for_freeform("tower", surface="tower")
         return jsonify({"status": "ok"})
 
     @app.route("/api/compress", methods=["POST"])

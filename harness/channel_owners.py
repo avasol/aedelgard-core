@@ -411,7 +411,8 @@ class InboundRouter:
     """Turns channel notifications into prompts, replies and notes."""
 
     def __init__(self, ext, owners, respond, send, command=None, mind_name="",
-                 inbox=None, ask_choice=None, media=None, whose_move=None):
+                 inbox=None, ask_choice=None, media=None, whose_move=None,
+                 on_owner_turn=None):
         self.ext = ext
         self.owners = owners
         self.respond = respond
@@ -422,7 +423,64 @@ class InboundRouter:
         self.ask_choice = ask_choice
         self.media = media
         self.whose_move = whose_move
+        # Told about every unified owner-DM turn so the hub can mirror it onto
+        # every other surface (the DM has no surface of its own to draw it on).
+        self.on_owner_turn = on_owner_turn
         self._send_takes_reply_to = _accepts_kw(send, "reply_to")
+        self._send_takes_pill_group_id = _accepts_kw(send, "pill_group_id")
+
+    def _journal_key(self, conv) -> str:
+        """'tower' for the unified owner DM, else the extension's own key."""
+        return channel_migration.owner_journal_key(self.ext, conv, self.owners)
+
+    def _is_owner_dm(self, conv) -> bool:
+        return channel_migration.is_owner_dm(self.ext, conv, self.owners)
+
+    def _claim_or_drop(self, params, text):
+        """Answer a tapped pill first; False means "already answered, stop".
+
+        A tap arriving from this surface carries the shared ``pill_group_id`` of
+        the question it answers. The first tap on ANY surface wins the group, so
+        a racing duplicate is retired here for $0.00 — no respond, no send.
+        """
+        gid = params.get("pill_group_id")
+        if not gid:
+            return True
+        from . import pill_sync
+        try:
+            res = pill_sync.claim(gid, choice=text, surface="discord")
+        except Exception as exc:
+            log.warning(f"pill claim failed: {exc}")
+            return True
+        return bool(res.get("accepted"))
+
+    def _open_group(self, reply) -> str:
+        """The shared pill group this reply opens on 'tower', or '' for none."""
+        from . import pills, pill_sync
+        if not pills.enabled():
+            return ""
+        try:
+            _, opts = pills.split(reply or "")
+        except Exception:
+            return ""
+        if not opts:
+            return ""
+        try:
+            return pill_sync.register_group(opts, channel="tower")
+        except Exception as exc:
+            log.warning(f"pill group registration failed: {exc}")
+            return ""
+
+    def _tell_owner_turn(self, user_text, reply_text, pill_group_id) -> None:
+        """Mirror this DM turn onto the other surfaces; never breaks the turn."""
+        fn = self.on_owner_turn
+        if not callable(fn):
+            return
+        try:
+            fn(user_text=user_text, reply_text=reply_text,
+               origin_surface="discord", pill_group_id=pill_group_id)
+        except Exception as exc:
+            log.warning(f"owner-turn mirror failed: {exc}")
 
     def _reply_to(self, params):
         """The inbound message id this turn answers (SPEC_reply_threading)."""
@@ -562,7 +620,22 @@ class InboundRouter:
             if not content:
                 return
 
-            reply = await self.respond(content, channel_migration.journal_key(self.ext, conv))
+            # A tap that already won on another surface retires here for $0.00.
+            if not self._claim_or_drop(params, joined):
+                return
+
+            owner_dm = self._is_owner_dm(conv)
+            if owner_dm and not params.get("pill_group_id"):
+                from . import pill_sync
+                pill_sync.settle_for_freeform("tower", surface="discord")
+
+            jkey = self._journal_key(conv)
+            if owner_dm:
+                from . import channel_models
+                with channel_models.owner_surface_scope(conv):
+                    reply = await self.respond(content, jkey)
+            else:
+                reply = await self.respond(content, jkey)
             if not reply or not str(reply).strip():
                 text = present("(nothing to add — acknowledged.)",
                                move=self._move_chip())
@@ -571,7 +644,7 @@ class InboundRouter:
             attachments = []
             if self.media:
                 try:
-                    records = self.media(channel_migration.journal_key(self.ext, conv))
+                    records = self.media(jkey)
                 except Exception:
                     records = []
                 extras = []
@@ -596,13 +669,20 @@ class InboundRouter:
                     })
                 if extras:
                     text += "\nNot attached (limit 8): " + ", ".join(extras)
+            out_pgid = self._open_group(reply) if owner_dm else ""
+            kwargs = {}
+            if out_pgid and self._send_takes_pill_group_id:
+                kwargs["pill_group_id"] = out_pgid
             reply_to = self._reply_to(params)
             if reply_to is not None:
-                await self.send(conv, text, attachments or None, reply_to=reply_to)
+                await self.send(conv, text, attachments or None,
+                                reply_to=reply_to, **kwargs)
             elif attachments:
-                await self.send(conv, text, attachments)
+                await self.send(conv, text, attachments, **kwargs)
             else:
-                await self.send(conv, text)
+                await self.send(conv, text, **kwargs)
+            if owner_dm:
+                self._tell_owner_turn(joined, reply or "", out_pgid)
         except Exception as exc:
             log.warning(f"Channel inbound message failed: {type(exc).__name__}: {exc!r}")
             # Never fail silently: the user's turn would just vanish. Best-effort
@@ -640,7 +720,7 @@ class InboundRouter:
                                       "(4,000 characters at most).")
                 return
             result = await self.command(params.get("name"), conv,
-                                        channel_migration.journal_key(self.ext, conv), args)
+                                        self._journal_key(conv), args)
             if isinstance(result, dict):
                 if result.get("kind") == "choice" and self.ask_choice is not None:
                     await self.ask_choice(conv, result.get("question", ""),
