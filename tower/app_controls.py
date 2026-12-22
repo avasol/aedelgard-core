@@ -242,6 +242,22 @@ def register_scheduler(app, scheduler):
         scheduler.set_heartbeat(**req)
         return jsonify(scheduler.get_status())
 
+    @app.route("/api/scheduler/routine", methods=["POST"])
+    def api_scheduler_routine():
+        """{name: "morning"|"goodnight", enabled: bool}: switch a routine's turn."""
+        if not scheduler:
+            return jsonify({"error": "Scheduler not available"}), 503
+        from harness import routine_switches
+        data = request.get_json(silent=True) or {}
+        root = scheduler._routines_root()
+        if not isinstance(data.get("enabled"), bool) or root is None:
+            return jsonify({"error": "enabled must be true or false"}), 400
+        try:
+            routine_switches.save(root, data.get("name"), data["enabled"])
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        return jsonify(scheduler.get_status())
+
     @app.route("/api/scheduler/wake", methods=["POST"])
     def api_scheduler_wake():
         """Arm (or disarm) a single restart-surviving one-shot wake.

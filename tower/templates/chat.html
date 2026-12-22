@@ -946,7 +946,52 @@ body.maya-shell #missionModeLink{display:none !important}</style>
   }
   if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded',_initThinkToggle); }
   else { _initThinkToggle(); }
-  var renderedCount = 0;     // messages currently painted (drives the live poll)
+  var renderedCount = 0;     // last server history length (fallback bound only)
+   // THE HISTORY CURSOR (ID-keyed): the server serves a ROLLING 14-UTC-day window
+   // and slash commands write zero rows, so a bare count is a liar — at 00:00 UTC
+   // day −14 ages out, the length SHRINKS, and a `length > renderedCount` gate
+   // freezes; an optimistic bubble that never became a row inflates the count and
+   // swallows the next real push. So the cursor is the IDENTITY of the last server
+   // item we reconciled, with its timestamp as a tie-breaker when the window rolls.
+   var lastSeenHistoryKey = null;   // identity of the last reconciled server item
+   var lastSeenHistoryTs = null;
+   // The optimistic user bubble of the turn we are sending right now. Pre-existing
+   // unseen messages discovered afterwards belong ABOVE it (chronologically),
+   // never below the reply we already painted.
+   var pendingTurnUserMsg = null;
+   function historyItemKey(h){
+     if(h && h.id != null && h.id !== '') return 'id:'+String(h.id);
+     return 'sig:'+((h&&h.role)||'')+'|'+String((h&&h.ts)||'')+'|'
+       +String((h&&(h.turn||h.turn_id))||'')+'|'
+       +String((h&&(h.text||h.display_text))||'');
+   }
+   // The cursor always follows SERVER truth — even items a stream already painted
+   // or that we deliberately skipped — so reconciliation never re-walks them.
+   function updateHistoryCursor(items){
+     items=items||[];
+     renderedCount = items.length;
+     if(!items.length){ lastSeenHistoryKey = null; lastSeenHistoryTs = null; return; }
+     lastSeenHistoryKey = historyItemKey(items[items.length-1]);
+     for(var i=items.length-1;i>=0;i--){
+       if(items[i] && items[i].ts){ lastSeenHistoryTs = String(items[i].ts); break; }
+     }
+   }
+   // Where does the unseen tail begin? Primary: find the item we last reconciled by
+   // identity. Fallback (that item aged out of the 14-day window): if the window
+   // itself moved on (its first ts is newer than our mark) everything is unseen;
+   // otherwise resume at the old count, bounded by the current length.
+   function unseenStartIndex(items){
+     if(!items || !items.length || lastSeenHistoryKey === null) return 0;
+     for(var i=items.length-1;i>=0;i--){
+       if(historyItemKey(items[i]) === lastSeenHistoryKey) return i + 1;
+     }
+     var firstTs = null;
+     for(var j=0;j<items.length;j++){
+       if(items[j] && items[j].ts){ firstTs = String(items[j].ts); break; }
+     }
+     if(lastSeenHistoryTs && firstTs && firstTs > lastSeenHistoryTs) return 0;
+     return Math.min(renderedCount, items.length);
+   }
   // THE PAINTED-TURN LEDGER: turns whose final a live stream already painted into
   // the thread. History reconciliation must skip THEIR items — else a discovered
   // reply (or a send final) shows up a second time when /api/history catches up —
@@ -1102,7 +1147,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       if(currentTurn && currentTurn!==turnId) return true;
       return false;
     }
-  function finish(){ busy=false; currentTurn=null; setHaltMode(false); refresh(); dropBubble('weave');dropBubble('act');dropBubble('mirror');dropBubble('reconnect');dropBubble('stall');dropBubble('quiet'); $scroll.scrollTop=$scroll.scrollHeight; setTimeout(function(){$wmBar.classList.remove('visible');},2200); if(window.AeHold)AeHold.sync(); }
+  function finish(){ busy=false; currentTurn=null; pendingTurnUserMsg=null; setHaltMode(false); refresh(); dropBubble('weave');dropBubble('act');dropBubble('mirror');dropBubble('reconnect');dropBubble('stall');dropBubble('quiet'); $scroll.scrollTop=$scroll.scrollHeight; setTimeout(function(){$wmBar.classList.remove('visible');},2200); if(window.AeHold)AeHold.sync(); }
   // Each DISCOVERED turn owns its OWN assistant bubble — a later reply never
   // overwrites an earlier message, and a page with no messages yet still shows
   // the reply. The initial live turn and every wake-discovered turn render
@@ -1304,7 +1349,13 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     fetch('/api/chat/active').then(function(r){return r.json();}).then(function(d){
       if(gen!==sendGeneration) return;   // a newer send superseded this wake
       if(busy && !(d && d.alive && d.turn_id)){
-        busy=false; currentTurn=null; setHaltMode(false);
+        busy=false; currentTurn=null; pendingTurnUserMsg=null; setHaltMode(false);
+        loadHistory(false);
+      }
+      else if(!busy && !(d && d.alive && d.turn_id)){
+        // an IDLE tab that was backgrounded has just as surely missed pushes
+        // (scheduler wakes, bell): nothing is in flight, so sync at once instead
+        // of waiting for the throttled 5s poll to catch up.
         loadHistory(false);
       }
       // reconcile in BOTH directions: adopt a live turn, or close streams
@@ -1651,8 +1702,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       + ' Briefly surface what you recall: open threads, recent decisions, active state.'
       + ' Keep it to 3-5 lines.';
     if(busy) return;
-    addMsg('user','<p style="color:var(--muted);font-size:12px">🧭 switched to \u201c'+name+'\u201d \u2014 recalling\u2026</p>');
-    renderedCount+=1;
+    pendingTurnUserMsg=_msgRow(addMsg('user','<p style="color:var(--muted);font-size:12px">🧭 switched to \u201c'+name+'\u201d \u2014 recalling\u2026</p>'));
     var bodyEl=addMsg('assistant','');
     var finalEl=document.createElement('div'); finalEl.innerHTML='<span class="cursor"></span>';
     bodyEl.appendChild(finalEl);
@@ -1673,7 +1723,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         var rd2=await r2.json();
         if(recallGen!==sendGeneration) return;   // a newer send superseded this recall
         finalEl.innerHTML=md(rd2.display_response||rd2.response||('(no recall)'));
-          syncRenderedCount();
+        syncRenderedCount().then(function(){ if(recallGen===sendGeneration) pendingTurnUserMsg=null; });
         busy=false; currentTurn=null; refresh(); dropBubble('act'); $scroll.scrollTop=$scroll.scrollHeight;
         return;
       }
@@ -1692,7 +1742,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
             src.close(); if(streamCurrent(turn,src,recallGen)) closeTurnStream(turn);
             finalEl.innerHTML=md(buf||(e.text||''));
             markStreamedTurn(turn);
-            syncRenderedCount(turn);
+            syncRenderedCount(turn).then(function(){ if(recallGen===sendGeneration) pendingTurnUserMsg=null; });
             busy=false; currentTurn=null; refresh(); dropBubble('act'); $scroll.scrollTop=$scroll.scrollHeight;
           }
         }catch(ex){}
@@ -1702,12 +1752,12 @@ body.maya-shell #missionModeLink{display:none !important}</style>
         if(!streamCurrent(turn,src,recallGen)) return;   // stale/closed stream owns nothing
         src.close(); closeTurnStream(turn);
         markStreamedTurn(turn);
-        syncRenderedCount(turn);
+        syncRenderedCount(turn).then(function(){ if(recallGen===sendGeneration) pendingTurnUserMsg=null; });
         busy=false; currentTurn=null; refresh(); dropBubble('act');
       };
     }catch(ex){
       if(recallGen!==sendGeneration) return;   // stale failure — a newer send owns the turn
-      busy=false; currentTurn=null; refresh(); dropBubble('act');
+      busy=false; currentTurn=null; pendingTurnUserMsg=null; refresh(); dropBubble('act');
     }
   }
 
@@ -2256,7 +2306,13 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     if(ev.key==='Escape'||ev.keyCode===27) closeMsgMenus();
   });
 
-  function addMsg(role, initialHtml, ts){
+  // The .msg row that owns a body element returned by addMsg().
+   function _msgRow(bodyEl){
+     if(!bodyEl) return null;
+     if(bodyEl.closest) return bodyEl.closest('.msg');
+     return bodyEl.parentNode || null;
+   }
+   function addMsg(role, initialHtml, ts, beforeEl){
     // R2 — painting a user message retires every ready-to-click pill container,
     // so a history that ends on the user's turn never shows a stale reply's buttons.
     if(role==='user'){
@@ -2304,7 +2360,10 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       openMsgMenu(m);
     });
     m.appendChild(more);
-    $thread.appendChild(m);
+    // A pre-existing-but-unseen message discovered after an optimistic send
+   // belongs ABOVE that pending bubble (chronological truth), not below it.
+   if(beforeEl && beforeEl.parentNode === $thread){ $thread.insertBefore(m, beforeEl); }
+   else { $thread.appendChild(m); }
     $scroll.scrollTop=$scroll.scrollHeight;
     return body;
   }
@@ -2581,17 +2640,19 @@ body.maya-shell #missionModeLink{display:none !important}</style>
   }
 
   // ── history: paint what the mind already holds; keep painting as it grows ──
-  function paintItem(h){
+  function paintItem(h, beforeEl){
     if(h.role==='trim'){
       var n=parseInt(h.text,10)||0;
       var sep=document.createElement('div');sep.className='trim-marker';
       sep.textContent=n+' earlier message'+(n!==1?'s':'')+' left the window';
+      if(beforeEl && beforeEl.parentNode===$thread){ $thread.insertBefore(sep, beforeEl); $scroll.scrollTop=$scroll.scrollHeight; return; }
       $thread.appendChild(sep);$scroll.scrollTop=$scroll.scrollHeight;
       return;
     }
     if(h.role==='rollover'){
       var sep=document.createElement('div');sep.className='trim-marker';
-      sep.textContent='Fresh context to save cost — nothing is lost: the full history stays in the journal and the palace.';
+      sep.textContent='Fresh context to save cost \u2014 nothing is lost: the full history stays in the journal and the palace.';
+      if(beforeEl && beforeEl.parentNode===$thread){ $thread.insertBefore(sep, beforeEl); $scroll.scrollTop=$scroll.scrollHeight; return; }
       $thread.appendChild(sep);$scroll.scrollTop=$scroll.scrollHeight;
       return;
     }
@@ -2599,27 +2660,30 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       ? ((h.display_body!=null?h.display_body:(h.display_text||h.text))||'')
       : ((h.display_text||h.text)||'');
      var _parsed=(h.role==='assistant')?parsePills(_raw):{text:_raw,options:[]};
-     var el=addMsg((h.role==='user'&&h.origin==='system')?'system':h.role, md(_parsed.text), h.ts);
+     var el=addMsg((h.role==='user'&&h.origin==='system')?'system':h.role, md(_parsed.text), h.ts, beforeEl);
       if(h.turn){ var _hm=el.closest?el.closest('.msg'):el.parentNode; if(_hm)_hm.setAttribute('data-turn',h.turn); }
      var _strip=null;
      if(h.role==='assistant'){
        _strip=addTurnStrip(el,{turn:h.turn,actions:(h.turn&&cascadeCounts[h.turn])||0,
                                known:!!h.status,status:h.status});
        if(h.turn&&window.AeRemembered) window.AeRemembered.attach(el, h.turn);
-       renderPills(_parsed.options, el);
+       if(!beforeEl) renderPills(_parsed.options, el);   // an older, out-of-order insert must not offer stale buttons
      }
     if(h.role==='assistant'&&h.media) renderMedia(h.media,el);
     if(h.role==='assistant'&&!_strip&&h.turn&&cascadeCounts[h.turn])
       addCascadeAffordance(el,h.turn,cascadeCounts[h.turn]);
   }
-  function paintHistory(items){
+  function paintHistory(items, startIdx){
+     var start = (startIdx === undefined) ? unseenStartIndex(items) : startIdx;
+     // Everything discovered after an optimistic send lands ABOVE that bubble.
+     var beforeEl = (pendingTurnUserMsg && pendingTurnUserMsg.parentNode === $thread) ? pendingTurnUserMsg : null;
     // WALK, never slice+advance: a streamed final we skip must not swallow an
     // unrelated notice that landed after it in the same history batch.
-    for(var i=renderedCount;i<items.length;i++){
+    for(var i=start;i<items.length;i++){
       if(isStreamedTurn(items[i])) continue;
-      paintItem(items[i]);
+      paintItem(items[i], beforeEl);
     }
-    renderedCount = items.length; if(currentTurn && turnPresentations[currentTurn] && turnPresentations[currentTurn].body){ var _bEl=turnPresentations[currentTurn].body.closest('.msg'); if(_bEl && _bEl.parentNode===$thread) $thread.appendChild(_bEl); }
+    updateHistoryCursor(items); if(currentTurn && turnPresentations[currentTurn] && turnPresentations[currentTurn].body){ var _bEl=turnPresentations[currentTurn].body.closest('.msg'); if(_bEl && _bEl.parentNode===$thread) $thread.appendChild(_bEl); }
   }
   // Reconcile the paint ledger with the server at the end of a turn. We must
   // NOT just jump the ledger to the server length: a message the mind pushed
@@ -2634,31 +2698,32 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     return fetch('/api/history?channel=tower').then(function(r){return r.json();})
       .then(function(d){
         var items=(d&&d.history)||[];
-        if(items.length<=renderedCount) return;
+        // No length gate: the ID-keyed cursor decides (14-day roll-off shrinks the list).
+         var start = unseenStartIndex(items);
         // The caller may hand us the CAPTURED turn identity (a stream whose
         // owner is about to be cleared); fall back to the mutable currentTurn.
-        var turn=(identity===undefined)?currentTurn:identity;
+        var turn=(identity===undefined)?currentTurn:identity; var ownTurnStart = Infinity; for(var j=start;j<items.length;j++){ if((items[j].turn||items[j].turn_id)===turn){ ownTurnStart = j; break; } }
         // With a turn id, walk every item from the ledger to the server end,
         // skipping this turn's own items (the stream already painted the reply
         // and its cascade) AND any turn a stream already painted; without a turn
         // id, paint nothing and just advance.
         // The ledger still moves to the server length below.
         if(turn){
-          for(var i=renderedCount;i<items.length;i++){
+          for(var i=start;i<items.length;i++){
             var h=items[i];
             if(isStreamedTurn(h)) continue;
             if((h.turn||h.turn_id)===turn) continue;
-            paintItem(h);
+            var beforeEl = (i < ownTurnStart && pendingTurnUserMsg && pendingTurnUserMsg.parentNode === $thread) ? pendingTurnUserMsg : null; paintItem(h, beforeEl);
           }
         }
-        renderedCount=items.length;
+        updateHistoryCursor(items);
       })
       .catch(function(){});
   }
   function loadHistory(initial){
     return fetch('/api/history?channel=tower').then(function(r){return r.json();}).then(function(d){
       var items=(d&&d.history)||[];
-      if(items.length>renderedCount) paintHistory(items);
+      var start = unseenStartIndex(items); if(start < items.length) paintHistory(items, start); else updateHistoryCursor(items);
       if(!busy&&$status&&$status.textContent==='error')setStatus('local \u00b7 private','ok');
       if(!busy&&$status&&$status.textContent==='error')setStatus('local \u00b7 private','ok');
         else if(initial && items.length===0){/* the sanctified empty state stays */}
@@ -2979,13 +3044,11 @@ body.maya-shell #missionModeLink{display:none !important}</style>
       var _known=SLASH_COMMANDS.some(function(c){return c.cmd.slice(1)===_name;});
       if(_known){
         addMsg('user',imgHtml+(text?'<p>'+esc(text).replace(/\n/g,'<br>')+'</p>':''));
-        renderedCount+=1;
         runCommand(_name,(_m[2]||'').trim());
         return;
       }
     }
-    addMsg('user',imgHtml+(text?'<p>'+esc(text).replace(/\n/g,'<br>')+'</p>':'')+(wire&&window.AeHold?AeHold.badge():''));
-    renderedCount+=1;
+    pendingTurnUserMsg=_msgRow(addMsg('user',imgHtml+(text?'<p>'+esc(text).replace(/\n/g,'<br>')+'</p>':'')+(wire&&window.AeHold?AeHold.badge():'')));
     var bodyEl=addMsg('assistant','');
     var steps=document.createElement('div');steps.className='steps';
     var finalEl=document.createElement('div');finalEl.innerHTML='<span class="cursor"></span>';
@@ -3177,7 +3240,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
             if(ev.usage) AeCachePanel.recordUsage(ev.usage);
             AeCachePanel.pollUsage();
             setStatus('local \u00b7 private','ok');
-            var finalSource=src; syncRenderedCount().then(function(){ if(!streamSuperseded(turnId,finalSource,sendGen)) finish(); });
+            var finalSource=src; markStreamedTurn(turnId); syncRenderedCount(turnId).then(function(){ if(!streamSuperseded(turnId,finalSource,sendGen)) finish(); });
           }else if(ev.type==='error'){
             es.close();
             closeTurnStream(turnId);
@@ -3228,7 +3291,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
                      actions:cascadeCounts[msgs[i].turn||currentTurn]||0,
                      known:!!msgs[i].status, status:msgs[i].status});
                   setStatus('local \u00b7 private','ok');
-                  syncRenderedCount().then(function(){ if(!streamSuperseded(turnId,failedSource,failedGeneration)) finish(); });
+                  markStreamedTurn(turnId); syncRenderedCount(turnId).then(function(){ if(!streamSuperseded(turnId,failedSource,failedGeneration)) finish(); });
                   return;
                 }
               }

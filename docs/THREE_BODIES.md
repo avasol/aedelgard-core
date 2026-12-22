@@ -124,7 +124,7 @@ nav) ships as **Route A** and lands on Windows, macOS, and Linux at once.
 | macOS | 0.30.0 | pulls live Mind | ✅ (installed in mac workflow) | ✅ LaunchAgent | arm64 + x86_64 notarized; `/download` card live |
 | Linux | 0.30.0 | pulls live Mind | ✅ (installed in linux workflow) | ✅ XDG autostart | AppImage; unsigned; sha256 on `/checksums` |
 
-*Live Mind as of 2026-12-21: `1.30.8-mind` — the SAME version all three pull.*
+*Live Mind as of 2026-12-22: `1.30.9-mind` — the SAME version all three pull.*
 
 > **This line is checked, not remembered.** `packaging/verify_publication.py`
 > re-reads the live S3 manifest and fails if this number disagrees with what is

@@ -13,7 +13,7 @@ Scheduled activities:
 import asyncio
 import time as _time
 from . import heartbeat_schedule as _hb_sched, status_board, wake_control as _wake_ctrl
-from . import reaper
+from . import reaper, routine_switches as _routine_switches
 from . import job_queue as _jobs, spill
 from .providers import _EMPTY_REPLY_PLACEHOLDER
 from .atomic_write import write_text_atomic
@@ -225,7 +225,8 @@ class Scheduler:
     def __init__(self, agent, discord_bot=None, config_dir: str = "config", memory_dir: str = "memory", hub=None):
         self.agent = agent
         self.hub = hub or ChannelHub(
-            journal_getter=lambda: getattr(self.agent, "journal", None))
+            journal_getter=lambda: getattr(self.agent, "journal", None),
+            agent_getter=lambda: self.agent)
         self._state_path = Path(config_dir) / STATE_FILE_NAME
         self._memory_dir = memory_dir
         self._loop: asyncio.AbstractEventLoop | None = None  # captured in start()
@@ -358,6 +359,7 @@ class Scheduler:
             "valid_intervals": VALID_INTERVALS,
             "morning_time": morning_time_label(),
             "goodnight_time": "21:00 CET (daily)",
+            "routines": _routine_switches.load(self._routines_root()),
             "heartbeat_model": getattr(self, "heartbeat_model", None),
             "server_time_cet": now_cet.strftime("%Y-%m-%d %H:%M:%S %Z"),
             "is_workday": now_cet.weekday() < 5,
@@ -1268,6 +1270,17 @@ class Scheduler:
 
     # ── Routines ─────────────────────────────────────────────────
 
+    def _routines_root(self):
+        mem = getattr(self, "_memory_dir", None)
+        return Path(mem).parent if mem else None
+
+    def _routine_on(self, name: str) -> bool:
+        """The Tower's switch for this routine (harness/routine_switches.py)."""
+        on = _routine_switches.enabled(self._routines_root(), name)
+        if not on:
+            log.info(f"{name.capitalize()} routine is switched off: no turn")
+        return on
+
     async def _morning_routine(self):
         """Morning greeting — workday 09:10 CET."""
         log.info("Morning routine starting...")
@@ -1295,6 +1308,8 @@ class Scheduler:
         )
         if note:
             prompt += "\n\n" + note
+        if not self._routine_on("morning"):
+            return
         await self._send_agent_message(
             prompt=prompt,
             channel_id="morning",
@@ -1314,10 +1329,11 @@ class Scheduler:
         evidence = await asyncio.to_thread(self._evidence_note)
         note = "\n\n".join(n for n in (note, evidence) if n)
         prompt = _hb_sched.goodnight_prompt(self, note)
-        await self._send_agent_message(
-            prompt=prompt,
-            channel_id="goodnight",
-        )
+        if self._routine_on("goodnight"):
+            await self._send_agent_message(
+                prompt=prompt,
+                channel_id="goodnight",
+            )
         # Extension on_goodnight hook (SPEC_extensions.md §5.6).
         try:
             from harness import ext_runtime

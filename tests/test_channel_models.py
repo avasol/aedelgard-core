@@ -85,3 +85,19 @@ def test_route_sets_and_clears_a_channel(tmp_path, monkeypatch):
     r = c.post("/api/channel-models", json={"channel": DISCORD, "model": None})
     assert r.status_code == 200 and agent.channel_models == {}
     assert c.get("/api/channel-models").get_json()["chosen"] == {}
+
+
+def test_route_lists_channels_seen_in_the_cost_ledger(tmp_path, monkeypatch):
+    from flask import Flask
+    from harness import cost_ledger
+    from tower.channel_model_routes import register_channel_models
+
+    monkeypatch.setattr(cm, "model_options", lambda agent, root: ([], None))
+    mem = tmp_path / "memory"
+    for ch in ("tower", DISCORD, "heartbeat", DISCORD):
+        cost_ledger.record(mem, "m", "p", {}, channel=ch)
+    cost_ledger.record(mem, "m", "p", {})
+    agent = _agent(memory=SimpleNamespace(memory_dir=str(mem)))
+    app = Flask(__name__)
+    register_channel_models(app, agent, tmp_path)
+    assert app.test_client().get("/api/channel-models").get_json()["seen"] == [DISCORD, "heartbeat", "tower"]

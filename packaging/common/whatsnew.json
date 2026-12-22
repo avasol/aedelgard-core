@@ -1,11 +1,11 @@
 {
- "version": "1.30.8-mind",
- "name": "Sorted brain picker & per-mind daily-log caps",
- "codename": "Sorted brain picker & per-mind daily-log caps",
- "date": "2026-12-21",
- "summary": "The Tower brain picker widens into a sortable table showing speed, input/output price, cached prompt price, and context window per model, while daily-log prompt caps move into per-mind config and appear in Prompt Studio.",
+ "version": "1.30.9-mind",
+ "name": "Routines switches, channel brains & Tower Chat wake sync",
+ "codename": "Routines switches, channel brains & Tower Chat wake sync",
+ "date": "2026-12-22",
+ "summary": "Routines gains switches for morning and goodnight greetings plus a per-channel brain picker, while Tower Chat refreshes immediately on idle-tab wake, tracks history by message ID, and keeps local wake deliveries in live prompt memory.",
  "lines": [
-  "Sorted brain picker: the sidebar Brain chip opens a wider table (two-line rows on phones) showing speed, $/1M in/out, cached prompt price (90% cache-read assumption), and context window, sortable by cheapest, cheapest with cache, fastest, most context, strongest, or provider with remembered sort preference (#118).",
-  "Per-mind daily-log caps: today's and yesterday's prompt-riding character caps (8,000 / 8,000 by default) are now configurable per mind under \"caps\" in config/prompt_budget.json (0 or null lifts a cap), honoured by /fold, and surfaced in Prompt Studio (#117)."
+  "Routines switches & channel brains: switch morning and goodnight greetings on or off independently while keeping palace glean and background maintenance running, and choose a dedicated model per channel right on /routines (#119).",
+  "Tower Chat wake sync & live context parity: returning to an idle /chat tab now syncs unseen messages immediately via an ID-keyed history cursor immune to pre-send drift and 14-day midnight roll-off, and local scheduler deliveries update live in-memory conversation state without waiting for a restart (#120)."
  ]
 }

@@ -46,7 +46,8 @@ def _whose_move_opt_out() -> bool:
 
 
 def deliver_local(journal, message: str, event=None, sender: str = "body",
-                  channel: str = "tower", model: str | None = None) -> bool:
+                  channel: str = "tower", model: str | None = None,
+                  *, agent=None) -> bool:
     """THE UNBROKEN THREAD (v0.21.0): honest delivery on a Discord-less body.
 
     Scheduler/wake reports are filed into the journal under the 'tower'
@@ -64,6 +65,12 @@ def deliver_local(journal, message: str, event=None, sender: str = "body",
     (or None when unknown) and ``sender`` is the trusted label for the body.
     ``model`` names the speaking model when known and is recorded as
     ``meta['model']``; it is omitted entirely when absent or blank.
+
+    ``agent`` (optional, keyword-only) is the live mind to keep in parity with
+    the journal line: only AFTER the append succeeds is the same message
+    mirrored into that agent's in-memory channel thread
+    (``journal_replay.record_local_delivery``). A mirror failure is logged and
+    never turns a successful journal write into ``False``.
     """
     if journal is None or not message:
         return False
@@ -75,17 +82,26 @@ def deliver_local(journal, message: str, event=None, sender: str = "body",
     try:
         journal.append(
             role="assistant", content=message, channel=channel, meta=meta)
-        return True
     except Exception as e:
         log.warning(f"Local scheduler delivery failed: {e}")
         return False
+    if agent is not None:
+        try:
+            from .journal_replay import record_local_delivery
+            record_local_delivery(agent, channel, message)
+        except Exception as e:
+            log.warning(f"Live conversation mirror failed: {e}")
+    return True
 
 
 class ChannelHub:
     """Ordered registry of channels; owns delivery and approvals."""
 
-    def __init__(self, journal_getter=None):
+    def __init__(self, journal_getter=None, agent_getter=None):
         self._journal_getter = journal_getter
+        # Optional live mind, so every local filing also lands in the in-memory
+        # channel thread (real-time parity with deliver_local()).
+        self._agent_getter = agent_getter
         self._channels: list = []
         self._default: str | None = None
         # WHOSE MOVE, EVERYWHERE (SPEC_whose_move_everywhere.md): a callable ->
@@ -132,6 +148,13 @@ class ChannelHub:
     def _journal(self):
         try:
             return self._journal_getter() if self._journal_getter else None
+        except Exception:
+            return None
+
+    def _agent(self):
+        """The live agent for conversation parity, or None. Never raises."""
+        try:
+            return self._agent_getter() if self._agent_getter else None
         except Exception:
             return None
 
@@ -242,7 +265,8 @@ class ChannelHub:
             # Never raises; a broken journal reports local_recorded=False.
             local_recorded = deliver_local(
                 self._journal(), text, event=event,
-                channel=conversation if scoped else "tower", model=model)
+                channel=conversation if scoped else "tower", model=model,
+                agent=self._agent())
 
         if target is _UNSET:
             chosen = self._target()
