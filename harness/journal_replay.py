@@ -13,6 +13,69 @@ import logging
 log = logging.getLogger(__name__)
 
 
+def _live_channels(agent) -> set:
+    """Channels with a live turn right now; empty for a bare agent."""
+    try:
+        fn = getattr(agent, "live_channels", None)
+        if callable(fn):
+            live = fn()
+            return set(live) if live else set()
+    except Exception:
+        return set()
+    return set()
+
+
+def _messages_for(agent, channel: str) -> list:
+    """The live message list for ``channel`` (never raises)."""
+    getter = getattr(agent, "_get_messages", None)
+    if callable(getter):
+        return getter(channel)
+    conversations = agent.__dict__.setdefault("conversations", {})
+    return conversations.setdefault(channel, [])
+
+
+def record_local_delivery(agent, channel: str, message: str) -> None:
+    """LIVE PARITY: mirror a local (journal) delivery into the in-memory thread.
+
+    ``deliver_local`` files the line to disk; without this mirror the live
+    prompt stays blind to it until the next restart replays the journal.
+    When the channel has a turn IN FLIGHT the mirror is parked: splicing an
+    assistant line between a ``tool_use`` block and its ``tool_result``
+    corrupts the cascade, so the line is deferred to turn completion
+    (see :func:`flush_deferred_deliveries`). Never raises.
+    """
+    if agent is None or not message:
+        return
+    msg = {"role": "assistant", "content": message}
+    if channel in _live_channels(agent):
+        deferred = agent.__dict__.setdefault("_deferred_local_deliveries", {})
+        deferred.setdefault(channel, []).append(msg)
+        return
+    _messages_for(agent, channel).append(msg)
+
+
+def flush_deferred_deliveries(agent, channel: str) -> None:
+    """Extend the live thread with any lines parked while a turn was in flight.
+
+    A no-op while ``channel`` still has a live turn (the deferral stays queued)
+    and a no-op when nothing was deferred. Never raises.
+    """
+    if agent is None or not channel:
+        return
+    if channel in _live_channels(agent):
+        return
+    try:
+        deferred = agent.__dict__.get("_deferred_local_deliveries")
+        if not isinstance(deferred, dict):
+            return
+        queued = deferred.pop(channel, None)
+        if not queued:
+            return
+        _messages_for(agent, channel).extend(queued)
+    except Exception as e:
+        log.warning("Deferred local delivery flush failed for %s: %s", channel, e)
+
+
 def replay_journal(agent):
     """THE UNBROKEN THREAD: replay the journal into conversations so
     history survives a restart. Roles/channels round-trip verbatim;

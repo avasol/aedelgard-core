@@ -854,6 +854,7 @@ class MindAgent:
         "_fallback_archived",
         "_output_ceiling_streak",
         "_last_warn_tier",
+        "_deferred_local_deliveries",
     )
 
     def _reset_channel_state(self, channel_id: str) -> None:
@@ -1563,6 +1564,11 @@ class MindAgent:
                 self.__dict__.setdefault("_running_channels", {}).pop(turn_id, None)
             except Exception:
                 pass
+            try:
+                from .journal_replay import flush_deferred_deliveries as _flush_local
+                _flush_local(self, channel_id)
+            except Exception:
+                log.debug("deferred delivery flush failed", exc_info=True)
             self._halted_turns.discard(turn_id)
             self._turn_plans.pop(turn_id, None)
             self.__dict__.setdefault("_opened_tools", {}).pop(turn_id, None)
@@ -2245,20 +2251,9 @@ class MindAgent:
 
             if response.stop_reason == "max_tokens":
                 max_tokens_retries += 1
-
-                # Remove the incomplete assistant message
                 del messages[-1]
                 truncated_tool = _truncated_tool_name(response.content)
-
-                # NOTHING is dropped on this branch any more, so the old
-                # archive-on-first-hit + post-recovery advisory are gone: they
-                # would falsely tell later turns the conversation was archived
-                # (it was not) and mine duplicate snapshots into the palace on
-                # every harmless truncation. Archive/advisory remain reserved
-                # for the REAL-overflow (413) branch, where history IS dropped.
-
-                # Extract any text from the truncated response to return
-                # if we're about to give up.
+                # Nothing is dropped on this branch (archive/advisory belong to 413 overflow).
                 truncated_text_parts = [
                     block.text
                     for block in response.content
@@ -2766,7 +2761,6 @@ class MindAgent:
     def clear_history(self, channel_id: str = "default"):
         self.conversations.pop(channel_id, None)
         # THE REMEMBERED HANDS: a clear is an auditable event, not an erasure.
-        # The journal keeps everything; the history view cuts at this marker.
         try:
             self.journal.append("event", "[conversation cleared]",
                                 channel=channel_id)
@@ -2884,7 +2878,6 @@ class MindAgent:
         history is still cleared, just not archived.
         """
         messages = self.conversations.pop(channel_id, None)
-        # Clear per-channel transient state alongside the history.
         self._reset_channel_state(channel_id)
         if not messages:
             return 0

@@ -109,7 +109,8 @@ def build_agent(config_dir, memory_dir, base_dir, *, body_mode=False):
     log.info(f"Agent initialized (model: {agent.model})")
     _emit(f"Agent ready · {agent.model}", "ok")
 
-    hub = ChannelHub(journal_getter=lambda: getattr(agent, "journal", None))
+    hub = ChannelHub(journal_getter=lambda: getattr(agent, "journal", None),
+                     agent_getter=lambda: agent)
     scheduler = Scheduler(agent=agent, config_dir=config_dir, memory_dir=memory_dir, hub=hub)
     job_watcher = JobWatcher(agent=agent, hub=hub)
 
