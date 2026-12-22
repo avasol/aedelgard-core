@@ -80,7 +80,8 @@ def _anatomy(agent):
         volatile_tail=volatile_tail.enabled(),
         provider=getattr(agent, "provider_name", "") or getattr(getattr(agent, "provider", None), "name", "") or "",
         model=getattr(agent, "model", "") or "",
-        budgets=prompt_budget.load(agent.memory.config_dir))
+        budgets=prompt_budget.load(agent.memory.config_dir),
+        caps=prompt_budget.load_caps(agent.memory.config_dir))
 
 
 def _layer_text(agent, layer_id: str):

@@ -81,8 +81,10 @@ def report(original, folded):
         return _empty_report()
 
 
-def daily_folds(memory_dir, today=None):
-    """Yesterday's digest then today's lean fold. Never raises (bad dir -> [])."""
+def daily_folds(memory_dir, today=None, caps=None):
+    """Yesterday's digest then today's lean fold, under ``caps`` (the mind's
+    harness/prompt_budget.load_caps; None keeps the defaults). Never raises
+    (bad dir -> [])."""
     try:
         if today is None:
             today = _dt.date.today()
@@ -98,9 +100,13 @@ def daily_folds(memory_dir, today=None):
                 continue
             text = path.read_text(encoding="utf-8")
             if kind == "digest":
-                folded = daily_digest.digest_yesterday(text, name)
+                folded = (daily_digest.digest_yesterday(text, name)
+                          if caps is None else
+                          daily_digest.digest_yesterday(text, name, max_chars=caps.get("daily_yesterday")))
             else:
-                folded = daily_digest.lean_today(text)
+                folded = (daily_digest.lean_today(text, filename=name)
+                          if caps is None else
+                          daily_digest.lean_today(text, max_chars=caps.get("daily_today"), filename=name))
             item = {"date": day.isoformat(), "kind": kind, "file": name}
             item.update(report(text, folded))
             out.append(item)

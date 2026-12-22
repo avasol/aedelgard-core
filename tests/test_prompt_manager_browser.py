@@ -208,3 +208,15 @@ def test_a_layer_over_its_budget_is_marked_in_the_list_the_bar_and_the_inspector
     soul = {r["id"]: r for r in a["layers"]}["soul"]
     assert f"{soul['bytes'] - 20:,} bytes over its budget" in insp
     assert "Budget note" in [r["title"] for r in a["layers"]]
+
+
+def test_the_daily_logs_show_their_caps_in_the_list_and_the_inspector():
+    def fn(page):
+        page.click("#pmList .pm-item[data-id='daily_context']")
+        page.wait_for_selector("#pmInspTitle")
+        return (page.locator("#pmList .pm-item[data-id='daily_context'] .n.ch small").inner_text(),
+                page.locator("#pmInspector").inner_text())
+    ((small, insp), errors, _), _a, _ = _open(fn)
+    assert errors == []
+    assert small == "cut at 8,000 chars a day"
+    assert "TODAY'S CAP, CHARS" in insp.upper() and "Cut, not told" in insp and '"caps"' in insp

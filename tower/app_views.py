@@ -105,8 +105,9 @@ def register_fold_delta_manifest(app, agent, *, _catalogue_view):
         agent or anything fails). daily_folds is reached through the module so
         tests can monkeypatch it."""
         try:
-            from harness import fold
-            folds = fold.daily_folds(agent.memory.memory_dir)
+            from harness import fold, prompt_budget
+            folds = fold.daily_folds(agent.memory.memory_dir,
+                                     caps=prompt_budget.load_caps(agent.memory.config_dir))
         except Exception:
             folds = []
         return jsonify({"folds": folds})
@@ -116,8 +117,9 @@ def register_fold_delta_manifest(app, agent, *, _catalogue_view):
         """One card per fold: what was cut, which facts survived, and the way
         back to the verbatim original. Never 500s."""
         try:
-            from harness import fold
-            folds = fold.daily_folds(agent.memory.memory_dir)
+            from harness import fold, prompt_budget
+            folds = fold.daily_folds(agent.memory.memory_dir,
+                                     caps=prompt_budget.load_caps(agent.memory.config_dir))
         except Exception:
             folds = []
         return render_template("fold.html", folds=folds)

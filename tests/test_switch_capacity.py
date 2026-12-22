@@ -242,6 +242,9 @@ def test_catalogue_browser_refresh_and_provider_highlight(setup, monkeypatch):
             with client.application.test_request_context('/chat'):
                 html=render_template('chat.html')
             route.fulfill(status=200,content_type='text/html',body=html);return
+        if parsed.path.startswith('/static/'):
+            r=client.get(parsed.path)
+            route.fulfill(status=r.status_code,content_type=r.content_type,body=r.get_data());return
         if parsed.path in ('/api/model','/api/models/refresh'):
             r=client.open(parsed.path,method=req.method,data=req.post_data,content_type=req.headers.get('content-type'))
             route.fulfill(status=r.status_code,content_type='application/json',body=r.get_data());return

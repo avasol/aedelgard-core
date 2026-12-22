@@ -1,11 +1,11 @@
 {
- "version": "1.30.7-mind",
- "name": "Private backups: keys made on the device",
- "codename": "Private backups: keys made on the device",
+ "version": "1.30.8-mind",
+ "name": "Sorted brain picker & per-mind daily-log caps",
+ "codename": "Sorted brain picker & per-mind daily-log caps",
  "date": "2026-12-21",
- "summary": "Regenerated Aedelgard keys are now minted locally on your machine (aedkp_) and never leave it; the cloud service receives only a derived authentication token (aedt_) that opens nothing, making backups sealed under the new key unreadable to the service.",
+ "summary": "The Tower brain picker widens into a sortable table showing speed, input/output price, cached prompt price, and context window per model, while daily-log prompt caps move into per-mind config and appear in Prompt Studio.",
  "lines": [
-  "Device-made keys (aedkp_): regenerating your Aedelgard key or clicking 'Make my backup private' creates a 256-bit key locally and sends the service only an HKDF-SHA256 authentication token (aedt_) that cannot unseal your AEDMIND2 mind archive or AEDKRNG1 keyring (#105).",
-  "Plain backup privacy indicator: the Aedelgard key and Backup pages state plainly whether the active key was issued by the service or made on your machine, with automatic collision retry and redaction across logs and Prompt Studio (#105)."
+  "Sorted brain picker: the sidebar Brain chip opens a wider table (two-line rows on phones) showing speed, $/1M in/out, cached prompt price (90% cache-read assumption), and context window, sortable by cheapest, cheapest with cache, fastest, most context, strongest, or provider with remembered sort preference (#118).",
+  "Per-mind daily-log caps: today's and yesterday's prompt-riding character caps (8,000 / 8,000 by default) are now configurable per mind under \"caps\" in config/prompt_budget.json (0 or null lifts a cap), honoured by /fold, and surfaced in Prompt Studio (#117)."
  ]
 }

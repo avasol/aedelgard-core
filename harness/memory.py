@@ -868,6 +868,8 @@ class MemoryManager:
         # yesterday. The files on disk are never touched. Opt out with
         # AEDELGARD_LEAN_DAILY=0 to restore the exact verbatim output.
         lean = os.environ.get("AEDELGARD_LEAN_DAILY", "1") != "0"
+        # The caps are the mind's own (config/prompt_budget.json "caps").
+        caps = prompt_budget.load_caps(self.config_dir)
         # Chronological order: yesterday first, then today.
         for delta in (() if "daily_context" in self._excluded_prompt_layers() else (1, 0)):
             day = today - timedelta(days=delta)
@@ -884,10 +886,12 @@ class MemoryManager:
             header = f"# Daily Log ({filename})"
             try:
                 if delta == 1:
-                    body = daily_digest.digest_yesterday(note, filename)
+                    body = daily_digest.digest_yesterday(
+                        note, filename, max_chars=caps.get("daily_yesterday"))
                     header = f"# Daily Log ({filename}, digest)"
                 else:
-                    body = daily_digest.lean_today(note)
+                    body = daily_digest.lean_today(
+                        note, max_chars=caps.get("daily_today"), filename=filename)
             except Exception:
                 body = note  # never break prompt assembly: fall back verbatim
             add("daily_context", f"{header}\n\n{body}")

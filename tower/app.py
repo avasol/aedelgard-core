@@ -1582,7 +1582,7 @@ def create_tower(agent, scheduler=None) -> Flask:
                     "features": list(m.get("features") or []),
                     "capability_profile": list(m.get("capability_profile") or []),
                     "purpose": m.get("purpose"),
-                    "modality": m.get("modality"), "good_for": (m.get("classification") or {}).get("good_for") or m.get("good_for"),
+                    "modality": m.get("modality"), "good_for": (m.get("classification") or {}).get("good_for") or m.get("good_for"), "latency": (m.get("classification") or {}).get("latency"),
                 })
             catalogue_state.update(source="aedelsten", updated_at=data.get("updated_at"), fetched_at=time.time(), error=None)
             cache = _catalogue_cache_path()

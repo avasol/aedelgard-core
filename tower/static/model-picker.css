@@ -1,0 +1,24 @@
+/* Brain picker sorted by the job: a wide table on a desktop, two lines a row on a phone. */
+#brainDrop{width:min(880px,calc(100vw - 24px));max-width:none}
+.mp-sortbar{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0 4px}
+.mp-sort{font-size:.74rem;color:var(--ink-dim);background:rgba(var(--ink-rgb),.03);border:1px solid var(--line);border-radius:999px;padding:4px 10px;cursor:pointer}
+.mp-sort:hover{color:var(--ink-bright);border-color:rgba(var(--amber-rgb),.35)}
+.mp-sort[aria-pressed="true"]{color:var(--amber);background:rgba(var(--amber-rgb),.1);border-color:rgba(var(--amber-rgb),.45)}
+.mp-sortnote{font-size:.72rem;color:var(--muted);line-height:1.45;margin:2px 0 8px}
+.mp-head,.mp-row{display:grid;grid-template-columns:minmax(0,1fr) 76px 128px 92px 64px 44px;align-items:center;gap:8px}
+.mp-head{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 7px 4px;border-bottom:1px solid var(--line);margin-bottom:4px;position:sticky;top:0;background:var(--surface-3);z-index:1}
+.mp-head span[data-sort]{cursor:pointer}
+.mp-head span[data-sort]:hover,.mp-head span.on{color:var(--amber)}
+.mp-m{font-size:.76rem;color:var(--ink-dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+.mp-m.guess{font-style:italic;opacity:.75}
+.mp-m.unknown{color:var(--faint)}
+.mp-where{font-size:.65rem;color:var(--muted);white-space:nowrap}
+@media (max-width:640px){
+  .mp-head{display:none}
+  .mp-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"left right" "metrics metrics";row-gap:3px}
+  .mp-row .mp-left{grid-area:left}
+  .mp-row .mp-right{grid-area:right}
+  .mp-metrics{grid-area:metrics;display:flex;flex-wrap:wrap;gap:4px 12px}
+  .mp-m::before{content:attr(data-label) " ";color:var(--muted);font-style:normal}
+}
+@media (min-width:641px){.mp-metrics{display:contents}}

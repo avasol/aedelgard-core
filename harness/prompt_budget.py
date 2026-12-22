@@ -17,6 +17,11 @@ Three uses of one measurement (the UTF-8 bytes of a layer as it rides):
 
 Budgets for a mind live in config/prompt_budget.json, {"layers": {id: bytes}},
 merged over DEFAULT_BUDGETS. A layer id set to 0 or null has no budget.
+
+The daily logs are the one layer that is CUT, not told: it is uncached and
+grows all day. Its caps, in characters, live in the same file under
+{"caps": {"daily_today": chars, "daily_yesterday": chars}}, merged over
+DEFAULT_CAPS (harness/daily_digest.py applies them). 0 or null lifts a cap.
 """
 from __future__ import annotations
 
@@ -33,6 +38,11 @@ NOTE_LAYER = "budget"
 # A mind's layers, in bytes as they ride. Generous on purpose: the largest
 # persona template is ~3.5 KB; a person tightens their own mind in the file.
 DEFAULT_BUDGETS = {"soul": 8192, "memory": 16384, "project_context": 16384}
+
+# The daily-log caps, in characters (harness/daily_digest.py). Unchanged from
+# the hard-coded caps of body PR #99: the newest part of today rides, the
+# older entries are compacted, then dropped with a pointer to the file.
+DEFAULT_CAPS = {"daily_today": 8000, "daily_yesterday": 8000}
 
 # What a fresh install may carry, in bytes. Measured 2026-12-20 (1.30.4-mind)
 # plus about 5%. Raising one is a decision: do it in the PR that needs it and
@@ -62,6 +72,26 @@ def load(config_dir) -> dict:
         else:
             budgets.pop(lid, None)
     return budgets
+
+
+def load_caps(config_dir) -> dict:
+    """DEFAULT_CAPS with the file's "caps" over it. A cap set to 0 or null is
+    lifted (absent from the result); a missing or broken file leaves the
+    defaults."""
+    caps = dict(DEFAULT_CAPS)
+    try:
+        raw = json.loads((Path(config_dir) / BUDGET_FILE).read_text(encoding="utf-8"))
+        given = raw.get("caps") if isinstance(raw, dict) else None
+    except (OSError, ValueError):
+        given = None
+    for cid, value in (given or {}).items():
+        if cid not in DEFAULT_CAPS:
+            continue
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+            caps[cid] = value
+        else:
+            caps.pop(cid, None)
+    return caps
 
 
 def layer_bytes(parts, sep: str) -> dict:
