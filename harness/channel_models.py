@@ -15,6 +15,8 @@ choice after a brain switch never misroutes a turn. Never raises.
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import json
 import logging
 import os
@@ -26,6 +28,47 @@ log = logging.getLogger("aedelgard.channel_models")
 
 ENV = "AGENT_CHANNEL_MODELS"
 FILE_NAME = "channel_models.json"
+
+# The chain a unified owner DM turn is asked for its model in: the scope keys
+# set by the caller, then the Discord extension's own name, then 'tower'.
+_SCOPE_KEYS: contextvars.ContextVar = contextvars.ContextVar(
+    "aedelgard_channel_surface_scope", default=())
+
+
+@contextlib.contextmanager
+def owner_surface_scope(*legacy_keys):
+    """Run this turn as the unified owner thread, keeping its own model.
+
+    An inbound Discord DM turn now runs on ``channel_id="tower"`` (one thread on
+    every surface), but the operator may have chosen a model for the DM channel
+    itself. Inside this scope :func:`model_for` asks the legacy keys FIRST and
+    only then 'tower', so the choice they made for Discord keeps answering their
+    DM. Outside the scope 'tower' uses its own configured model again.
+    """
+    keys = tuple(str(k) for k in legacy_keys if k)
+    token = _SCOPE_KEYS.set(keys)
+    try:
+        yield keys
+    finally:
+        try:
+            _SCOPE_KEYS.reset(token)
+        except ValueError:  # a different context — leave the var alone
+            pass
+
+
+def _scope_chain(key: str) -> tuple:
+    """The keys consulted, in order, for ``key`` inside an owner-DM scope."""
+    scope = tuple(_SCOPE_KEYS.get() or ())
+    if key != "tower" or not scope:
+        return (key,)          # outside the scope nothing is overridden
+    try:
+        from .channel_migration import DISCORD_EXT
+    except Exception:  # pragma: no cover - import cycle guard
+        DISCORD_EXT = "aedelgard-discord"
+    chain = list(_SCOPE_KEYS.get() or ())
+    chain.append(DISCORD_EXT)
+    chain.append(key)
+    return tuple(chain)
 
 
 def _from_env(environ) -> dict:
@@ -76,11 +119,22 @@ def all_for(agent, environ=None) -> dict:
 
 
 def model_for(agent, channel_id, environ=None) -> str | None:
-    """The model chosen for this channel, or None for the brain's own."""
+    """The model chosen for this channel, or None for the brain's own.
+
+    Inside an :func:`owner_surface_scope` (a unified owner DM turn running on
+    'tower') the legacy keys win: the scope keys, then 'aedelgard-discord', then
+    'tower' itself.
+    """
     if channel_id is None:
         return None
     try:
-        return all_for(agent, environ).get(str(channel_id).strip())
+        table = all_for(agent, environ)
+        key = str(channel_id).strip()
+        for candidate in _scope_chain(key):
+            chosen = table.get(candidate)
+            if isinstance(chosen, str) and chosen:
+                return chosen
+        return None
     except Exception:  # noqa: BLE001 - routing must never break a turn
         log.debug("channel model lookup failed", exc_info=True)
         return None

@@ -1,11 +1,11 @@
 {
- "version": "1.30.9-mind",
- "name": "Routines switches, channel brains & Tower Chat wake sync",
- "codename": "Routines switches, channel brains & Tower Chat wake sync",
+ "version": "1.30.10-mind",
+ "name": "Omnichannel owner thread & synced pills",
+ "codename": "Omnichannel owner thread & synced pills",
  "date": "2026-12-22",
- "summary": "Routines gains switches for morning and goodnight greetings plus a per-channel brain picker, while Tower Chat refreshes immediately on idle-tab wake, tracks history by message ID, and keeps local wake deliveries in live prompt memory.",
+ "summary": "Tower Chat, the Edge widget, and the owner Discord DM now share one unified owner conversation with 3-surface message fan-out, unified DM replay history, and cross-surface synced option pills.",
  "lines": [
-  "Routines switches & channel brains: switch morning and goodnight greetings on or off independently while keeping palace glean and background maintenance running, and choose a dedicated model per channel right on /routines (#119).",
-  "Tower Chat wake sync & live context parity: returning to an idle /chat tab now syncs unseen messages immediately via an ID-keyed history cursor immune to pre-send drift and 14-day midnight roll-off, and local scheduler deliveries update live in-memory conversation state without waiting for a restart (#120)."
+  "3-surface owner fan-out & unified Discord DM history: owner turns and replies originating on Tower Chat, the Edge desk widget, or the owner Discord DM fan out cleanly across all three surfaces without echo loops, while unifying historical Discord DM threads into the shared owner conversation (#121).",
+  "Cross-surface synced option pills: tapping or resolving an option pill on Tower Chat, Edge, or Discord immediately marks that choice resolved across every connected owner surface so stale pill rows never fire twice (#121)."
  ]
 }

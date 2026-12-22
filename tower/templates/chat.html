@@ -451,6 +451,7 @@
 .pills{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 2px}
 .pills .pill{font:inherit;font-size:12.5px;color:var(--amber);background:rgba(var(--amber-rgb),.08);border:1px solid rgba(var(--amber-rgb),.3);border-radius:999px;padding:6px 14px;cursor:pointer;max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;transition:background .15s ease,color .15s ease}
 .pills .pill:hover{background:rgba(var(--amber-rgb),.2);color:var(--ink-strong)}
+.pills-settled{font-size:12px;color:var(--ink-soft,rgba(255,255,255,.62));font-style:italic;padding:2px 0}
    /* ── THE TIDE (T2): watch the drones — chip + docked panel ──
       The chip, the panel and the hairlines are styled by /static/tide.css
       (linked in <head>) and painted by /static/tide.js. The one rule kept
@@ -830,6 +831,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
 <script src="/static/tide.js"></script>
 <script src="/static/remembered.js"></script>
 <script src="/static/prompt-buffer.js"></script><!-- THE HELD THOUGHT: hold mid-turn prompts; the harness opens them at turn end -->
+<script src="/static/pill-sync.js"></script><!-- CROSS-SURFACE PILLS: tag, retire and reconcile settled groups -->
 <script>
 (function(){
   // ── LOCAL transport: the body's own tower APIs. No keys, no sessions. ──
@@ -2233,12 +2235,12 @@ body.maya-shell #missionModeLink{display:none !important}</style>
   // then show buttons (if any) — always retiring older .pills so only the
   // latest assistant message carries them. A reply that is ONLY a pill line
   // shows its buttons and an empty body (never the "(no response)" placeholder).
-  function renderAssistantFinal(raw, target, strip){
+  function renderAssistantFinal(raw, target, strip, gid){
     var parsed=parsePills(raw==null?'':raw);
     target.innerHTML=md(parsed.text||(parsed.options.length?'':'(no response)'));
     if(strip) addTurnStrip(target, strip);
     if(strip&&strip.turn&&window.AeRemembered) window.AeRemembered.attach(target, strip.turn, true); // the memories this reply drew on
-    renderPills(parsed.options, target);
+    renderPills(parsed.options, target, gid);
     return parsed;
   }
 
@@ -2250,19 +2252,32 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     var cap=m>=2?m:500, cps=Array.from(label);
     return cps.length<=cap?label:cps.slice(0,cap-1).join('')+'\u2026';
   }
-  function renderPills(options, parent){
-    var old=document.querySelectorAll('.pills');
+  function retirePillGroup(rec){
+    if(!rec||!window.AePillSync) return;
+    var boxes=document.querySelectorAll('.pills'), hit=0;
+    for(var i=0;i<boxes.length;i++){
+      var g=window.AePillSync.idOf(boxes[i]);
+      if(rec.id&&g&&g!==rec.id) continue;   // only the group this tap belonged to
+      window.AePillSync.retire(boxes[i],rec); hit++;
+    }
+    if(!hit && rec.outcome==='chosen'){
+      var rows=document.querySelectorAll('#thread .msg.assistant .body'), last=rows.length?rows[rows.length-1]:null;
+      if(last){ var nb=document.createElement('div'); nb.className='pills'; if(rec.id) window.AePillSync.tag(nb,rec.id); last.appendChild(nb); window.AePillSync.retire(nb,rec); }
+    }
+  }
+  function renderPills(options, parent, gid){
+    var old=document.querySelectorAll('.pills:not(.pills-retired)');
     for(var i=0;i<old.length;i++){ if(old[i]&&old[i].parentNode) old[i].parentNode.removeChild(old[i]); }
     if(!parent||!options||!options.length) return;
     var box=document.createElement('div');
-    box.className='pills';
+    box.className='pills';if(gid&&window.AePillSync)window.AePillSync.tag(box,gid);
     options.forEach(function(label){
       var b=document.createElement('button');
       b.type='button';
       b.className='pill';
       b.setAttribute('aria-label','Send: '+label);
       b.textContent=shownLabel(label); b.title=label; // display cap only; a tap sends it whole
-      b.addEventListener('click',function(){ $input.value=label; sendMsg(); });
+      b.addEventListener('click',function(){ $input.value=label; sendMsg('',null,false,window.AePillSync?window.AePillSync.idOf(box):''); });
       box.appendChild(b);
     });
     parent.appendChild(box);
@@ -2316,7 +2331,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     // R2 — painting a user message retires every ready-to-click pill container,
     // so a history that ends on the user's turn never shows a stale reply's buttons.
     if(role==='user'){
-      var _pl=document.querySelectorAll('.pills');
+      var _pl=document.querySelectorAll('.pills:not(.pills-retired)');
       for(var _p=0;_p<_pl.length;_p++){ if(_pl[_p]&&_pl[_p].parentNode) _pl[_p].parentNode.removeChild(_pl[_p]); }
     }
     if($empty())$empty().remove();
@@ -2667,7 +2682,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
        _strip=addTurnStrip(el,{turn:h.turn,actions:(h.turn&&cascadeCounts[h.turn])||0,
                                known:!!h.status,status:h.status});
        if(h.turn&&window.AeRemembered) window.AeRemembered.attach(el, h.turn);
-       if(!beforeEl) renderPills(_parsed.options, el);   // an older, out-of-order insert must not offer stale buttons
+       if(!beforeEl) renderPills(_parsed.options, el, h.pill_group_id);   // an older, out-of-order insert must not offer stale buttons
      }
     if(h.role==='assistant'&&h.media) renderMedia(h.media,el);
     if(h.role==='assistant'&&!_strip&&h.turn&&cascadeCounts[h.turn])
@@ -2724,6 +2739,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     return fetch('/api/history?channel=tower').then(function(r){return r.json();}).then(function(d){
       var items=(d&&d.history)||[];
       var start = unseenStartIndex(items); if(start < items.length) paintHistory(items, start); else updateHistoryCursor(items);
+      if(window.AePillSync) window.AePillSync.reconcile(d&&d.pills);
       if(!busy&&$status&&$status.textContent==='error')setStatus('local \u00b7 private','ok');
       if(!busy&&$status&&$status.textContent==='error')setStatus('local \u00b7 private','ok');
         else if(initial && items.length===0){/* the sanctified empty state stays */}
@@ -2899,7 +2915,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
        v.style.color=ev.allowed?'var(--ok)':'var(--bad)';}
       }
   function _applyApprovalsSnapshot(d){
-    if(!d)return;
+    if(!d)return;if(d.pills&&window.AePillSync)window.AePillSync.reconcile(d.pills);
       var rows=(d&&d.pending)||[];
       var live={};
       rows.forEach(function(row){
@@ -2998,15 +3014,15 @@ body.maya-shell #missionModeLink{display:none !important}</style>
   // THE HELD THOUGHT: the tray sends a held prompt through here with the wire text the harness composed.
   // keep: a carried prompt goes alone, so the operator's draft and attachments stay put. imgs: held screenshots.
   window.AeSendWire=function(display,wire,keep,imgs){var d=$input.value;$input.value=display;sendMsg(wire,imgs||[],keep);if(keep){$input.value=d;sizeInput();refresh();}};window.AeSendWire.busy=function(){return busy;};
-  function sendMsg(wire,held,keepAttach){
-    var text=$input.value.trim();if(typeof wire!=='string')wire='';
+  function sendMsg(wire,held,keepAttach,pillGid){
+    var text=$input.value.trim();if(typeof wire!=='string')wire='';var pillGroupId=(typeof pillGid==='string')?pillGid:'';
     var sendAttach=(wire&&keepAttach?[]:attach).concat((wire&&held||[]).map(function(d){return {data:d};}));
     if(!wire&&!text.startsWith('/')&&window.AeHold&&AeHold.intercept(text,busy))return;   // held, or riders composed first
     if(!text&&!sendAttach.length)return;
     // Non-slash messages must wait for the current turn to finish
     if(busy && !text.startsWith('/'))return;
       // Sending anything retires every ready-to-click option button.
-      var stalePills=document.querySelectorAll('.pills');
+      var stalePills=document.querySelectorAll('.pills:not(.pills-retired)');
       for(var pi=0;pi<stalePills.length;pi++){ if(stalePills[pi].parentNode) stalePills[pi].parentNode.removeChild(stalePills[pi]); }
     var imgs=sendAttach.map(function(a){return {data:a.data};});
     var imgHtml=sendAttach.map(function(a){return '<img class="uimg" src="'+a.data+'">';}).join('');
@@ -3126,10 +3142,14 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     function fallbackBlocking(){
       if(sendGen!==sendGeneration) return;
       fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({message:wire||text,images:imgs})})
+        body:JSON.stringify(pillGroupId?{message:wire||text,images:imgs,pill_group_id:pillGroupId}:{message:wire||text,images:imgs})})
         .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
         .then(function(res){
           if(sendGen!==sendGeneration) return; // stale fallback owns nothing
+            if(res.d && res.d.already_settled){
+              if(pendingTurnUserMsg&&pendingTurnUserMsg.parentNode) pendingTurnUserMsg.parentNode.removeChild(pendingTurnUserMsg);
+              pendingTurnUserMsg=null; dropBubble('act'); retirePillGroup(res.d.settled); return;
+            }
             if(res.d && res.d.terminal_auth){
             finalEl.innerHTML=formatErrorHtml(res.d.error,'var(--amber)');
             setStatus('re-signing\u2026','bad');
@@ -3137,7 +3157,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
             return;
           }
           if(!res.ok || res.d.error){ throw new Error(res.d.error||'request failed'); }
-          renderAssistantFinal(res.d.display_response||res.d.response||'(no response)', finalEl);
+          renderAssistantFinal(res.d.display_response||res.d.response||'(no response)', finalEl, null, res.d.pill_group_id);
           if(res.d.usage) AeCachePanel.recordUsage(res.d.usage);
           AeCachePanel.pollUsage();
           setStatus('local \u00b7 private','ok');
@@ -3158,10 +3178,16 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     sendGeneration++;   // any wake fetch already in flight is now stale
      var sendGen=sendGeneration;   // this send's generation
     fetch('/api/chat/send',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({message:wire||text,images:imgs})})
+      body:JSON.stringify(pillGroupId?{message:wire||text,images:imgs,pill_group_id:pillGroupId}:{message:wire||text,images:imgs})})
       .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
       .then(function(res){
         if(sendGen!==sendGeneration) return; // stale send owns nothing
+          if(res.d && res.d.already_settled){
+            // $0.00 duplicate tap: another surface already answered this group.
+            // Undo the optimistic send, retire the card, never wait on a turn.
+            if(pendingTurnUserMsg&&pendingTurnUserMsg.parentNode) pendingTurnUserMsg.parentNode.removeChild(pendingTurnUserMsg);
+            pendingTurnUserMsg=null; dropBubble('act'); retirePillGroup(res.d.settled); finish(); return;
+          }
           if(!res.ok || !res.d.turn_id){ fallbackBlocking(); return; }
         var turnId=res.d.turn_id;
           bindTurnPresentation(turnId, bodyEl, finalEl);
@@ -3235,7 +3261,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
             sealMirrors();
             if(lastPlanItems) renderPlan(lastPlanItems,true);
             renderAssistantFinal(ev.display_body||ev.display_text||ev.text||'(no response)', finalEl,
-            {turn:turnId,actions:ev.actions||0,known:(ev.status_known!==undefined?ev.status_known:!!(ev.status)),status:ev.status});
+            {turn:turnId,actions:ev.actions||0,known:(ev.status_known!==undefined?ev.status_known:!!(ev.status)),status:ev.status},ev.pill_group_id);
             renderMedia(ev.media,finalEl);
             if(ev.usage) AeCachePanel.recordUsage(ev.usage);
             AeCachePanel.pollUsage();

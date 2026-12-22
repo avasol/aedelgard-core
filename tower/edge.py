@@ -26,8 +26,13 @@ from flask import Response, jsonify, request, send_file
 
 from harness import edge
 from harness import edge_skins
+from harness import pill_sync
 from harness import pills
 from harness import ui_approval
+from tower.pill_sync_routes import (already_settled, claim_or_settle_inbound,
+                                    edge_done_media, edge_history_messages,
+                                    edge_media_markers, edge_unseen_settled,
+                                    finish_owner_turn, owner_aliases)
 
 log = logging.getLogger("aedelgard.tower")
 
@@ -220,80 +225,18 @@ def register_edge(app, agent, scheduler, ring_load=None, ring_save=None):
             return pf
         if not _token_ok():
             return _forbidden()
-        import json as _json
-        from datetime import datetime as _datetime, timezone as _tz, timedelta as _td
-        items = []
-        today = _datetime.now(_tz.utc).date()
-        for d in range(13, -1, -1):
-            items.extend(agent.journal.read_day((today - _td(days=d)).isoformat()))
-        items.sort(key=lambda i: i.get("ts", ""))
-        # The journal is read day-by-day; a day-file may be re-read (or a
-        # caller may return the same rows for several days), so collapse
-        # duplicates by timestamp before rendering the tail.
-        seen_ts = set()
-        unique = []
-        for it in items:
-            ts = it.get("ts", "")
-            if ts in seen_ts:
-                continue
-            seen_ts.add(ts)
-            unique.append(it)
-        items = unique
-        history = []
-        for it in items:
-            if it.get("channel") != "tower":
-                continue
-            role = it.get("role")
-            if role == "event":
-                if it.get("content") == "[conversation cleared]":
-                    history = []
-                continue
-            if role not in ("user", "assistant"):
-                continue
-            text = it.get("content", "")
-            if text[:1] == "[":
-                try:
-                    blocks = _json.loads(text)
-                    if isinstance(blocks, list):
-                        texts = [b.get("text", "") for b in blocks
-                                 if isinstance(b, dict) and b.get("type") == "text"]
-                        text = "\n".join(t for t in texts if t) or "[attachment]"
-                except Exception:
-                    pass
-            display_text = present(text, agent) if role == "assistant" else text
-            if role == "assistant" and state.media_dirs:
-                meta = it.get("meta") or {}
-                media_ids = meta.get("media") or []
-                if media_ids:
-                    from harness import media
-                    mem = Path(state.media_dirs[0]).parent
-                    host_url = request.host_url.rstrip("/")
-                    marker_lines = []
-                    for mid in media_ids:
-                        try:
-                            rec = media.get(mem, mid)
-                        except Exception:
-                            rec = None
-                        if not rec:
-                            continue
-                        kind = rec.get("kind")
-                        if kind not in ("image", "audio"):
-                            continue
-                        signed = edge.sign_file(state.token, mid, time.time(), ttl=600)
-                        url = host_url + "/api/edge/file/" + signed
-                        if kind == "image":
-                            marker_lines.append("[IMG]:" + url)
-                        elif kind == "audio":
-                            marker_lines.append("[AUDIO]:" + url)
-                    if marker_lines:
-                        display_text = display_text + "\n" + "\n".join(marker_lines)
-            history.append({
-                "role": "gal" if role == "assistant" else "usr",
-                "text": text,
-                "display_text": display_text,
-                "time": "",
-            })
-        return jsonify({"messages": history[-40:]})
+        aliases = owner_aliases(state.data_root
+                                or Path(agent.memory.memory_dir).resolve().parent)
+        tail = edge_history_messages(
+            agent, state, request.host_url.rstrip("/"), aliases=aliases)
+        pills_state = pill_sync.state_view("tower")
+        active_id = (pills_state.get("active") or {}).get("id")
+        if active_id:
+            for row in reversed(tail):
+                if row.get("role") == "gal":
+                    row["pill_group_id"] = active_id
+                    break
+        return jsonify({"messages": tail, "pills": pills_state})
 
     # ── stream ───────────────────────────────────────────────────────
     @app.route("/api/edge/stream", methods=["POST", "OPTIONS"])
@@ -323,6 +266,19 @@ def register_edge(app, agent, scheduler, ring_load=None, ring_save=None):
                 return jsonify({"error": img_err}), 400
         else:
             content = message
+        pill_group_id = str(data.get("pill_group_id") or "").strip()
+        claimed = claim_or_settle_inbound(message, pill_group_id, surface="edge")
+        if already_settled(claimed):
+            # $0.00 duplicate tap: another surface already answered this group,
+            # so no turn runs — the widget is told the settled truth instead.
+            answered = state.turns.begin()
+            state.turns.end(answered)
+            frame = {"t": "done", "v": "", "display_v": "",
+                     "already_settled": True, "settled": claimed}
+            body = ("data: " + _json_dumps({"t": "turn", "v": answered}) + "\n\n"
+                    + "data: " + _json_dumps(frame) + "\n\n")
+            return Response(body, mimetype="text/event-stream",
+                            headers={"Cache-Control": "no-cache"})
         if not (scheduler and getattr(scheduler, "_loop", None)
                 and scheduler._loop.is_running()):
             return jsonify({"error": "streaming unavailable", "fallback": True}), 503
@@ -361,25 +317,11 @@ def register_edge(app, agent, scheduler, ring_load=None, ring_save=None):
                                            turn_id=mind_turn)
                 done = {"t": "done", "v": str(text),
                         "display_v": present(text, agent)}
-                recs = (getattr(agent, "last_media", None) or {}).get("tower")
-                if isinstance(recs, list) and recs:
-                    media_items = []
-                    lines = []
-                    for rec in recs:
-                        if not isinstance(rec, dict) or not rec.get("id"):
-                            continue
-                        signed = edge.sign_file(state.token, rec["id"], time.time(), ttl=600)
-                        url = host_url + "/api/edge/file/" + signed
-                        kind = rec.get("kind")
-                        media_items.append({"id": rec["id"], "kind": kind, "url": url})
-                        if kind == "image":
-                            lines.append("[IMG]:" + url)
-                        elif kind == "audio":
-                            lines.append("[AUDIO]:" + url)
-                    if media_items:
-                        done["media"] = media_items
-                        done["v"] = done["v"] + "\n" + "\n".join(lines)
-                        done["display_v"] = done["display_v"] + "\n" + "\n".join(lines)
+                gid = await finish_owner_turn(agent, scheduler, message, str(text),
+                                              origin_surface="edge")
+                if gid:
+                    done["pill_group_id"] = gid
+                edge_done_media(done, agent, state, host_url)
                 q.put(done)
             except Exception as e:
                 from harness.error_humanizer import humanize_anthropic_error
@@ -448,16 +390,20 @@ def register_edge(app, agent, scheduler, ring_load=None, ring_save=None):
         if not _token_ok():
             return _forbidden()
         state.last_poll = time.monotonic()
+        unseen_pills = edge_unseen_settled(state, "tower")
         item = state.outbox.pop()
         pending, closed = edge.approval_view()
         turns = state.turns.view()
-        if item is None and not pending and not closed and turns is None:
+        if (item is None and not pending and not closed and turns is None
+                and not unseen_pills):
             return ("", 204)
         body = dict(item) if item else {"type": "status"}
         body["approvals"] = pending
         body["approvals_closed"] = closed
         if turns is not None:
             body["edge_turns"] = turns
+        body["pills_settled"] = unseen_pills
+        body["pills_active"] = pill_sync.active_group("tower")
         return jsonify(body)
 
     # ── turn ack ─────────────────────────────────────────────────────
@@ -508,6 +454,8 @@ def register_edge(app, agent, scheduler, ring_load=None, ring_save=None):
         if not _token_ok():
             return _forbidden()
         agent.clear_history("tower")
+        # A fresh thread retires the question the old one was still asking.
+        pill_sync.settle_for_freeform("tower", surface="edge")
         return jsonify({"status": "ok"})
 
     # ── status ───────────────────────────────────────────────────────

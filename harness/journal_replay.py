@@ -76,6 +76,25 @@ def flush_deferred_deliveries(agent, channel: str) -> None:
         log.warning("Deferred local delivery flush failed for %s: %s", channel, e)
 
 
+def _owner_aliases(agent) -> set:
+    """Journal channels that ARE the unified owner thread ('tower' at least).
+
+    The Discord owner DM is one conversation with the Tower, so its rows are
+    replayed into the tower thread instead of a dead separate history. A bare
+    agent (no ``memory_dir``) or an unreadable mind root falls back to
+    ``{"tower"}``. Never raises.
+    """
+    try:
+        from .channel_migration import owner_channel_aliases
+        from pathlib import Path
+        aliases = set(owner_channel_aliases(Path(agent.memory.memory_dir).parent))
+    except Exception as e:
+        log.debug("owner aliases unavailable for replay: %s", e)
+        aliases = set()
+    aliases.add("tower")
+    return aliases
+
+
 def replay_journal(agent):
     """THE UNBROKEN THREAD: replay the journal into conversations so
     history survives a restart. Roles/channels round-trip verbatim;
@@ -93,6 +112,7 @@ def replay_journal(agent):
     """
     try:
         import datetime as _dt_mod, json as _json_mod
+        _aliases = _owner_aliases(agent)
         _now_utc = _dt_mod.datetime.now(_dt_mod.timezone.utc).date()
         _yesterday_utc = (_now_utc - _dt_mod.timedelta(days=1)).isoformat()
         _today_utc = _now_utc.isoformat()
@@ -101,6 +121,11 @@ def replay_journal(agent):
             for _item in agent.journal.read_day(_day):
                 _role = _item.get("role")
                 _ch   = _item.get("channel", "default")
+                # THE UNIFIED OWNER DM: rows the Discord DM filed under its own
+                # conv (or a legacy dm:<sender>) are the Tower thread now, so
+                # replay continues one history on one surface.
+                if _ch in _aliases:
+                    _ch = "tower"
                 if _role == "event":
                     _content = _item.get("content", "")
                     if _content == "[turn rolled back]":
