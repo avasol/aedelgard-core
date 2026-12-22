@@ -190,11 +190,17 @@
     parent.appendChild(t);
   }
 
+  // A total that leaves unpriced work out is a floor, and says so.
+  function atLeast(v, unpriced) { return (unpriced ? "at least " : "") + usd(v); }
+
   function tiles(root, e) {
     var p = e.period, b = e.burn, d = e.drone, row = h("div", "eco-tiles");
     root.appendChild(row);
-    tile(row, "Main-brain spend, estimated", usd(p.usd),
-         count(p.calls, "call") + " · " + usd(p.usd_per_day) + "/day · " + p.since + " to " + p.until);
+    var missing = (e.models || []).filter(function (m) { return !m.priced; }).map(function (m) { return m.model; });
+    tile(row, "Main-brain spend, estimated", atLeast(p.usd, p.unpriced_calls),
+         count(p.calls, "call") + " · " + usd(p.usd_per_day) + "/day · " + p.since + " to " + p.until +
+         (p.unpriced_calls ? " · not counted: " + count(p.unpriced_calls, "call") + " with no price" +
+           (missing.length ? " (" + missing.join(", ") + ")" : "") : ""));
     var against = "No earlier month to compare.";
     if (b.previous_usd_per_day !== null && b.previous_usd_per_day !== undefined) {
       against = (b.change_pct === null ? "" : (b.change_pct < 0 ? "Down " : "Up ") + pct(Math.abs(b.change_pct)) + " on ") +
@@ -203,8 +209,9 @@
     tile(row, "Daily burn, " + b.month, b.usd_per_day === null || b.usd_per_day === undefined ? "No calls" : usd(b.usd_per_day) + "/day", against);
     tile(row, "Saved by the prompt cache", usd(p.saved_usd),
          pct(p.saved_pct) + " of " + usd(p.no_cache_usd) + " without a cache · " + pct(p.cache_hit_pct) + " of the prompt read from cache");
-    tile(row, "Worker drone spend", usd(d.usd),
-         d.jobs ? count(d.jobs, "job") + " · " + count(d.steps, "step") + " · " + pct(d.pass_pct) + " passed" : "No drone jobs yet.");
+    tile(row, "Worker drone spend", d.jobs && d.unpriced_jobs === d.jobs ? "no price" : atLeast(d.usd, d.unpriced_jobs),
+         d.jobs ? count(d.jobs, "job") + " · " + count(d.steps, "step") + " · " + pct(d.pass_pct) + " passed" +
+           (d.unpriced_jobs ? " · " + count(d.unpriced_jobs, "job") + " with no price" : "") : "No drone jobs yet.");
   }
 
   function niceMax(v) {
@@ -331,7 +338,7 @@
     var p = e.period, text = "Dollars are an estimate: the tokens this Body's ledger recorded, at Aedelsten list prices" +
       (e.basis.catalogue_updated_at ? " as of " + String(e.basis.catalogue_updated_at).slice(0, 10) : "") +
       ". They are not a bill, and today's prices are applied to earlier calls.";
-    if (p.unpriced_calls) text += " " + count(p.unpriced_calls, "call") + " had no price in the catalogue and " + (p.unpriced_calls === 1 ? "counts" : "count") + " as $0.";
+    if (p.unpriced_calls) text += " " + count(p.unpriced_calls, "call") + " had no price in the catalogue, so the totals are floors: what " + (p.unpriced_calls === 1 ? "it" : "they") + " cost is not in them.";
     if (p.subscription_calls) text += " " + count(p.subscription_calls, "call") + " went through the Aedelgard subscription, which is not billed per token.";
     text += " Drone spend is what the drone room recorded per job; it is shown apart from the main-brain figure and not added to it." +
       " Read from memory/cost_ledger.jsonl, aedelsten-catalogue.json, drone/ledger.jsonl and memory/adjudicator, with no model call.";
@@ -350,7 +357,7 @@
       if (e.weeks.length) chart(root, e.weeks);
       table(root, "By month", ["Month", "Days", "Calls", "Spend", "$/day", "$/call", "Without cache", "Saved", "Cache hit"],
             e.months.map(function (m) {
-              return [m.month, num(m.days), num(m.calls), usd(m.usd), usd(m.usd_per_day), fine(m.usd_per_call),
+              return [m.month, num(m.days), num(m.calls), atLeast(m.usd, m.unpriced_calls), usd(m.usd_per_day), fine(m.usd_per_call),
                       usd(m.no_cache_usd), usd(m.saved_usd) + " (" + pct(m.saved_pct) + ")", pct(m.cache_hit_pct)];
             }));
       table(root, "By model", ["Model", "Active", "Calls", "Spend", "$/call", "Cache hit", "Saved"],
@@ -364,7 +371,9 @@
     if (d.jobs) {
       var dc = table(root, "Worker drones, all recorded jobs", ["Drone model", "Jobs", "Passed", "Spend", "$/job", "Steps"],
                      d.models.map(function (m) {
-                       return [m.model, num(m.jobs), pct(m.pass_pct), usd(m.usd), fine(m.usd_per_job), num(m.steps)];
+                       var none = m.unpriced_jobs === m.jobs;
+                       return [m.model, num(m.jobs), pct(m.pass_pct), none ? "no price" : atLeast(m.usd, m.unpriced_jobs),
+                               none ? "no price" : fine(m.usd_per_job), num(m.steps)];
                      }));
       dc.appendChild(h("p", "eco-sub", "By venue: " + d.venues.map(function (v) {
         return v.venue + " " + count(v.jobs, "job") + ", " + usd(v.usd) + " (" + fine(v.usd_per_job) + " each)";

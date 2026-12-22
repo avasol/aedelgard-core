@@ -3,7 +3,7 @@
 Contract: SPEC_brain_drone_page.md. Reads, and only reads:
 
     <data>/memory/cost_ledger.jsonl        one row per main-brain call (tokens)
-    <data>/aedelsten-catalogue.json        the Body's copy of the price catalogue
+    <data>/aedelsten-catalogue.json        the Body's copy of the price catalogue and price book
     <data>/drone/ledger.jsonl              the drone room's start/tool/end rows
     <data>/memory/adjudicator/*.jsonl      the Security Adjudicator's trail
     <data>/config/SCARS.md                 the scar tissue earned so far (read only)
@@ -25,6 +25,10 @@ from pathlib import Path
 _FREE = ("local", "custom")              # never billed per token
 _SUBSCRIPTION = ("aedelgard", "broker")  # flat; priced at list, and counted apart
 _GEMINI_NORMALIZED_FROM = "2026-11-13T16:25"  # 1.28.84-mind stopped folding cache reads into input
+# The turn loop asks Anthropic for the 1-hour cache since this day; those writes
+# bill at twice the input price. Rows written since carry `cache_write_1h`.
+_ANTHROPIC_1H_FROM = "2026-10-25"
+_ONE_HOUR_WRITE = 2.0
 _MODES = ("shadow", "enforce", "delegate")
 _PASSED = ("pass", "ok")
 NOT_SHOWN = [
@@ -89,8 +93,10 @@ def _catalogue(data_root):
         return {}, None
     if not isinstance(raw, dict):
         return {}, None
-    listed = raw.get("models")
-    models = [m for m in listed if isinstance(m, dict)] if isinstance(listed, list) else []
+    models = []
+    for field in ("prices", "models"):     # the price book first: it keeps tiers and retired rows
+        listed = raw.get(field)
+        models += [m for m in listed if isinstance(m, dict)] if isinstance(listed, list) else []
     models.sort(key=lambda m: str(m.get("provider") or "").lower() == "bedrock")
     prices = {}
     for m in models:
@@ -104,13 +110,23 @@ def _catalogue(data_root):
         if key in prices:
             continue
         prices[key] = (inp, out, _positive(cost.get("cached_input_per_1m")) or inp,
-                       _positive(cost.get("cache_write_per_1m")) or inp)
+                       _positive(cost.get("cache_write_per_1m")) or inp, _step(m))
         base = re.sub(r"-\d{4}$", "", key)
         if base != key and base not in prices:
             prices[base] = prices[key]
     state = raw.get("state") if isinstance(raw.get("state"), dict) else {}
     updated = state.get("updated_at")
     return prices, updated if isinstance(updated, str) else None
+
+
+def _step(row):
+    """(above_tokens, input, output, cached) for a long-prompt tier, or None."""
+    ladder = row.get("cost_ladder")
+    step = row.get("context_step") or (ladder.get("context_step") if isinstance(ladder, dict) else None)
+    if not isinstance(step, dict) or not _positive(step.get("above_tokens")):
+        return None
+    return (step["above_tokens"], _positive(step.get("input_per_1m")),
+            _positive(step.get("output_per_1m")), _positive(step.get("cached_input_per_1m")))
 
 
 def _price(prices, model):
@@ -158,6 +174,15 @@ class _Sum:
                 "cache_hit_pct": _pct(self.read, self.prompt), "unpriced_calls": self.unpriced}
 
 
+def _write_1h(row, write):
+    """How many of this call's cache-write tokens went to the 1-hour cache."""
+    if str(row.get("provider") or "").lower() != "anthropic":
+        return 0
+    if "cache_write_1h" in row:
+        return min(int(_num(row.get("cache_write_1h"))), write)
+    return write if str(row.get("ts") or "")[:10] >= _ANTHROPIC_1H_FROM else 0
+
+
 def _cost(prices, row, tokens):
     """(usd, usd without the cache) for one call, or None when it has no price."""
     if str(row.get("provider") or "").lower() in _FREE:
@@ -166,9 +191,18 @@ def _cost(prices, row, tokens):
     if price is None:
         return None
     inp, read, write, out = tokens
-    p_in, p_out, p_read, p_write = price
-    return ((inp * p_in + read * p_read + write * p_write + out * p_out) / 1e6,
-            ((inp + read + write) * p_in + out * p_out) / 1e6)
+    p_in, p_out, p_read, p_write, step = price
+    prompt = inp + read + write
+    if step and prompt > step[0]:          # the whole request bills at the higher tier
+        _above, s_in, s_out, s_read = step
+        s_in = s_in or p_in
+        p_read = s_read or p_read * s_in / p_in
+        p_write = p_write * s_in / p_in
+        p_in, p_out = s_in, s_out or p_out
+    hour = _write_1h(row, write)
+    return ((inp * p_in + read * p_read + (write - hour) * p_write + hour * p_in * _ONE_HOUR_WRITE
+             + out * p_out) / 1e6,
+            (prompt * p_in + out * p_out) / 1e6)
 
 
 def _days_in_month(month, since, until):
@@ -241,15 +275,30 @@ def _drone(data_root):
         if event == "start":
             jobs[job_id] = {"model": str(row.get("model") or "unknown"),
                             "venue": str(row.get("venue") or "dispatch"), "ended": False,
-                            "passed": False, "steps": 0, "usd": 0.0}
+                            "passed": False, "steps": 0, "usd": 0.0, "priced": None,
+                            "local": row.get("source") == "local", "billed_at_zero": False}
+        elif event == "call" and job_id in jobs:
+            job = jobs[job_id]
+            if not job["ended"]:        # a job cut off before its end row still spent this
+                job["usd"] += float(_num(row.get("usd")))
+                job["steps"] = max(job["steps"], int(_num(row.get("step"))))
+            if not _num(row.get("usd")) and (_num(row.get("input")) or _num(row.get("output"))):
+                job["billed_at_zero"] = True
         elif event == "end" and job_id in jobs:
             jobs[job_id].update(ended=True, passed=row.get("verdict") in _PASSED,
-                                steps=int(_num(row.get("steps"))), usd=float(_num(row.get("usd"))))
+                                steps=int(_num(row.get("steps"))), usd=float(_num(row.get("usd"))),
+                                priced=row.get("priced"))
+    for job in jobs.values():
+        if job["local"]:
+            job["priced"] = True
+        elif job["priced"] is None:     # older rows carry no flag: tokens billed at $0 mean no price
+            job["priced"] = not job["billed_at_zero"]
 
     def tally(group):
         ended = [j for j in group if j["ended"]]
         usd = sum(j["usd"] for j in group)
         return {"jobs": len(group), "steps": sum(j["steps"] for j in group), "usd": round(usd, 4),
+                "unpriced_jobs": sum(1 for j in group if not j["priced"]),
                 "usd_per_job": _ratio(usd, len(group)),
                 "pass_pct": _pct(sum(1 for j in ended if j["passed"]), len(ended))}
 
@@ -261,8 +310,9 @@ def _drone(data_root):
 
     whole = tally(list(jobs.values()))
     return {"jobs": whole["jobs"], "steps": whole["steps"], "usd": whole["usd"], "pass_pct": whole["pass_pct"],
-            "venues": grouped("venue", ("jobs", "usd", "usd_per_job")),
-            "models": grouped("model", ("jobs", "pass_pct", "usd", "usd_per_job", "steps"))}
+            "unpriced_jobs": whole["unpriced_jobs"],
+            "venues": grouped("venue", ("jobs", "usd", "usd_per_job", "unpriced_jobs")),
+            "models": grouped("model", ("jobs", "pass_pct", "usd", "usd_per_job", "steps", "unpriced_jobs"))}
 
 
 def _adjudicator(data_root):
@@ -321,7 +371,8 @@ def report(data_root, today=None) -> dict:
     try:
         out["drone"] = _drone(root)
     except Exception:  # noqa: BLE001
-        out["drone"] = {"jobs": 0, "steps": 0, "usd": 0.0, "pass_pct": 0.0, "venues": [], "models": []}
+        out["drone"] = {"jobs": 0, "steps": 0, "usd": 0.0, "pass_pct": 0.0, "unpriced_jobs": 0,
+                        "venues": [], "models": []}
     try:
         out["adjudicator"] = _adjudicator(root)
     except Exception:  # noqa: BLE001

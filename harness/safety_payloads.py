@@ -36,13 +36,22 @@ So inside a PowerShell payload safety.py skips VARIABLE_VERB and uses:
 * ``ps_runs_hidden`` — the call/dot operators and invoking methods: red.
 
 Guarded by tests/test_safety_powershell_expressions.py.
+
+THE REMOTE ACTS (2026-12-22). `terraform destroy`, `kubectl delete`,
+`gh repo delete --yes`, `aws s3 rm --recursive` and `npm publish` matched no
+red pattern and ran on the yellow default. ``REMOTE_ACTS`` lists commands that
+delete or publish something OUTSIDE this machine; safety.py reads it beside
+RED_PATTERNS. It is a list, not a proof: an unlisted tool is still yellow.
+Everyday sends (`git push`, `sam deploy`, `gh pr merge`) stay yellow on purpose.
+
+Guarded by tests/test_safety_remote_acts.py.
 """
 from __future__ import annotations
 
 import re
 
 __all__ = ["substitution_bodies", "VARIABLE_VERB", "payload_destructive",
-           "ps_statement_bodies", "ps_runs_hidden"]
+           "ps_statement_bodies", "ps_runs_hidden", "REMOTE_ACTS"]
 
 
 def substitution_bodies(cmd: str) -> list[str]:
@@ -165,3 +174,44 @@ def ps_runs_hidden(payload: str) -> bool:
                     or _PS_INVOKING_METHOD.search(payload))
     except Exception:
         return True
+
+
+# ── Remote deletes and publishes ────────────────────────────────────────
+# What may stand before the verb: loop keywords, VAR=value, sudo, xargs.
+_LEAD = (r"(?is)^(?:(?:do|then|else|time)\s+)*(?:\w+=\S*\s+)*(?:sudo\s+)?"
+         r"(?:xargs\s+(?:-\S+(?:\s+\d+)?\s+)*)?")
+# Options between a tool and its subcommand, each with an optional value.
+_OPTS = r"\s+(?:-\S+(?:\s+(?!-)\S+)?\s+)*"
+_END = r"(?=\s|$)"
+
+REMOTE_ACTS = [_LEAD + p for p in (
+    # deletes
+    r"(?:terraform|tofu|terragrunt|pulumi|cdk)" + _OPTS + r"destroy" + _END,
+    r"(?:terraform|tofu|terragrunt)" + _OPTS + r"apply\b.*\s--?destroy" + _END,
+    r"sam" + _OPTS + r"delete" + _END,
+    r"(?:serverless|sls)" + _OPTS + r"remove" + _END,
+    r"kubectl" + _OPTS + r"delete" + _END,
+    r"helm" + _OPTS + r"(?:uninstall|delete)" + _END,
+    r"gh" + _OPTS + r"[\w-]+\s+delete" + _END,
+    r"(?:gh" + _OPTS + r"api|curl)\b(?!.*//(?:localhost|127\.0\.0\.1)[:/])"
+    r".*\s(?:-X|--request|--method)[\s=]*[\"']?DELETE\b",
+    r"aws" + _OPTS + r"s3\s+(?:rm|rb)" + _END,
+    r"aws" + _OPTS + r"s3\s+sync\b.*\s--delete" + _END,
+    r"aws" + _OPTS + r"[\w-]+\s+(?:delete|terminate|purge)-",
+    r"(?:gcloud|az)\s+(?:\S+\s+)*?(?:delete|purge)" + _END,
+    r"(?:gcloud\s+storage|gsutil)" + _OPTS + r"(?:rm|rb)" + _END,
+    r"git" + _OPTS + r"push\b.*\s(?:--delete|-d|--mirror|--prune|:[^\s:]+)" + _END,
+    r"(?:psql|mysql|mariadb)\b.*\b(?:drop\s+(?:table|database|schema)|"
+    r"truncate\s|delete\s+from)\b",
+    r"dropdb\b",
+    # publishes
+    r"(?:npm|pnpm|yarn|bun|cargo|poetry|uv|flit|hatch)" + _OPTS
+    + r"(?:npm\s+)?publish" + _END,
+    r"(?:python[\d.]*\s+-m\s+)?twine\s+upload" + _END,
+    r"gem\s+push" + _END,
+    r"(?:docker|podman)" + _OPTS + r"(?:image\s+)?push" + _END,
+    r"gh" + _OPTS + r"release\s+(?:create|upload)" + _END,
+    r"gh" + _OPTS + r"gist\s+create" + _END,
+    r"gh" + _OPTS + r"repo\s+(?:create|edit)\b.*\s--(?:public|visibility[\s=]+public)" + _END,
+    r"aws" + _OPTS + r"s3(?:api)?\b.*\s--acl[\s=]+public-",
+)]

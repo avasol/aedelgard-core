@@ -455,6 +455,7 @@ def run_footwork(
             "stop_reason": stop_reason,
             "steps": steps,
             "usd": usd,
+            "priced": price is not None,
             "venue": "footwork",
         })
 

@@ -1001,6 +1001,7 @@ def _crash_result(
             "stop_reason": "crash",
             "steps": steps,
             "usd": usd,
+            "priced": price is not None,
             "protected_tampered": [],
         },
     )
@@ -1230,7 +1231,7 @@ def run_job(job, chat, runner, home_dir, price=None, retry_wait=None,
         }
         _ledger(home_dir, {"event": "end", "job_id": job_id, "verdict": verdict,
                            "stop_reason": stop_reason, "steps": steps, "usd": usd,
-                           "protected_tampered": tampered,
+                           "protected_tampered": tampered, "priced": price is not None,
                            "archive_ref": arch.get("ref"),
                            "work_pruned": bool(arch.get("pruned"))})
         return result
