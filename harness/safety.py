@@ -1077,7 +1077,7 @@ _SUBSTITUTION = re.compile(r"\$\(|`")
 # THE OPENED SUBSTITUTION (2026-11-29): substitution bodies, variable verbs
 # and destructive interpreter payloads are read in harness/safety_payloads.py.
 from harness.safety_payloads import (  # noqa: E402
-    VARIABLE_VERB as _VARIABLE_VERB,
+    REMOTE_ACTS as _REMOTE_ACTS, VARIABLE_VERB as _VARIABLE_VERB,
     payload_destructive as _payload_destructive,
     substitution_bodies as _substitution_bodies, ps_statement_bodies as _ps_bodies, ps_runs_hidden as _ps_runs_hidden,
 )
@@ -1301,7 +1301,7 @@ def _match_single(cmd: str, trusted_repo: bool = False,
     # red/yellow/green so a green-leading producer cannot hide its own write.
     if _segment_writes_protected(norm):
         return "defcon"
-    for pattern in RED_PATTERNS:
+    for pattern in RED_PATTERNS + _REMOTE_ACTS:
         if re.search(pattern, norm):
             return "red"
     # Local git iteration inside a trusted repo steps down to green. It sits
@@ -1437,15 +1437,14 @@ _RED_KIND_TEXT = {
     "files": "This deletes files.",
     "infrastructure": "This changes infrastructure.",
     "code": "This runs code that cannot be read before it runs.",
+    "remote": "This deletes or publishes something outside this machine.",
     "unknown": "This is a destructive action on this machine.",
 }
 
 
 def red_kind(command: str) -> str | None:
-    """Which kind of destructive a RED command is: 'files' | 'infrastructure' |
-    'code' | 'unknown'; None when the command is not red at all. Read-only
-    and additive:
-    it consults the same patterns and never changes a tier."""
+    """Which kind of destructive a RED command is: 'files', 'infrastructure', 'code',
+    'remote' or 'unknown'; None when it is not red. Reads only, never changes a tier."""
     if classify_command(command) != "red":
         return None
     if pipes_code(command) or _HIDDEN_VARIATION_SELECTOR_RE.search(command):
@@ -1456,7 +1455,8 @@ def red_kind(command: str) -> str | None:
     for pattern in _RED_FILE_PATTERNS:
         if re.search(pattern, command):
             return "files"
-    return "unknown"
+    segments = [_unwrap_prefixes(x) for x in _split_unquoted(command)]
+    return "remote" if any(re.search(p, x) for p in _REMOTE_ACTS for x in segments) else "unknown"
 
 
 def card_reason(command: str, tier: str) -> str:

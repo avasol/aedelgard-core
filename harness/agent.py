@@ -1412,6 +1412,7 @@ class MindAgent:
         """
         record_response_status(self, response)
         usage = response.usage
+        _h1 = None
         try:
             inp = usage.input_tokens
             cr = getattr(usage, 'cache_read_input_tokens', 0)
@@ -1473,6 +1474,7 @@ class MindAgent:
                     self.last_usage.get("cache_read"),
                 ),
                 fallback=self._serving_vendor()[1],
+                cache_write_1h=_h1,
             )
         except Exception:
             log.debug("Could not append to the lifetime ledger", exc_info=True)

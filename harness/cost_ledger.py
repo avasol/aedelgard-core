@@ -70,7 +70,8 @@ def is_cold(cache_write, cache_read) -> bool:
 
 
 def record(memory_dir, model, provider, usage, channel=None, corridor=None,
-           prefix_fp=None, cold=None, fallback: bool = False):
+           prefix_fp=None, cold=None, fallback: bool = False,
+           cache_write_1h=None):
     """Append ONE JSON line for this call. Never raises.
 
     When ``channel`` / ``corridor`` are given (non-empty), the row gains those
@@ -91,6 +92,8 @@ def record(memory_dir, model, provider, usage, channel=None, corridor=None,
         for field in _FIELDS:
             row[field] = _as_int((usage or {}).get(field) if isinstance(usage, dict)
                                  else getattr(usage, field, None))
+        if cache_write_1h is not None:   # the share of cache_write billed at the 1-hour rate
+            row["cache_write_1h"] = _as_int(cache_write_1h)
         if channel:
             row["channel"] = str(channel)
         if corridor:
@@ -120,12 +123,14 @@ def record_response(memory_dir, model, provider, response, channel):
         usage = getattr(response, "usage", None)
         if usage is None or memory_dir is None:
             return
+        creation = getattr(usage, "cache_creation", None)
         record(memory_dir, model, provider, {
             "input": getattr(usage, "input_tokens", 0),
             "cache_read": getattr(usage, "cache_read_input_tokens", 0),
             "cache_write": getattr(usage, "cache_creation_input_tokens", 0),
             "output": getattr(usage, "output_tokens", 0),
-        }, channel=channel)
+        }, channel=channel,
+            cache_write_1h=getattr(creation, "ephemeral_1h_input_tokens", None))
     except Exception:
         pass
 

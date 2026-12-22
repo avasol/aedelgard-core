@@ -1,11 +1,11 @@
 {
- "version": "1.30.10-mind",
- "name": "Omnichannel owner thread & synced pills",
- "codename": "Omnichannel owner thread & synced pills",
+ "version": "1.30.11-mind",
+ "name": "Remote delete/publish guard & truthful spend accounting",
+ "codename": "Remote delete/publish guard & truthful spend accounting",
  "date": "2026-12-22",
- "summary": "Tower Chat, the Edge widget, and the owner Discord DM now share one unified owner conversation with 3-surface message fan-out, unified DM replay history, and cross-surface synced option pills.",
+ "summary": "Commands that delete or publish something outside the machine now raise an approval card before running, and Brain & Drone spend totals now price long-prompt tiers, 1-hour Claude cache writes, retired models, and cut-off drone jobs.",
  "lines": [
-  "3-surface owner fan-out & unified Discord DM history: owner turns and replies originating on Tower Chat, the Edge desk widget, or the owner Discord DM fan out cleanly across all three surfaces without echo loops, while unifying historical Discord DM threads into the shared owner conversation (#121).",
-  "Cross-surface synced option pills: tapping or resolving an option pill on Tower Chat, Edge, or Discord immediately marks that choice resolved across every connected owner surface so stale pill rows never fire twice (#121)."
+  "Remote delete & publish approval gate: remote destructive or publishing commands (cloud/IaC destroy & delete verbs, remote SQL drop/truncate/delete, package & container registry publishes, gh release/gist/public-visibility changes, and public S3 ACLs) now raise an approval card instead of running under the yellow default (#122).",
+  "Truthful Brain & Drone spend figures: spend totals and practice caps now apply long-prompt context-step pricing tiers, 2x 1-hour Claude cache writes, cached last-known prices for retired models ('at least $X' when unpriced work remains), and call-row spend from cut-off drone jobs (#123)."
  ]
 }

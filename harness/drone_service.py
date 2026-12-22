@@ -141,6 +141,11 @@ def price_for(row):
     if inp is None or out is None:
         return None
     cached_rate = _positive(cost.get("cached_input_per_1m")) or inp
+    step = row.get("context_step") or (row.get("cost_ladder") or {}).get("context_step") or {}
+    above = _positive(step.get("above_tokens"))
+    long_in = _positive(step.get("input_per_1m")) or inp
+    long_rates = (long_in, _positive(step.get("cached_input_per_1m")) or cached_rate * long_in / inp,
+                  _positive(step.get("output_per_1m")) or out)
 
     def price(usage):
         usage = usage or {}
@@ -155,7 +160,8 @@ def price_for(row):
         except (TypeError, ValueError):
             return 0.0
         uncached = max(0.0, prompt - cached)
-        return (uncached * inp + cached * cached_rate + completion * out) / 1_000_000.0
+        p_in, p_read, p_out = long_rates if above and prompt > above else (inp, cached_rate, out)
+        return (uncached * p_in + cached * p_read + completion * p_out) / 1_000_000.0
 
     return price
 

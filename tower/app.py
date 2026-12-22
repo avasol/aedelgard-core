@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from concurrent.futures import TimeoutError as FuturesTimeout
 from harness.response_status import present, present_body, status_of, status_known, Reply
-from harness import aedelsten, drone_service, local_mind, model_discovery, word_route
+from harness import aedelsten, drone_service, local_mind, model_discovery, price_book, word_route
 from harness import pill_sync
 from tower.pill_sync_routes import (already_settled, claim_or_settle_inbound,
                                     finish_owner_turn, finish_owner_turn_sync,
@@ -1636,7 +1636,8 @@ def create_tower(agent, scheduler=None) -> Flask:
                 try:
                     fd, temporary = tempfile.mkstemp(prefix=".aedelsten-", dir=cache.parent)
                     with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                        json.dump({"models": result, "state": dict(catalogue_state)}, stream)
+                        json.dump({"models": result, "state": dict(catalogue_state),
+                                   "prices": price_book.merge(price_book.read(cache), models)}, stream)
                         stream.flush()
                         os.fsync(stream.fileno())
                     os.replace(temporary, cache)
