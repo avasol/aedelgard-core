@@ -1,11 +1,12 @@
 {
- "version": "1.30.11-mind",
- "name": "Remote delete/publish guard & truthful spend accounting",
- "codename": "Remote delete/publish guard & truthful spend accounting",
+ "version": "1.30.12-mind",
+ "name": "Live PR lifelines, sealed answer grids & still Prompt Studio",
+ "codename": "Live PR lifelines, sealed answer grids & still Prompt Studio",
  "date": "2026-12-22",
- "summary": "Commands that delete or publish something outside the machine now raise an approval card before running, and Brain & Drone spend totals now price long-prompt tiers, 1-hour Claude cache writes, retired models, and cut-off drone jobs.",
+ "summary": "Tower Chat now overlays watched pull requests live with SHA-256-sealed lifelines, turns multi-statement answer grids into Notarized Vault decisions with editable pills, and keeps Prompt Studio still while accounting for tool definitions.",
  "lines": [
-  "Remote delete & publish approval gate: remote destructive or publishing commands (cloud/IaC destroy & delete verbs, remote SQL drop/truncate/delete, package & container registry publishes, gh release/gist/public-visibility changes, and public S3 ACLs) now raise an approval card instead of running under the yellow default (#122).",
-  "Truthful Brain & Drone spend figures: spend totals and practice caps now apply long-prompt context-step pricing tiers, 2x 1-hour Claude cache writes, cached last-known prices for retired models ('at least $X' when unpriced work remains), and call-row spend from cut-off drone jobs (#123)."
+  "Live watched pull request overlay & lifelines: watched PRs float above the conversation with live CI/review status and expand into an ETag-cached, SHA-256-chained lifeline stored outside the Continuous Vault (#124).",
+  "Sealed answer grids & editable pills: multi-statement Yes / No / Explain / Later grids seal answers directly into the Notarized Vault without a model call (holding vault sealing while Explain stays open), and choice pills support inline pencil editing before sending (#125).",
+  "Prompt Studio tool budget & still layout: active tool definitions now appear in the primary prompt budget with plain hover explanations, and 20-second background refreshes hold scroll, focus, and open sections completely still (#126)."
  ]
 }

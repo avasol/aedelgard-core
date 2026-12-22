@@ -55,8 +55,6 @@
     ".pm-seg[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink-strong);filter:brightness(1.2)}",
     ".pm-seg.dyn{background:repeating-linear-gradient(135deg,hsl(var(--h) 40% 40%) 0 6px,hsl(var(--h) 40% 30%) 6px 12px)}",
     ".pm-seg.off{opacity:.0}",
-    ".pm.warm .pm-seg.stable::before{content:'';position:absolute;inset:0;z-index:1;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.28) 50%,transparent 70%);transform:translateX(-120%);animation:pm-sheen 5.5s ease-in-out infinite}",
-    "@keyframes pm-sheen{0%,55%{transform:translateX(-120%)}100%{transform:translateX(120%)}}",
     "@media (prefers-reduced-motion:reduce){.pm *{animation:none!important;transition:none!important}}",
     ".pm-brackets{display:flex;gap:2px;margin-top:6px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}",
     ".pm-brackets div{flex:0 1 0;min-width:0;border-top:1px solid var(--line);padding-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:flex-grow .6s cubic-bezier(.2,.8,.2,1)}",
@@ -85,7 +83,7 @@
     ".pm-switch[disabled]{opacity:.5;cursor:default}",
     ".pm-lock{width:34px;text-align:center;color:var(--muted);font-size:10px;letter-spacing:.08em}",
     ".pm-insp h3{margin:4px 0 2px;font-size:16px;color:var(--ink-strong)}",
-    ".pm-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}",
+    ".pm-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:12px 0}",
     ".pm-facts div{background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-width:0}",
     ".pm-facts b{display:block;color:var(--ink-strong);font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
     ".pm-facts small{color:var(--muted);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase}",
@@ -101,6 +99,16 @@
     ".pm-legend span{display:inline-flex;align-items:center;gap:5px}",
     ".pm-legend i{width:9px;height:9px;border-radius:2px;background:var(--c)}",
     ".pm-note{color:var(--muted);font-size:11.5px;line-height:1.5;margin:10px 0 0}",
+    ".pm-tools{display:flex;flex-direction:column;margin:4px 0 12px;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px}",
+    ".pm-tool{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 10px;border-top:1px solid var(--line)}",
+    ".pm-tool:first-child{border-top:0}",
+    ".pm-tool b{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink-strong);overflow:hidden;text-overflow:ellipsis}",
+    ".pm-tool .n{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}",
+    ".pm-tool small{grid-column:1/-1;color:var(--muted);font-size:11.5px;line-height:1.4}",
+    ".pm-i{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-left:5px;border-radius:50%;border:1px solid currentColor;font:600 9px/1 Georgia,serif;font-style:italic;letter-spacing:0;text-transform:none;vertical-align:1px;opacity:.75;cursor:help}",
+    ".pm-i:hover,.pm-i:focus-visible{opacity:1;color:var(--amber);outline:none}",
+    "[data-tip]{cursor:help}",
+    ".pm-tipbox{position:fixed;z-index:1000;max-width:340px;padding:10px 12px;border-radius:10px;background:var(--surface-3,#222);border:1px solid rgba(var(--amber-rgb),.55);box-shadow:0 14px 40px -14px rgba(0,0,0,.9);color:var(--ink);font-size:12px;line-height:1.5;pointer-events:none;white-space:pre-line}",
     ".pm-where p{margin:6px 0 0;line-height:1.55;color:var(--ink)}.pm-where p b{color:var(--ink-strong)}",
     ".pm-where .pm-to[data-reach=remote]{color:var(--amber)}.pm-where .pm-to[data-reach=local],.pm-where .pm-to[data-reach=network]{color:var(--ok)}",
     ".pm-pending{position:sticky;bottom:10px;z-index:5;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--surface-3);border:1px solid var(--amber);border-radius:12px;padding:10px 14px;box-shadow:0 14px 40px -18px rgba(0,0,0,.9)}",
@@ -120,6 +128,47 @@
   }
   function num(n) { return n == null ? "—" : Number(n).toLocaleString("en-US"); }
   function tok(n) { return n == null ? "not measured" : "≈ " + num(n) + " tok"; }
+  /* Hover (or focus) explanations: any element with data-tip. One floating box
+     on document.body, so no clipped card can cut it off. */
+  var TIPS = {
+    primary: "The primary prompt is everything the model reads before the conversation, on every call: "
+      + "the tool definitions and the system prompt. This bar draws both, plus the layers rebuilt every turn.",
+    tools: "Tool definitions are the menu of actions the mind can take: each tool's name, what it is for, "
+      + "and the exact shape of its inputs (read a file, search the palace, run a command and so on).\n\n"
+      + "They are part of the primary prompt. They travel in the request's own tools field rather than inside "
+      + "the system text, but the model reads them together with the system prompt on every call, before the "
+      + "conversation, and the provider bills them as input. Where the brain caches, they are cached with the stable prefix.\n\n"
+      + "No switch here removes them. Which tools a mind has is set by the body and its extensions.",
+    stable: "The system prompt: the same text on every call until a file behind it changes, so the provider can cache it. "
+      + "Together with the tool definitions it forms the primary prompt.",
+    dynVolatile: "Not in the system prompt. Rebuilt at the start of each turn and sent as one marked block "
+      + "(\"written by the body, not by the user\") at the end of the turn's opening message. Every call of that turn "
+      + "sends the same text, it is never stored in the history, and the cached system prompt above it never shifts.",
+    dynSystem: "The end of the system prompt, after the stable prefix. Rebuilt every turn and never cached.",
+    always: "Always rides. No switch or quickset can take it out."
+  };
+  function info(tip) {
+    var i = el("span", "pm-i", "i"); i.dataset.tip = tip; i.tabIndex = 0;
+    i.setAttribute("role", "note"); i.setAttribute("aria-label", tip);
+    i.addEventListener("click", function (e) { e.stopPropagation(); });
+    return i;
+  }
+  function dynTip() { return data && data.volatile_tail ? TIPS.dynVolatile : TIPS.dynSystem; }
+  var tipBox = null;
+  function showTip(t) {
+    if (!tipBox) { tipBox = el("div", "pm-tipbox"); tipBox.id = "pmTip"; tipBox.setAttribute("role", "tooltip"); document.body.appendChild(tipBox); }
+    tipBox.textContent = t.dataset.tip; tipBox.hidden = false;
+    var r = t.getBoundingClientRect(), w = tipBox.offsetWidth, h = tipBox.offsetHeight;
+    var x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+    var y = r.bottom + 8 + h > window.innerHeight ? r.top - h - 8 : r.bottom + 8;
+    tipBox.style.left = x + "px"; tipBox.style.top = Math.max(8, y) + "px";
+  }
+  function hideTip() { if (tipBox) tipBox.hidden = true; }
+  function wireTips(node) {
+    var over = function (e) { var t = e.target.closest && e.target.closest("[data-tip]"); if (t && node.contains(t)) showTip(t); else hideTip(); };
+    node.addEventListener("mouseover", over); node.addEventListener("focusin", over);
+    node.addEventListener("mouseleave", hideTip); node.addEventListener("focusout", hideTip);
+  }
   function hue(id) { return HUES[id] == null ? 40 : HUES[id]; }
   /* The server's canonical cache-mode descriptor (implicit / explicit / none).
      An older body that reports no mode is read as explicit caching. */
@@ -193,7 +242,8 @@
     b.style.flexGrow = on ? Math.max(chars || 0, 1) : 0;
     b.setAttribute("aria-pressed", String(selected === id));
     b.setAttribute("aria-label", title + ", " + num(chars) + " characters");
-    b.title = title + " · " + num(chars) + " chars" + (over ? " · over its budget" : "");
+    if (id === "tools") b.dataset.tip = TIPS.tools;
+    else b.title = title + " · " + num(chars) + " chars" + (over ? " · over its budget" : "");
     b.appendChild(el("span", "", title));
     b.addEventListener("click", function () { select(id); });
     return b;
@@ -213,11 +263,17 @@
 
     var sets = el("div", "pm-sets"), now = quicksetOf(included);
     sets.setAttribute("role", "group"); sets.setAttribute("aria-label", "Quicksets");
+    card.appendChild(el("p", "pm-note", "Each quickset's count includes the " + data.tools.count
+      + " tool definitions (" + tok(data.tools.est_tokens) + "), which ride with every set."));
     data.quicksets.forEach(function (q) {
       var b = el("button", "pm-set"), mini = el("div", "pm-mini");
       b.type = "button"; b.dataset.quickset = q.id;
       b.setAttribute("aria-pressed", String(now === q.id));
       var on = function (r) { return !r.switchable ? r.included : q.layers.indexOf(r.id) !== -1; };
+      if (data.tools.chars) {  // the tool definitions ride every quickset
+        var ti = el("i"); ti.style.flexGrow = data.tools.chars; ti.style.background = "hsl(" + hue("tools") + " 46% 46%)";
+        mini.appendChild(ti);
+      }
       data.layers.forEach(function (r) {
         if (r.side !== "stable" || !r.chars || !on(r)) return;
         var i = el("i"); i.style.flexGrow = r.chars; i.style.background = "hsl(" + hue(r.id) + " 46% 46%)";
@@ -228,7 +284,7 @@
       mini.appendChild(pad);
       b.appendChild(el("b", "", q.title));
       b.appendChild(mini);
-      b.appendChild(el("span", "pm-num", tok(sumTokens(function (r) { return r.side === "stable" && on(r); })) + " stable"));
+      b.appendChild(el("span", "pm-num", tok(sumTokens(function (r) { return r.side === "stable" && on(r); }) + (data.tools.est_tokens || 0)) + " stable"));
       b.appendChild(el("small", "", q.summary));
       b.addEventListener("click", function () {
         staged = {};
@@ -247,7 +303,8 @@
     var dyn = data.layers.filter(function (r) { return r.side === "dynamic"; });
     var sChars = stable.reduce(function (a, r) { return a + (included(r) && r.chars ? r.chars : 0); }, 0);
     var dChars = dyn.reduce(function (a, r) { return a + (included(r) && r.chars ? r.chars : 0); }, 0);
-    card.appendChild(el("div", "pm-eyebrow", "The system prompt, to scale"));
+    var eb = el("div", "pm-eyebrow", "The primary prompt, to scale"); eb.appendChild(info(TIPS.primary));
+    card.appendChild(eb);
     row.appendChild(el("span", "pm-big", num(sChars + dChars + data.tools.chars)));
     row.appendChild(el("span", "pm-dim", "characters, exact"));
     row.appendChild(el("span", "pm-dim", "· " + tok(sumTokens(included) + (data.tools.est_tokens || 0))));
@@ -267,7 +324,8 @@
     stable.forEach(function (r) { bar.appendChild(segment(r.id, r.title, r.chars, "stable", included(r) && r.chars > 0, r.over)); });
     dyn.forEach(function (r) { bar.appendChild(segment(r.id, r.title, r.chars, "dyn", included(r) && r.chars > 0)); });
     card.appendChild(bar);
-    var br = el("div", "pm-brackets"), a = el("div", "", "Stable prefix · cacheable"), b = el("div", "fresh", "Rebuilt every turn");
+    var br = el("div", "pm-brackets"), a = el("div", "", "Tools + system prompt · stable · cacheable"), b = el("div", "fresh", "Rebuilt every turn");
+    a.dataset.tip = TIPS.tools.split("\n\n")[1] + "\n\n" + TIPS.stable; b.dataset.tip = dynTip();
     a.style.flexGrow = sChars + data.tools.chars; b.style.flexGrow = Math.max(dChars, 1);
     br.appendChild(a); br.appendChild(b); card.appendChild(br);
 
@@ -301,7 +359,9 @@
       wrap.dataset.id = id; wrap.setAttribute("role", "button"); wrap.tabIndex = 0;
       wrap.setAttribute("aria-pressed", String(selected === id));
       wrap.style.setProperty("--h", hue(id));
-      var nm = el("span", "nm", title); nm.appendChild(el("small", "", source));
+      var nm = el("span", "nm", title);
+      if (id === "tools") nm.appendChild(info(TIPS.tools));
+      nm.appendChild(el("small", "", source));
       var ch = el("span", "n ch", chars == null ? "—" : num(chars));
       ch.appendChild(el("small", "", row && row.budget ? (row.over ? "over " : "of ") + num(row.budget) + " B budget"
         : row && row.cap ? capLabel(row.cap) : "chars"));
@@ -316,16 +376,22 @@
         });
         wrap.appendChild(sw);
       } else {
-        wrap.appendChild(el("span", "pm-lock", row && row.locked ? "ALWAYS" : ""));
+        var lock = el("span", "pm-lock", !row || row.locked ? "ALWAYS" : "");
+        if (!row) lock.dataset.tip = "Always rides. The tool definitions are not a layer: no switch or quickset takes them out.";
+        else if (row.locked) lock.dataset.tip = TIPS.always;
+        wrap.appendChild(lock);
       }
       wrap.addEventListener("click", function () { select(id); });
       wrap.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(id); } });
       return wrap;
     }
-    list.appendChild(el("div", "pm-group", "Stable prefix"));
-    list.appendChild(item("tools", "Tool definitions", data.tools.count + " tools, sent with every call", data.tools.chars, data.tools.est_tokens, "", null));
+    var g = el("div", "pm-group", "Primary prompt · stable prefix"); g.appendChild(info(TIPS.stable)); list.appendChild(g);
+    list.appendChild(item("tools", "Tool definitions", data.tools.count + " tools · part of the primary prompt", data.tools.chars, data.tools.est_tokens, "", null));
     data.layers.forEach(function (r) {
-      if (r.side === "dynamic" && !list.querySelector(".pm-group.d")) list.appendChild(el("div", "pm-group d", "Rebuilt every turn"));
+      if (r.side === "dynamic" && !list.querySelector(".pm-group.d")) {
+        var gd = el("div", "pm-group d", data.volatile_tail ? "Rebuilt every turn · rides the turn's first message" : "Rebuilt every turn · end of the system prompt");
+        gd.appendChild(info(dynTip())); list.appendChild(gd);
+      }
       list.appendChild(item(r.id, r.title, r.source, r.chars, r.est_tokens, r.side === "dynamic" ? "dyn" : "", r));
     });
     card.appendChild(list);
@@ -338,15 +404,22 @@
   function drawInspector() {
     var card = el("div", "pm-card pm-insp"); card.id = "pmInspector";
     var r = selected === "tools"
-      ? { id: "tools", title: "Tool definitions", source: data.tools.count + " tools", side: "stable", chars: data.tools.chars, est_tokens: data.tools.est_tokens, sha12: null }
+      ? { id: "tools", title: "Tool definitions", source: "the body and its extensions, " + data.tools.count + " tools", side: "stable", chars: data.tools.chars, est_tokens: data.tools.est_tokens, sha12: null }
       : data.layers.filter(function (x) { return x.id === selected; })[0];
     if (!r) { card.appendChild(el("p", "pm-note", "Select a layer to read it.")); return card; }
-    card.appendChild(el("div", "pm-eyebrow", r.side === "dynamic" ? "Rebuilt every turn" : "Stable prefix"));
+    var ie = el("div", "pm-eyebrow", r.id === "tools" ? "Primary prompt · sent with every call"
+      : r.side === "dynamic" ? (data.volatile_tail ? "Rebuilt every turn · rides the turn's first message" : "Rebuilt every turn · end of the system prompt")
+      : "Stable prefix · system prompt");
+    ie.appendChild(info(r.id === "tools" ? TIPS.tools : r.side === "dynamic" ? dynTip() : TIPS.stable));
+    card.appendChild(ie);
     var h = el("h3", "", r.title); h.id = "pmInspTitle"; card.appendChild(h);
     card.appendChild(el("p", "pm-note", "Source: " + r.source));
+    if (r.id === "tools") card.appendChild(el("p", "pm-note", "What the mind can do: each tool's name, purpose and the exact shape of its inputs. "
+      + "Sent in the request's tools field beside the system prompt, read by the model before the conversation on every call, and billed as input. "
+      + "No switch on this page removes them."));
     var facts = el("div", "pm-facts");
-    [["Characters", num(r.chars)], ["Bytes", num(r.bytes)], ["Tokens", r.est_tokens == null ? "—" : "≈ " + num(r.est_tokens)],
-     ["Hash", r.sha12 || "—"]].concat(r.budget ? [["Budget, bytes", num(r.budget) + (r.over ? " · over" : "")]] : [])
+    [["Characters", num(r.chars)], ["Tokens", r.est_tokens == null ? "—" : "≈ " + num(r.est_tokens)]]
+     .concat(r.id === "tools" ? [["Tools", num(data.tools.count)]] : [["Bytes", num(r.bytes)], ["Hash", r.sha12 || "—"]]).concat(r.budget ? [["Budget, bytes", num(r.budget) + (r.over ? " · over" : "")]] : [])
      .concat(r.cap ? [["Today's cap, chars", capOne(r.cap.today)], ["Yesterday's cap, chars", capOne(r.cap.yesterday)]] : []).forEach(function (f) {
       var d = el("div", r.over && f[0] === "Budget, bytes" ? "over" : ""); d.appendChild(el("b", "", f[1])); d.appendChild(el("small", "", f[0])); facts.appendChild(d);
     });
@@ -381,9 +454,35 @@
       });
       acts.appendChild(op);
     }
+    var menu = r.id === "tools" ? el("div", "pm-tools") : null;
+    if (menu) { menu.id = "pmToolMenu"; card.appendChild(menu); }
     card.appendChild(acts); card.appendChild(pre);
-    if (r.chars) fetchText(r.id).then(function (t) { if (selected === r.id) pre.textContent = t; }, function () { pre.textContent = "Could not read this layer."; });
+    if (r.chars) fetchText(r.id).then(function (t) {
+      if (selected !== r.id) return;
+      pre.textContent = t;
+      if (menu) drawToolMenu(menu, t);
+    }, function () { pre.textContent = "Could not read this layer."; });
     return card;
+  }
+
+  /* The tool definitions in plain words: one line a tool, its size, and what
+     it says it is for. The exact JSON the brain gets stays below. */
+  function drawToolMenu(menu, text) {
+    var list;
+    try { list = JSON.parse(text); } catch (e) { return; }
+    if (!Array.isArray(list)) return;
+    list.map(function (t) {
+      var fn = t && t.function ? t.function : t || {};
+      var desc = String(fn.description || "").replace(/\s+/g, " ").trim();
+      var first = (/^.*?[.!?](\s|$)/.exec(desc) || [desc])[0].trim();
+      return { name: String(fn.name || "?"), what: first, chars: JSON.stringify(t).length };
+    }).sort(function (a, b) { return b.chars - a.chars; }).forEach(function (t) {
+      var row = el("div", "pm-tool");
+      row.appendChild(el("b", "", t.name));
+      row.appendChild(el("span", "n", num(t.chars) + " chars"));
+      if (t.what) row.appendChild(el("small", "", t.what));
+      menu.appendChild(row);
+    });
   }
 
   function drawMeasured() {
@@ -490,20 +589,30 @@
     return bar;
   }
 
+  /* The page is rebuilt whole, but in one swap: the reader's scroll, the
+     layer text's scroll and the focused control are carried across. */
+  function focusKey(n) {
+    if (!n || !root.contains(n)) return null;
+    if (n.id) return "#" + n.id;
+    var k = ["data-toggle", "data-id", "data-quickset"].filter(function (a) { return n.hasAttribute(a); })[0];
+    return k ? "." + n.className.split(" ")[0] + "[" + k + "='" + n.getAttribute(k) + "']" : null;
+  }
   function draw() {
     if (!root || !data) return;
-    var keep = root.querySelector("#pmText"), scroll = keep ? keep.scrollTop : 0;
-    root.textContent = "";
-    root.classList.toggle("warm", !!(data.cache.warm && data.cache.prefix === "unchanged") && !dirty().length);
-    root.appendChild(drawWhere());
-    root.appendChild(drawHead());
-    root.appendChild(drawStrata());
-    var cols = el("div", "pm-cols"); cols.appendChild(drawList()); cols.appendChild(drawInspector());
-    root.appendChild(cols);
-    root.appendChild(drawMeasured());
-    root.appendChild(drawCapture());
-    var pending = drawPending(); if (pending) root.appendChild(pending);
+    var keep = root.querySelector("#pmText"), scroll = keep ? keep.scrollTop : 0, fk = focusKey(document.activeElement);
+    hideTip();
+    var page = el("div"), cols = el("div", "pm-cols");
+    page.appendChild(drawWhere());
+    page.appendChild(drawHead());
+    page.appendChild(drawStrata());
+    cols.appendChild(drawList()); cols.appendChild(drawInspector());
+    page.appendChild(cols);
+    page.appendChild(drawMeasured());
+    page.appendChild(drawCapture());
+    var pending = drawPending(); if (pending) page.appendChild(pending);
+    root.replaceChildren.apply(root, Array.prototype.slice.call(page.childNodes));
     var pre = root.querySelector("#pmText"); if (pre) pre.scrollTop = scroll;
+    var f = fk && root.querySelector(fk); if (f) f.focus({ preventScroll: true });
     tick();
   }
 
@@ -516,10 +625,13 @@
     if (mode === "implicit") { out.textContent = "· implicit caching (provider-managed window)"; return; }
     if (mode === "none") { out.textContent = "· caching not active on this brain"; return; }
     if (c.warm_until == null) return;
-    var left = Math.floor(c.warm_until - Date.now() / 1000), ttl = c.ttl_seconds >= 3600 ? "1 h" : "5 min";
-    out.textContent = left > 0
-      ? "· cache window open for " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") + " (the provider's " + ttl + " rule)"
+    // A clock time, not a countdown: the line changes once, when the window passes.
+    var ttl = c.ttl_seconds >= 3600 ? "1 h" : "5 min";
+    var until = new Date(c.warm_until * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    var line = c.warm_until > Date.now() / 1000
+      ? "· cache window open until " + until + " (the provider's " + ttl + " rule)"
       : "· the provider's " + ttl + " cache window has passed";
+    if (out.textContent !== line) out.textContent = line;
   }
 
   /* ---- reading ---- */
@@ -535,10 +647,28 @@
       navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
     } else { done(false); }
   }
+  /* The clock layer's text changes every second; its size does not. It alone
+     never redraws the page. */
+  function same(a, b) {
+    var calm = function (k, v) { return k === "sha12" && this.id === "clock" ? "" : v; };
+    return JSON.stringify(a, calm) === JSON.stringify(b, calm);
+  }
   function load() {
     return fetch("/api/prompt/anatomy").then(function (r) {
       if (!r.ok) throw new Error(String(r.status)); return r.json();
-    }).then(function (j) { data = j; texts = {}; draw(); loadInspector(); loadWhere(); });
+    }).then(function (j) {
+      loadWhere();
+      if (data && same(j, data)) return;   // nothing changed: the page stays still
+      var was = {};
+      if (data) data.layers.forEach(function (r) { was[r.id] = r.sha12 + ":" + r.chars; });
+      Object.keys(texts).forEach(function (id) {
+        var row = j.layers.filter(function (r) { return r.id === id; })[0];
+        if (!row || was[id] !== row.sha12 + ":" + row.chars) delete texts[id];
+      });
+      if (!data || j.tools.chars !== data.tools.chars) delete texts.tools;
+      delete texts.all;
+      data = j; draw(); loadInspector();
+    });
   }
   function loadInspector() {
     return fetch("/api/next-ui/inspector").then(function (r) { return r.ok ? r.json() : null; })
@@ -549,7 +679,7 @@
     if (!document.getElementById("pmStyle")) {
       var st = el("style"); st.id = "pmStyle"; st.textContent = CSS; document.head.appendChild(st);
     }
-    root = el("div", "pm"); root.id = "promptManager";
+    root = el("div", "pm"); root.id = "promptManager"; wireTips(root);
     root.appendChild(el("p", "pm-note", "Measuring the prompt…"));
     target.textContent = ""; target.appendChild(root);
     staged = null;

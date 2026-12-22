@@ -92,6 +92,7 @@ async def finish_owner_turn(agent, scheduler, user_text, reply_text, *,
     the reply asked no question). The hub mirrors the SAME turn to every
     channel that carries it, and may hand back its own group id.
     """
+    _seal_grid_follow_up(agent, user_text, reply_text)
     clean, options = pills.split(reply_text)
     gid = ""
     if pills.enabled() and options:
@@ -108,6 +109,16 @@ async def finish_owner_turn(agent, scheduler, user_text, reply_text, *,
             return gid
         gid = mirrored or gid
     return gid
+
+
+def _seal_grid_follow_up(agent, user_text, reply_text) -> None:
+    """THE ANSWER GRID: a reply to a submitted grid is sealed as its follow-up."""
+    try:
+        from harness import ask_grid
+        root = Path(agent.memory.memory_dir).parent
+        ask_grid.after_turn(root, user_text, reply_text)
+    except Exception:
+        pass  # filing is a convenience, never the turn
 
 
 def finish_owner_turn_sync(agent, scheduler, user_text, reply_text, *,

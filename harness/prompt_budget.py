@@ -48,8 +48,9 @@ DEFAULT_CAPS = {"daily_today": 8000, "daily_yesterday": 8000}
 # plus about 5%. Raising one is a decision: do it in the PR that needs it and
 # say why there.
 SHIPPED_CEILINGS = {
-    "constitution": 9200,      # every article, the Workshop included (8,834 after
-                               # the two principles joined the Authority, 2026-12-20)
+    "constitution": 9700,      # every article, the Workshop included (8,834 after
+                               # the two principles joined the Authority, 2026-12-20;
+                               # 9,531 with the Grid, the maintainer's choice 2026-12-22)
     "soul": 3700,              # the largest persona template (3,455)
     "memory": 300,             # the shipped config/MEMORY.md layer (231)
     "skills_index": 2300,      # the seeded default skills (2,119)

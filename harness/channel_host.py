@@ -20,7 +20,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 from . import ui_approval
-from . import pills
+from . import ask_grid, pills
 from . import livery_deliver
 from .channel_owners import InboundRouter
 from .channel_migration import DISCORD_EXT, owner_journal_key
@@ -460,6 +460,7 @@ class ProcessChannel:
                     pill_group_id=None):
         try:
             options = []
+            text = ask_grid.as_plain(text)
             if pills.enabled():
                 text, options = pills.split(text)
             name = getattr(self, "name", None)

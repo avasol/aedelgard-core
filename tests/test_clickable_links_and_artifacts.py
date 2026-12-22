@@ -14,7 +14,7 @@ Covers three pillars:
    - Rejects path traversal (`..`), absolute paths, symlinks escaping the allowed
      directory, and sensitive files (`.env`, `local-keyring.enc`).
 3. Constitution article `The Links` (`harness/constitution.py` + `harness/memory.py`):
-   - Registered in `ARTICLES` with id `"links"` right after `"pills"`.
+   - Registered in `ARTICLES` with id `"links"` right after `"grid"`, which follows `"pills"`.
    - Injected into the cached stable prompt block via `MemoryManager.build_stable_text()`.
 """
 from __future__ import annotations
@@ -204,7 +204,7 @@ class TestLinksConstitution:
 
         ids = [a["id"] for a in constitution.ARTICLES]
         assert "links" in ids
-        assert ids.index("links") == ids.index("pills") + 1
+        assert ids.index("links") == ids.index("grid") + 1 == ids.index("pills") + 2
         assert "links" in constitution.ARTICLE_IDS
         art = next(a for a in constitution.ARTICLES if a["id"] == "links")
         assert art["title"] == "The Links"

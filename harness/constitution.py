@@ -219,6 +219,20 @@ PILLS = (
     "shows as dead text, not buttons. Leave it out when nothing is offered."
 )
 
+# ── Article — THE GRID (harness/ask_grid.py; several questions at once) ──────
+# The maintainer, 2026-12-22: the mind may put a grid of plain statements in front of
+# its person, each answered yes, no, explain or later. The harness seals the
+# answers itself; an Explain on any row holds the rest.
+GRID = (
+    "To ask several things at once, end with an answer grid: a line "
+    "[[ask: Short title]], then one plain statement per line that yes or no "
+    "settles, then [[/ask]]. One to twelve rows; add @ heading after the title "
+    "to file it under a Compass heading. Each row comes back Yes, No, Explain "
+    "or Later, and the harness notarizes the answers itself. If any row says "
+    "Explain, explain only those rows and act on none of the others until the "
+    "grid is answered again."
+)
+
 # ── Article — THE LINKS (clickable everywhere: a link is a door, not a
 #    label. Every surface renders a real link for anything the person can
 #    actually open — a bare domain or a raw path is a dead end.) ────────────
@@ -247,8 +261,11 @@ ARTICLES = (
     {"id": "pills", "title": "The Pills",
      "rides": "follows the Toolbelt in the cached stable block, unconditional",
      "text": PILLS},
-    {"id": "links", "title": "The Links",
+    {"id": "grid", "title": "The Grid",
      "rides": "follows the Pills in the cached stable block, unconditional",
+     "text": GRID},
+    {"id": "links", "title": "The Links",
+     "rides": "follows the Grid in the cached stable block, unconditional",
      "text": LINKS},
     {"id": "skill_doctrine", "title": "The Skill Doctrine",
      "rides": "enters the prompt only alongside the skill index",

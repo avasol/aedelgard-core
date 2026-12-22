@@ -7,6 +7,9 @@
                                webhook door needs a secret. The secret goes to
                                the sealed ring, never to settings.json.
     POST /api/github/rules     {id, then}: one rule in Routines
+    GET  /api/github/life      every watched PR as GitHub reports it, with its
+                               history (harness/pr_life.py); the chat page's
+                               strip reads it through the pulse
     GET  /api/github/workflow  the drop-in Actions workflow (tower/static/, shipped
                                inside the Mind zip so installed bodies never 404)
 
@@ -41,7 +44,7 @@ WORKFLOW = Path(__file__).resolve().parent / "static" / "aedelgard-checks.yml"
 
 
 def register_github(app: Flask, data_root=None) -> None:
-    from harness import github_wake as gw
+    from harness import github_wake as gw, pr_life
     if data_root is not None and gw._DATA_ROOT is None:
         gw.configure(data_root)
 
@@ -89,6 +92,10 @@ def register_github(app: Flask, data_root=None) -> None:
             return jsonify({"error": str(e)}), 400
         return jsonify(gw.status())
 
+    @app.get("/api/github/life")
+    def github_life_get():
+        return jsonify(pr_life.board() if gw._DATA_ROOT is not None else {"prs": []})
+
     @app.get("/api/github/workflow")
     def github_workflow_get():
         try:
@@ -113,7 +120,12 @@ def register_github(app: Flask, data_root=None) -> None:
             payload = json.loads(body.decode("utf-8"))
         except ValueError:
             return jsonify({"error": "Body is not JSON"}), 400
-        events, closed = gw.from_webhook(event, payload if isinstance(payload, dict) else {},
+        payload = payload if isinstance(payload, dict) else {}
+        try:
+            pr_life.hear(event, payload)      # before offer: a closing PR leaves the watch there
+        except Exception as e:  # noqa: BLE001 - the page's record never costs a wake
+            log.warning("PR life: delivery not recorded: %s", e)
+        events, closed = gw.from_webhook(event, payload,
                                          get=gw._get if gw.token() else None)
         queued = gw.offer(events, closed)
         return jsonify({"ok": True, "queued": queued}), 202

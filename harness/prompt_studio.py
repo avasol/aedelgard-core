@@ -130,7 +130,7 @@ OPTIONAL_LAYERS = tuple(layer["id"] for layer in PROMPT_LAYERS if not layer["req
 
 QUICKSETS = (
     {"id": "raw", "title": "Raw", "layers": (),
-     "summary": "The constitution and the root line. Nothing else."},
+     "summary": "The tool definitions, the constitution and the root line. Nothing else."},
     {"id": "persona", "title": "Persona", "layers": ("soul", "core"),
      "summary": "Raw, plus the persona (SOUL.md) and the core."},
     {"id": "working", "title": "Working",

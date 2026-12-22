@@ -51,7 +51,7 @@ CORE_MAX_BYTES = 2048
 from harness import prompt_budget  # noqa: E402
 from harness.constitution import (AUTHORITY, PALACE_PROTOCOL,  # noqa: E402
                                   TOOLBELT, SKILL_DOCTRINE, SCAR_DOCTRINE, WORKSHOP,
-                                  PILLS, LINKS)
+                                  PILLS, GRID, LINKS)
 
 
 def _workshop_open() -> bool:
@@ -519,6 +519,8 @@ class MemoryManager:
         # THE PILLS (docs/SPEC_pills.md P2): ready-to-click options — the mind
         # may end a reply with one pill line, every surface renders buttons.
         add("constitution", "# The Constitution — The Pills\n\n" + PILLS)
+        # THE GRID (harness/ask_grid.py): several statements answered at once.
+        add("constitution", "# The Constitution — The Grid\n\n" + GRID)
 
         # THE LINKS: clickable everywhere — every page, dashboard, media item
         # and generated artifact is offered as a real Markdown link, never a
