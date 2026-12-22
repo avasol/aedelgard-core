@@ -395,6 +395,8 @@ def _register_extra_routes(app: Flask, data_root_path: Path) -> None:
     register_github(app, data_root_path)  # GITHUB WAKE: settings, rules, the signed webhook door (404 while off)
     from tower.wake_routes import register_wakes
     register_wakes(app, data_root_path)  # WAKE OUTCOMES: how each wake ended
+    from tower.ask_grid_routes import register_ask_grid
+    register_ask_grid(app, data_root_path)  # THE ANSWER GRID: seal answers, no model call
 
     @app.get("/api/mission/events")
     def mission_events_get():

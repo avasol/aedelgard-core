@@ -2235,12 +2235,14 @@ body.maya-shell #missionModeLink{display:none !important}</style>
   // then show buttons (if any) — always retiring older .pills so only the
   // latest assistant message carries them. A reply that is ONLY a pill line
   // shows its buttons and an empty body (never the "(no response)" placeholder).
+  function gridTake(raw){ return window.AeAskGrid?window.AeAskGrid.take(raw):{text:raw,grid:null}; }  // THE ANSWER GRID (signal-ask-grid.js)
   function renderAssistantFinal(raw, target, strip, gid){
-    var parsed=parsePills(raw==null?'':raw);
-    target.innerHTML=md(parsed.text||(parsed.options.length?'':'(no response)'));
+    var g=gridTake(raw==null?'':raw), parsed=parsePills(g.text);
+    target.innerHTML=md(parsed.text||(parsed.options.length||g.grid?'':'(no response)'));
     if(strip) addTurnStrip(target, strip);
     if(strip&&strip.turn&&window.AeRemembered) window.AeRemembered.attach(target, strip.turn, true); // the memories this reply drew on
     renderPills(parsed.options, target, gid);
+    if(g.grid) window.AeAskGrid.mount(g.grid, target);
     return parsed;
   }
 
@@ -2282,6 +2284,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     });
     parent.appendChild(box);
   }
+  window.AeChatSend=function(text,gid){ $input.value=text; sendMsg('',null,false,gid||''); };  // the grid and edited pills send as typed words
 
   // ── U2.3 the ⋮ menu: one row's options, opened one at a time ──
   function pad2(n){ return (n<10?'0':'')+n; }
@@ -2674,7 +2677,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
     var _raw=(h.role==='assistant')
       ? ((h.display_body!=null?h.display_body:(h.display_text||h.text))||'')
       : ((h.display_text||h.text)||'');
-     var _parsed=(h.role==='assistant')?parsePills(_raw):{text:_raw,options:[]};
+     var _g=(h.role==='assistant')?gridTake(_raw):{text:_raw,grid:null}, _parsed=(h.role==='assistant')?parsePills(_g.text):{text:_raw,options:[]};
      var el=addMsg((h.role==='user'&&h.origin==='system')?'system':h.role, md(_parsed.text), h.ts, beforeEl);
       if(h.turn){ var _hm=el.closest?el.closest('.msg'):el.parentNode; if(_hm)_hm.setAttribute('data-turn',h.turn); }
      var _strip=null;
@@ -2683,6 +2686,7 @@ body.maya-shell #missionModeLink{display:none !important}</style>
                                known:!!h.status,status:h.status});
        if(h.turn&&window.AeRemembered) window.AeRemembered.attach(el, h.turn);
        if(!beforeEl) renderPills(_parsed.options, el, h.pill_group_id);   // an older, out-of-order insert must not offer stale buttons
+       if(_g.grid) window.AeAskGrid.mount(_g.grid, el);
      }
     if(h.role==='assistant'&&h.media) renderMedia(h.media,el);
     if(h.role==='assistant'&&!_strip&&h.turn&&cascadeCounts[h.turn])

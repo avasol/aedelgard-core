@@ -295,6 +295,8 @@ def watch(pr, root=None) -> str:
         write_state(state, root)
     if kind == "repos":
         return f"Watching {key}: new pull requests and releases there follow your rules."
+    from . import pr_life
+    pr_life.drop(key, root, dropped=False)
     return f"Watching {key}: comments, reviews, checks and its merge follow your rules."
 
 
@@ -307,6 +309,8 @@ def unwatch(pr, root=None) -> str:
         if not key or state[kind].pop(key, None) is None:
             return f"Not watching {pr}."
         write_state(state, root)
+    from . import pr_life
+    pr_life.drop(key, root)
     return f"Stopped watching {key}."
 
 
@@ -619,12 +623,56 @@ async def loop(scheduler, max_ticks=None):
         pass
 
 
+class _BothLoops(asyncio.Future):
+    """What the one GitHub-wake-and-PR-life task waits on while it supervises.
+
+    Scheduler.stop() cancels that task without awaiting it, so the cancel has to
+    stop both loops where it stands: cancelling this future cancels both loop
+    tasks and then itself, and the next turn of the event loop finds neither of
+    them running. ``asyncio.gather`` would cancel the two loops the same way, but
+    a cancelled gather leaves a ``_GatheringFuture`` behind whose exception
+    nobody retrieves, and the loop reports it as an unhandled exception.
+    """
+
+    def __init__(self, tasks):
+        super().__init__()
+        self._tasks = list(tasks)
+
+    def cancel(self, msg=None) -> bool:
+        for task in self._tasks:
+            task.cancel()
+        return super().cancel(msg)
+
+
+def _said_why(task) -> None:
+    """A loop that ends by itself says why in the log; never "never retrieved"."""
+    if not task.cancelled():
+        exc = task.exception()
+        if exc is not None:
+            log.warning(f"GitHub wake loop ended: {exc}")
+
+
+async def both_loops(scheduler) -> None:
+    """GitHub wake and PR life as one task, so one cancel stops both of them.
+
+    Each loop keeps its own task, so a slow wake turn never holds up the chat
+    page's record; the task around them is the one Scheduler.stop() holds, and
+    cancelling it leaves nothing running behind it.
+    """
+    from . import pr_life
+    loops = [asyncio.ensure_future(loop(scheduler)), asyncio.ensure_future(pr_life.loop())]
+    for task in loops:
+        task.add_done_callback(_said_why)
+    await _BothLoops(loops)
+
+
 def start(scheduler) -> None:
-    """Start the loop. It only sleeps until GitHub is connected, so connecting
+    """Start the loops. They only sleep until GitHub is connected, so connecting
     on the Keys page needs no restart. Never raises."""
     try:
         configure(Path(scheduler._memory_dir).parent)
-        scheduler._github_task = asyncio.ensure_future(loop(scheduler))
+        from . import pr_life  # noqa: F401 - a broken import is caught here, not in the task
+        scheduler._github_task = asyncio.ensure_future(both_loops(scheduler))
         if ready():
             log.info(f"GitHub wake started ({mode()} door).")
     except Exception as e:  # noqa: BLE001

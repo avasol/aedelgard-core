@@ -66,6 +66,11 @@ ADJUDICATOR_INTERVAL = 30.0
 WAKES_PATH = "/api/wakes?limit=12"
 WAKES_INTERVAL = 10.0
 
+# The watched pull requests as GitHub reports them (harness/pr_life.py), for the
+# strip over the conversation (signal-prs.js). A local file read, so it is quick.
+PRS_PATH = "/api/github/life"
+PRS_INTERVAL = 3.0
+
 # The tide carries the moment it was read; the stream must not speak for it.
 # So does the call in hand (harness/tool_signals.py): a wait or a palace act, read in-process.
 VOLATILE = {"tide": ("now",), "now": ("at",)}
@@ -136,7 +141,8 @@ def register_pulse(app) -> None:
     sources["now"] = (tool_signals.current, 1.0)
     live = {"approvals": (lambda: _approvals_snapshot(app), APPROVALS_INTERVAL),
             "adjudicator": (_endpoint_reader(app, ADJUDICATOR_PATH), ADJUDICATOR_INTERVAL),
-            "wakes": (_endpoint_reader(app, WAKES_PATH), WAKES_INTERVAL)}
+            "wakes": (_endpoint_reader(app, WAKES_PATH), WAKES_INTERVAL),
+            "prs": (_endpoint_reader(app, PRS_PATH), PRS_INTERVAL)}
     app.pulse = _LockedPulse(sources, live=live)
 
     @app.get("/api/pulse")

@@ -55,7 +55,7 @@ def _mm(tmp_path):
 
 def test_articles_and_pin():
     ids = [a["id"] for a in constitution.ARTICLES]
-    assert ids == ["authority", "palace_protocol", "toolbelt", "pills", "links", "skill_doctrine", "scar_doctrine", "workshop"]
+    assert ids == ["authority", "palace_protocol", "toolbelt", "pills", "grid", "links", "skill_doctrine", "scar_doctrine", "workshop"]
     h = constitution.text_hash()
     assert len(h) == 64 and int(h, 16)  # sha256 hex
     assert constitution.text_hash() == h  # stable
@@ -175,7 +175,7 @@ def test_api_lodge(tmp_path):
     d = r.get_json()
     assert d["constitution"]["hash"] == constitution.text_hash()
     assert [a["id"] for a in d["constitution"]["articles"]] == \
-        ["authority", "palace_protocol", "toolbelt", "pills", "links", "skill_doctrine", "scar_doctrine", "workshop"]
+        ["authority", "palace_protocol", "toolbelt", "pills", "grid", "links", "skill_doctrine", "scar_doctrine", "workshop"]
     assert d["skills"][0]["slug"] == "demo-skill"
 
 

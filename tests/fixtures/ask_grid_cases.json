@@ -1,0 +1,122 @@
+[
+ {
+  "name": "closed with title and heading",
+  "text": "Plan below.\n\n[[ask: Release plan @ release]]\n- We ship on Friday\n- The changelog stays short\n[[/ask]]\n\n[[options: Go | Wait]]",
+  "clean": "Plan below.\n\n[[options: Go | Wait]]",
+  "grid": {
+   "id": "ccb1d909a2",
+   "title": "Release plan",
+   "heading": "release",
+   "rows": [
+    "We ship on Friday",
+    "The changelog stays short"
+   ]
+  }
+ },
+ {
+  "name": "bare opener, numbered",
+  "text": "[[ask]]\n1. One thing\n2) Another thing\n[[/ask]]",
+  "clean": "",
+  "grid": {
+   "id": "0c252b6946",
+   "title": "",
+   "heading": "",
+   "rows": [
+    "One thing",
+    "Another thing"
+   ]
+  }
+ },
+ {
+  "name": "unclosed ends at blank line",
+  "text": "Intro\n[[ASK : Quick]]\n* First\n* Second\n\nAfter the grid.",
+  "clean": "Intro\n\nAfter the grid.",
+  "grid": {
+   "id": "000983609b",
+   "title": "Quick",
+   "heading": "",
+   "rows": [
+    "First",
+    "Second"
+   ]
+  }
+ },
+ {
+  "name": "blank line inside closed block",
+  "text": "[[ask]]\n- A\n\n- B\n[[/ask]]\nTail",
+  "clean": "Tail",
+  "grid": {
+   "id": "faedb119a1",
+   "title": "",
+   "heading": "",
+   "rows": [
+    "A",
+    "B"
+   ]
+  }
+ },
+ {
+  "name": "inside fence stays text",
+  "text": "```\n[[ask]]\n- A\n[[/ask]]\n```",
+  "clean": "```\n[[ask]]\n- A\n[[/ask]]\n```",
+  "grid": null
+ },
+ {
+  "name": "empty grid stays text",
+  "text": "[[ask]]\n[[/ask]]",
+  "clean": "[[ask]]\n[[/ask]]",
+  "grid": null
+ },
+ {
+  "name": "thirteen rows stay text",
+  "text": "[[ask]]\n- Row 0\n- Row 1\n- Row 2\n- Row 3\n- Row 4\n- Row 5\n- Row 6\n- Row 7\n- Row 8\n- Row 9\n- Row 10\n- Row 11\n- Row 12\n[[/ask]]",
+  "clean": "[[ask]]\n- Row 0\n- Row 1\n- Row 2\n- Row 3\n- Row 4\n- Row 5\n- Row 6\n- Row 7\n- Row 8\n- Row 9\n- Row 10\n- Row 11\n- Row 12\n[[/ask]]",
+  "grid": null
+ },
+ {
+  "name": "duplicates kept once, unicode",
+  "text": "[[ask: Größe]]\n• Café öppnar\n• Café öppnar\n- 選択肢 ok\n[[/ask]]",
+  "clean": "",
+  "grid": {
+   "id": "cd320daa5b",
+   "title": "Größe",
+   "heading": "",
+   "rows": [
+    "Café öppnar",
+    "選択肢 ok"
+   ]
+  }
+ },
+ {
+  "name": "last grid wins",
+  "text": "[[ask: one]]\n- A\n[[/ask]]\nmid\n[[ask: two]]\n- B\n[[/ask]]",
+  "clean": "mid",
+  "grid": {
+   "id": "af63ff4c86",
+   "title": "two",
+   "heading": "",
+   "rows": [
+    "B"
+   ]
+  }
+ },
+ {
+  "name": "crlf",
+  "text": "x\r\n[[ask]]\r\n- A\r\n[[/ask]]\r\n",
+  "clean": "x",
+  "grid": {
+   "id": "af63fc4c86",
+   "title": "",
+   "heading": "",
+   "rows": [
+    "A"
+   ]
+  }
+ },
+ {
+  "name": "no grid",
+  "text": "Just prose with [[ask]] inline.",
+  "clean": "Just prose with [[ask]] inline.",
+  "grid": null
+ }
+]

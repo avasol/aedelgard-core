@@ -15,7 +15,7 @@ INIT = ("window.EventSource=class{constructor(u){this.url=u;this.readyState=1;}c
         "EventSource.CONNECTING=0;EventSource.OPEN=1;EventSource.CLOSED=2;")
 
 
-def _open(fn, viewport=(1360, 950), model=MODEL, drone=DRONE, budgets=None):
+def _open(fn, viewport=(1360, 950), model=MODEL, drone=DRONE, budgets=None, init=""):
     root, memory, client = make_tower()
     if budgets:
         (root / "config" / "prompt_budget.json").write_text(json.dumps({"layers": budgets}), encoding="utf-8")
@@ -53,7 +53,7 @@ def _open(fn, viewport=(1360, 950), model=MODEL, drone=DRONE, budgets=None):
         page.wait_for_selector("#pmBar .pm-seg")
         return fn(page)
     result = open_page("chat.html", "/", wrapped, ctx={"body_version": "t", "shell_version": "", "signal_scripts": SCRIPTS},
-                       api=api, viewport=viewport, init_script=INIT)
+                       api=api, viewport=viewport, init_script=INIT + init)
     return result, client.get("/api/prompt/anatomy").get_json(), memory
 
 
@@ -220,3 +220,37 @@ def test_the_daily_logs_show_their_caps_in_the_list_and_the_inspector():
     assert errors == []
     assert small == "cut at 8,000 chars a day"
     assert "TODAY'S CAP, CHARS" in insp.upper() and "Cut, not told" in insp and '"caps"' in insp
+
+
+def test_the_tool_definitions_are_shown_as_part_of_the_primary_prompt_and_explained_on_hover():
+    def fn(page):
+        sets = page.evaluate("[...document.querySelectorAll('.pm-set .pm-num')].map(n => n.textContent)")
+        page.locator("#pmList .pm-item[data-id='tools'] .pm-i").hover()
+        page.wait_for_selector("#pmTip:not([hidden])")
+        tip = page.locator("#pmTip").inner_text()
+        page.locator("#pmList .pm-item[data-id='tools']").click()
+        page.wait_for_selector("#pmToolMenu .pm-tool")
+        return (sets, tip, page.locator("#pmList .pm-item[data-id='tools']").inner_text(),
+                page.locator("#pmInspector .pm-eyebrow").inner_text(), page.locator("#pmToolMenu").inner_text())
+    ((sets, tip, row, eyebrow, menu), errors, _), a, _ = _open(fn)
+    assert errors == []
+    assert "part of the primary prompt" in tip and "tools field" in tip
+    assert "part of the primary prompt" in row and "ALWAYS" in row
+    assert eyebrow.lower().startswith("primary prompt")
+    assert "palace_search" in menu and "read_file" in menu
+    raw = sum(r["est_tokens"] or 0 for r in a["layers"] if r["side"] == "stable" and r["included"] and not r["switchable"])
+    assert sets[0] == f"≈ {raw + a['tools']['est_tokens']:,} tok stable"    # Raw counts the tools too
+
+
+def test_the_page_stays_still_while_nothing_changes():
+    # Timers run twenty times faster, so 1.5 s here is half a minute of the page's polling.
+    fast = "const _si=window.setInterval;window.setInterval=(f,ms,...a)=>_si(f,Math.max(1,ms/20),...a);"
+    def fn(page):
+        page.evaluate("window.__redraws=0;new MutationObserver(()=>window.__redraws++)"
+                      ".observe(document.getElementById('promptManager'),{childList:true})")
+        page.wait_for_timeout(1500)
+        return page.evaluate("window.__redraws"), page.evaluate(
+            "getComputedStyle(document.querySelector('.pm-seg'),'::before').animationName")
+    ((redraws, sheen), errors, _), _, _ = _open(fn, init=fast)
+    assert errors == []
+    assert redraws == 0 and sheen == "none"
