@@ -419,3 +419,17 @@ def test_memory_manager_indexes_commands(tmp_path):
 def test_no_commands_ship_in_the_repo():
     shipped = ROOT / "commands"
     assert not shipped.exists() or not any(shipped.glob("*.json"))
+
+
+def test_digest_survives_mixed_naive_and_offset_timestamps(tmp_path):
+    """Goodnight 2026-12-22: one ledger line with an offset made the sort raise
+    "can't compare offset-naive and offset-aware datetimes" and the digest was lost."""
+    ldir = tmp_path / "memory" / "command_ledger"
+    ldir.mkdir(parents=True)
+    today = date.today().isoformat()
+    (ldir / "x.jsonl").write_text(
+        json.dumps({"ts": f"{today}T12:00:00", "name": "naive", "verdict": "ok"}) + "\n"
+        + json.dumps({"ts": f"{today}T12:00:00+00:00", "name": "aware", "verdict": "ok"}) + "\n",
+        encoding="utf-8")
+    d = ra.ledger_digest(ldir, date.today())
+    assert "naive" in d

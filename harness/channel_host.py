@@ -11,9 +11,11 @@ Stdlib only.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import os
+import re
 import subprocess
 import threading
 import uuid
@@ -34,6 +36,130 @@ ACTIVITY_RENEW_SECONDS = 10.0
 # (SPEC_convoy3.md S1).
 STDERR_LOG_MAX_BYTES = 1024 * 1024
 
+# CommonMark fenced code block opener: up to 3 spaces, 3+ backticks or tildes.
+_FENCE_OPEN_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
+
+# Zero-width space: invisible to the reader, but it breaks a backtick run that
+# Discord would otherwise pair with a neighbour into a fenced block.
+_ZWSP = "\u200b"
+
+
+def _backtick_run(line: str, start: int) -> int:
+    """Length of the maximal backtick run beginning at ``start``."""
+    end = start
+    while end < len(line) and line[end] == "`":
+        end += 1
+    return end - start
+
+
+def _find_backtick_closer(line: str, start: int, n: int) -> int | None:
+    """Index of the next maximal run of exactly ``n`` backticks at/after start."""
+    i = start
+    while i < len(line):
+        if line[i] != "`":
+            i += 1
+            continue
+        run = _backtick_run(line, i)
+        if run == n:
+            return i
+        i += run
+    return None
+
+
+def _break_backtick_run(run: str) -> str:
+    """Spread a long backtick run with zero-width spaces so no fence survives.
+
+    Only runs of 3+ backticks are dangerous in prose (a lone `` ` `` or ```` `` ````
+    renders literally), so shorter runs are returned byte-for-byte.
+    """
+    if len(run) < 3:
+        return run
+    return "`" + _ZWSP.join("`" * (len(run) - 1))
+
+
+def _normalize_inline_backticks(line: str) -> str:
+    """Rewrite multi-backtick inline code spans so no ``` leaks into Discord prose.
+
+    Discord's client matches ` ``` ` before inline code spans, so a CommonMark
+    span like ```` ```` ```text … ``` ```` ```` explodes into a multi-line fenced
+    block. Each matched span of 2+ backticks becomes a 2-backtick span whose body
+    carries at most one consecutive backtick, i.e. ```` `` ... `` ````.
+    """
+    out: list[str] = []
+    i = 0
+    while i < len(line):
+        if line[i] != "`":
+            out.append(line[i])
+            i += 1
+            continue
+        n = _backtick_run(line, i)
+        closer = _find_backtick_closer(line, i + n, n)
+        if closer is None:
+            out.append(_break_backtick_run(line[i:i + n]))
+            i += n
+            continue
+        if n == 1:
+            out.append(line[i:closer + 1])
+            i = closer + 1
+            continue
+        inner = line[i + n:closer]
+        if (len(inner) >= 2 and inner[0] == " " and inner[-1] == " "
+                and inner.strip(" ") != ""):
+            body = inner[1:-1]
+        else:
+            body = inner
+        safe_body = body
+        while "``" in safe_body:
+            safe_body = safe_body.replace("``", "`" + _ZWSP + "`")
+        padded = (safe_body.startswith(("`", " ")) or safe_body.endswith(("`", " ")))
+        if padded:
+            out.append("`` " + safe_body + " ``")
+        else:
+            out.append("``" + safe_body + "``")
+        i = closer + n
+    return "".join(out)
+
+
+def normalize_discord_markdown(text: str) -> str:
+    """Make ``text`` survive Discord's markdown parser without changing its words.
+
+    CommonMark fenced code blocks pass through 100% untouched (no zero-width
+    spaces at all). Prose lines are rewritten span by span so that no run of 3+
+    backticks survives to open an accidental fence, while the visible characters
+    the reader sees are unchanged.
+    """
+    if not isinstance(text, str) or "`" not in text:
+        return text
+    out: list[str] = []
+    fence = None  # (char, count) of the currently open fence
+    for line in text.split("\n"):
+        if fence is not None:
+            ch, n = fence
+            if re.fullmatch(r" {0,3}" + re.escape(ch) + "{%d,}\\s*" % n, line):
+                fence = None
+            out.append(line)
+            continue
+        match = _FENCE_OPEN_RE.match(line)
+        if match:
+            marker = match.group(2)
+            if not (marker[0] == "`" and "`" in match.group(3)):
+                fence = (marker[0], len(marker))
+                out.append(line)
+                continue
+        out.append(_normalize_inline_backticks(line))
+    return "\n".join(out)
+
+
+def _router_accepts(keyword: str) -> bool:
+    """True when ``InboundRouter`` can take ``keyword`` (or ``**kwargs``)."""
+    try:
+        params = inspect.signature(InboundRouter).parameters
+    except (TypeError, ValueError):
+        return False
+    if keyword in params:
+        return True
+    return any(p.kind is p.VAR_KEYWORD for p in params.values())
+
 
 class ProcessChannel:
     """A live channel child process, duck-typing the hub channel interface."""
@@ -41,7 +167,7 @@ class ProcessChannel:
     def __init__(self, name, cmd, env, cwd, owners, respond, command=None,
                  mind_name="", commands=None, inbox=None, approval_timeout=None,
                  backoff=(5, 30, 120, 600), media=None, whose_move=None,
-              stderr_log=None, on_owner_turn=None):
+              stderr_log=None, on_owner_turn=None, on_owner_turn_start=None):
         self.name = name
         self.stderr_log = stderr_log
         self.cmd = list(cmd)
@@ -72,10 +198,16 @@ class ProcessChannel:
         self._restart_task = None
         self._stderr_handle = None
 
+        router_kwargs = {}
+        # Worker 1's patch may not be merged yet, so only forward the hook when
+        # this InboundRouter can actually take it.
+        if on_owner_turn_start is not None and _router_accepts("on_owner_turn_start"):
+            router_kwargs["on_owner_turn_start"] = on_owner_turn_start
         self._router = InboundRouter(
             name, owners, self._wrap_respond(respond), send=self._send, command=command,
             mind_name=mind_name, inbox=inbox, ask_choice=self._ask_choice,
-            media=media, whose_move=whose_move, on_owner_turn=on_owner_turn)
+            media=media, whose_move=whose_move, on_owner_turn=on_owner_turn,
+            **router_kwargs)
 
     def _conv_from_journal_key(self, key):
         if not isinstance(key, str):
@@ -464,6 +596,10 @@ class ProcessChannel:
             if pills.enabled():
                 text, options = pills.split(text)
             name = getattr(self, "name", None)
+            # Discord matches ``` before inline spans, so a CommonMark multi-
+            # backtick span turns into a multiline fenced block there.
+            if name == DISCORD_EXT:
+                text = normalize_discord_markdown(text)
             delivery = None
             if name:
                 try:

@@ -55,6 +55,12 @@
       var box = boxes[i], gid = idOf(box);
       if (activeId && (!gid || gid === activeId)) { tag(box, activeId); continue; }
       var rec = gid ? settledFor(recs, gid) : null;
+      // An on-screen card with no group id still belongs to the newest group:
+      // without this, an untagged box never retires when settlement arrives.
+      if (!rec && !gid && !activeId && recs.length > 0 && !box.classList.contains('pills-retired')) {
+        rec = (i === boxes.length - 1) ? recs[recs.length - 1] : { id: 'settled-old', outcome: 'superseded' };
+        if (rec && rec.id) tag(box, rec.id);
+      }
       if (!rec) continue;
       if (rec.outcome === 'chosen') retire(box, rec); else drop(box);
     }

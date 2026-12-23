@@ -16,7 +16,7 @@ TS_USER = "2026-10-26T13:05:00+00:00"
 TS_MIND = "2026-10-26T13:06:30+00:00"
 
 
-def _run(history, fn, state=None):
+def _run(history, fn, state=None, init=''):
     html = Template((ROOT / "tower/templates/chat.html").read_text()).render(
         body_version="t", shell_version="")
     errors = []
@@ -34,7 +34,7 @@ def _run(history, fn, state=None):
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
         try:
-            ctx = browser.new_context(viewport={"width": 1280, "height": 900},
+            ctx = browser.new_context(viewport={"width": 1280, "height": 900}, accept_downloads=True,
                                       timezone_id="Europe/Stockholm")
             page = ctx.new_page()
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -42,7 +42,11 @@ def _run(history, fn, state=None):
               window.EventSource=class{constructor(u){this.url=u;this.readyState=1;streams.push(this);}
               close(){this.readyState=2;}};EventSource.CONNECTING=0;EventSource.OPEN=1;EventSource.CLOSED=2;
               Object.defineProperty(navigator,'clipboard',{value:{writeText:(t)=>{copied.push(t);return Promise.resolve();},
-                readText:()=>Promise.resolve(copied[copied.length-1]||'')}});''')
+                readText:()=>Promise.resolve(copied[copied.length-1]||'')},configurable:true});
+              window.addEventListener('copy',e=>{copied.push(e.clipboardData.getData('text/plain'));
+                window.copiedHtml=e.clipboardData.getData('text/html');});''')
+            if init:
+                page.add_init_script(init)
             page.route("**/*", route)
             page.goto("http://body.test/")
             page.wait_for_timeout(400)
@@ -124,9 +128,9 @@ def test_more_menu_offers_copy_and_turn_id_only_where_known():
     assert errors == []
     assert out["count"] == 2
     assert out["labels"] == ["Message options", "Message options"]
-    assert out["user_items"] == ["Copy text"]
+    assert out["user_items"] == ["Copy message", "Save as HTML"]
     assert out["open_menus"] == 1
-    assert out["mind_items"] == ["Copy text", "Copy turn id"]
+    assert out["mind_items"] == ["Copy message", "Save as HTML", "Copy turn id"]
     assert out["clip"] == "turn-abc"
     assert out["after_escape"] == 0
 
@@ -134,11 +138,76 @@ def test_more_menu_offers_copy_and_turn_id_only_where_known():
 def test_copy_text_copies_the_message_body():
     def fn(page):
         page.query_selector_all("#thread .msg button.msg-more")[1].click()
-        page.click("text=Copy text")
+        page.click("text=Copy message")
         return page.evaluate("navigator.clipboard.readText()")
     clip, errors = _run(BASIC, fn)
     assert errors == []
     assert clip.strip() == "hi there"
+
+
+# A 1x1 red PNG: the image must travel inside the copy, not as a link back to Tower.
+PNG = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8Dw"
+       "HwAFBQIAX8jx0gAAAABJRU5ErkJggg==")
+RICH = [
+    {"role": "user", "origin": "user", "text": "show me", "ts": TS_USER, "id": "r1"},
+    {"role": "assistant", "origin": "mind", "ts": TS_MIND, "id": "r2", "turn": "turn-rich",
+     "text": "# Title\n\nSome **bold** and `code`.\n\n- one\n- two\n\n```\nprint(1)\n```\n\n"
+             "[a link](https://example.com)\n\nPick one\n\n[[options: Yes | No]]"},
+]
+ADD_IMAGE = """(()=>{const b=document.querySelectorAll('#thread .msg .body')[1];
+  const im=document.createElement('img');im.src='%s';im.alt='dot';b.appendChild(im);})()""" % PNG
+
+
+def _copy_rich(page):
+    page.evaluate(ADD_IMAGE)
+    page.query_selector_all("#thread .msg button.msg-more")[1].click()
+    page.click("text=Copy message")
+    page.wait_for_timeout(100)
+    return page.evaluate("({md:navigator.clipboard.readText(),html:window.copiedHtml})")
+
+
+def test_copy_message_carries_formatting_images_and_markdown():
+    out, errors = _run(RICH, lambda p: (lambda r: {"md": p.evaluate("navigator.clipboard.readText()"),
+                                                   "html": r["html"]})(_copy_rich(p)))
+    assert errors == []
+    md, html = out["md"], out["html"]
+    assert "# Title" in md and "**bold**" in md and "`code`" in md
+    assert "- one\n- two" in md
+    assert "```\nprint(1)\n```" in md
+    assert "[a link](https://example.com/)" in md
+    assert "![dot](data:image/png;base64," in md
+    assert "<strong>bold</strong>" in html and 'src="data:image/png;base64,' in html
+    assert "<button" not in html and "Yes" not in md   # pills and menus stay out
+
+
+def test_copy_message_works_without_the_clipboard_api():
+    # Tower on http://10.x.x.x:8080 is not a secure context: navigator.clipboard is absent.
+    no_clip = "Object.defineProperty(navigator,'clipboard',{value:undefined});"
+    def fn(page):
+        page.query_selector_all("#thread .msg button.msg-more")[1].click()
+        page.click("text=Copy message")
+        page.wait_for_timeout(100)
+        return page.evaluate("({last:copied[copied.length-1], label:(document.querySelector('.msg-menu')||{}).textContent})")
+    out, errors = _run(BASIC, fn, init=no_clip)
+    assert errors == []
+    assert out["last"].strip() == "hi there"
+    assert "Copied" in out["label"]
+
+
+def test_save_as_html_downloads_a_self_contained_page():
+    def fn(page):
+        page.evaluate(ADD_IMAGE)
+        page.query_selector_all("#thread .msg button.msg-more")[1].click()
+        with page.expect_download() as d:
+            page.click("text=Save as HTML")
+        dl = d.value
+        return {"name": dl.suggested_filename, "html": Path(dl.path()).read_text()}
+    out, errors = _run(RICH, fn)
+    assert errors == []
+    assert out["name"] == "aedelgard-2026-10-26-14-06.html"
+    assert out["html"].startswith("<!DOCTYPE html>")
+    assert "<h1>Title</h1>" in out["html"] and 'src="data:image/png;base64,' in out["html"]
+    assert "Aedelgard \u00b7 2026-10-26 14:06" in out["html"]
 
 
 def test_long_unbroken_text_does_not_scroll_sideways():

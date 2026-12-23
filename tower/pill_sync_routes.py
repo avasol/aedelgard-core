@@ -84,8 +84,82 @@ def already_settled(result) -> bool:
     return bool(result) and not result.get("accepted", True)
 
 
+def _takes_kw(fn, name) -> bool:
+    """True when ``fn`` accepts ``name`` (or **kwargs). Duck-typed hubs."""
+    import inspect
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(p.name == name or p.kind is p.VAR_KEYWORD for p in params)
+
+
+def _turn_hub(agent, scheduler):
+    return getattr(scheduler, "hub", None) or getattr(agent, "channels", None)
+
+
+async def _end_owner_turn_best_effort(hub, turn_id, origin_surface) -> None:
+    end = getattr(hub, "end_owner_turn", None)
+    if not callable(end):
+        return
+    try:
+        await end(turn_id, origin_surface=origin_surface)
+    except Exception:
+        pass
+
+
+async def begin_owner_turn(agent, scheduler, user_text, *, origin_surface,
+                           turn_id="") -> str:
+    """Mark an owner turn live at its START. Best-effort; never the turn."""
+    hub = _turn_hub(agent, scheduler)
+    start = getattr(hub, "start_owner_turn", None)
+    if not callable(start):
+        return str(turn_id or "")
+    try:
+        return await start(user_text, origin_surface=origin_surface,
+                           turn_id=turn_id) or ""
+    except Exception:
+        return str(turn_id or "")
+
+
+def begin_owner_turn_sync(agent, scheduler, user_text, *, origin_surface,
+                          turn_id="") -> str:
+    """``begin_owner_turn`` for a blocking route: ask the live loop, never raise."""
+    coro = begin_owner_turn(agent, scheduler, user_text,
+                            origin_surface=origin_surface, turn_id=turn_id)
+    try:
+        loop = getattr(scheduler, "_loop", None)
+        if loop is not None and loop.is_running():
+            return asyncio.run_coroutine_threadsafe(coro, loop).result(timeout=30) or ""
+        return asyncio.run(coro) or ""
+    except Exception:
+        return str(turn_id or "")
+
+
+async def abort_owner_turn(agent, scheduler, turn_id="", *,
+                           origin_surface="") -> None:
+    """Mark an owner turn finished on an error/abort path. Best-effort."""
+    hub = _turn_hub(agent, scheduler)
+    await _end_owner_turn_best_effort(hub, turn_id, origin_surface)
+
+
+def abort_owner_turn_sync(agent, scheduler, turn_id="", *,
+                          origin_surface="") -> None:
+    """``abort_owner_turn`` for a blocking route: never raise."""
+    coro = abort_owner_turn(agent, scheduler, turn_id,
+                            origin_surface=origin_surface)
+    try:
+        loop = getattr(scheduler, "_loop", None)
+        if loop is not None and loop.is_running():
+            asyncio.run_coroutine_threadsafe(coro, loop).result(timeout=30)
+            return
+        asyncio.run(coro)
+    except Exception:
+        return
+
+
 async def finish_owner_turn(agent, scheduler, user_text, reply_text, *,
-                            origin_surface) -> str:
+                            origin_surface, turn_id="") -> str:
     """Open the next pill group for a fresh reply, then mirror the turn out.
 
     Returns the group id the surfaces should tag their buttons with ("" when
@@ -97,12 +171,23 @@ async def finish_owner_turn(agent, scheduler, user_text, reply_text, *,
     gid = ""
     if pills.enabled() and options:
         gid = pill_sync.register_group(options, channel=TOWER_CHANNEL)
-    hub = getattr(scheduler, "hub", None) or getattr(agent, "channels", None)
+    hub = _turn_hub(agent, scheduler)
     if hub and hasattr(hub, "mirror_owner_turn"):
         try:
-            mirrored = await hub.mirror_owner_turn(
-                user_text, reply_text, origin_surface=origin_surface,
-                pill_group_id=gid or None)
+            if turn_id and not _takes_kw(hub.mirror_owner_turn, "turn_id"):
+                # A spy without ``turn_id`` still needs the turn closed out.
+                await _end_owner_turn_best_effort(hub, turn_id, origin_surface)
+                mirrored = await hub.mirror_owner_turn(
+                    user_text, reply_text, origin_surface=origin_surface,
+                    pill_group_id=gid or None)
+            elif _takes_kw(hub.mirror_owner_turn, "turn_id"):
+                mirrored = await hub.mirror_owner_turn(
+                    user_text, reply_text, origin_surface=origin_surface,
+                    pill_group_id=gid or None, turn_id=turn_id)
+            else:
+                mirrored = await hub.mirror_owner_turn(
+                    user_text, reply_text, origin_surface=origin_surface,
+                    pill_group_id=gid or None)
         except Exception:
             # Mirroring is a convenience, never the turn: a hub that cannot
             # carry the message must not turn a finished reply into an error.
@@ -122,10 +207,10 @@ def _seal_grid_follow_up(agent, user_text, reply_text) -> None:
 
 
 def finish_owner_turn_sync(agent, scheduler, user_text, reply_text, *,
-                           origin_surface) -> str:
+                           origin_surface, turn_id="") -> str:
     """``finish_owner_turn`` for a blocking route: ask the live loop, never raise."""
     coro = finish_owner_turn(agent, scheduler, user_text, reply_text,
-                             origin_surface=origin_surface)
+                             origin_surface=origin_surface, turn_id=turn_id)
     try:
         loop = getattr(scheduler, "_loop", None)
         if loop is not None and loop.is_running():
@@ -133,6 +218,36 @@ def finish_owner_turn_sync(agent, scheduler, user_text, reply_text, *,
         return asyncio.run(coro) or ""
     except Exception:
         return ""
+
+
+def edge_unseen_owner_turn(edge_state, hub) -> dict | None:
+    """The owner-turn transition the Edge has not been handed yet, or None.
+
+    The last-seen sequence lives on the Edge state, so one poll delivers a
+    ``running: True`` (or ``False``) transition and the next poll is a clean
+    204. Turns that ORIGINATED on Edge are skipped - the widget runs them itself.
+    """
+    active = getattr(hub, "active_owner_turn", None) if hub is not None else None
+    if not callable(active):
+        return None
+    try:
+        cur = active()
+    except Exception:
+        return None
+    if not isinstance(cur, dict):
+        return None
+    if cur.get("surface") == "edge":
+        return None
+    seq = cur.get("seq")
+    if seq is None:
+        return None
+    seen = edge_state.__dict__.get("_seen_owner_turn_seq")
+    if seen == seq:
+        return None
+    edge_state.__dict__["_seen_owner_turn_seq"] = seq
+    return {"running": bool(cur.get("running")),
+            "surface": cur.get("surface") or "",
+            "turn_id": cur.get("turn_id") or ""}
 
 
 def edge_unseen_settled(edge_state, channel=TOWER_CHANNEL) -> list[dict]:
@@ -207,28 +322,57 @@ def edge_history_messages(agent, state, host_url, aliases=None,
         items.extend(agent.journal.read_day(
             (today - timedelta(days=back)).isoformat()))
     items.sort(key=lambda i: i.get("ts", ""))
-    seen_ts = set()
+    seen = set()
     messages = []
     for it in items:
-        ts = it.get("ts", "")
-        if ts in seen_ts:
-            continue
-        seen_ts.add(ts)
+        # Filter by channel BEFORE deduplicating: a `github` row must never hide
+        # a `tower` row that shares its exact timestamp.
         if it.get("channel") not in wanted:
             continue
         role = it.get("role")
+        content = it.get("content")
+        rid = it.get("id")
+        try:
+            hash(content)
+            ckey = content
+        except TypeError:
+            ckey = json.dumps(content, sort_keys=True, default=str)
+        key = (rid, it.get("ts", ""), role, ckey) if rid \
+            else (it.get("ts", ""), role, ckey)
+        if key in seen:
+            continue
+        seen.add(key)
         if role == "event":
-            if it.get("content") == "[conversation cleared]":
+            if content == "[conversation cleared]":
                 messages = []
             continue
         if role not in ("user", "assistant"):
             continue
-        text = journal_text(it.get("content", ""))
-        display_text = present(text, agent) if role == "assistant" else text
+        text = journal_text(content if content is not None else "")
         if role == "assistant":
+            from harness import ask_grid
+            clean = ask_grid.as_plain(text)
+            display_text = present(clean, agent)
             display_text = edge_media_markers(display_text, it, state, host_url)
+        else:
+            display_text = text
         messages.append({"role": "gal" if role == "assistant" else "usr",
                          "text": text, "display_text": display_text, "time": ""})
+    # IN-FLIGHT TURN: show the operator's message the instant a turn starts.
+    hub = getattr(agent, "channels", None)
+    active = None
+    fn = getattr(hub, "active_owner_turn", None)
+    if callable(fn):
+        try:
+            active = fn()
+        except Exception:
+            active = None
+    if isinstance(active, dict) and active.get("running") and active.get("user_text"):
+        ut = active["user_text"]
+        if (not messages or messages[-1].get("role") != "usr"
+                or messages[-1].get("text") != ut):
+            messages.append({"role": "usr", "text": ut,
+                             "display_text": ut, "time": ""})
     return messages[-40:]
 
 

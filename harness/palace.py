@@ -819,13 +819,66 @@ async def mine_batch_dir(
         return True
     depth = mine_guard.enqueue_failure(_archive_root(), Path(batch_dir), diag,
                                        agent=agent, wing=resolved_wing, mode=mode, extract=extract)
-    log.warning(f"Palace mine deferred ({diag.human()}) — queued for sweep, depth={depth}")
+    (log.info if diag.kind == "lock" else log.warning)(
+        f"Palace mine deferred ({diag.human()}) — queued for sweep, depth={depth}")
     return False
+
+
+_HEADER_FIELD_RE = re.compile(r"^- (origin|confidence|session|mind_version): (.+)$", re.M)
+
+
+def _refile_drawer_batch(batch_dir: Path, wing: str) -> bool:
+    """Re-file a deferred `agent_add` batch through the warm fast draw.
+
+    The batch is exactly what `add_drawer` wrote before it deferred: one .md
+    (inside a room-named folder when a room was given) whose header carries
+    origin/confidence/session/mind_version. Re-filing it the way add_drawer
+    would have spares a cold worker mine — process start, model load, the whole
+    index opened, upstream's full quick_check — for a single drawer. Returns
+    False when the batch is not that shape, so the caller falls back to a mine.
+    """
+    files = sorted(Path(batch_dir).rglob("*.md"))
+    if len(files) != 1:
+        return False
+    f = files[0]
+    text = f.read_text(encoding="utf-8")
+    meta = dict(_HEADER_FIELD_RE.findall(text))
+    try:
+        confidence = float(meta.get("confidence", 1.0))
+    except ValueError:
+        confidence = 1.0
+    room = f.parent.name if f.parent != Path(batch_dir) else "general"
+    return _try_fast_draw(_palace_path(), wing, room, text, str(f),
+                          origin=meta.get("origin", "observation"), confidence=confidence,
+                          session_id=meta.get("session"), mind_version=meta.get("mind_version"))
 
 
 async def _remine_queued(batch_dir: Path, agent: str, wing: str,
                          mode: str | None, extract: str | None) -> bool:
-    """Sweeper callback: re-run a queued mine through the same guarded path."""
+    """Sweeper callback: re-file a queued batch.
+
+    A single deferred drawer (`agent-add`) goes through the warm fast draw,
+    under the mine gate so no mine starts mid-write. Re-mining it cold held the
+    gate for minutes on a large palace and deferred the NEXT filings, which the
+    next sweep re-mined cold again. Anything else, or a fast draw that fails,
+    takes the same guarded mine path as before."""
+    if (agent or "agent-add") == "agent-add" and not mode and not extract:
+        w = wing or _resolve_wing(None, batch_dir=Path(batch_dir))
+        try:
+            async with mine_guard._gate():
+                ok = await asyncio.wait_for(
+                    palace_io.to_thread(palace_io.locked(_refile_drawer_batch), batch_dir, w),
+                    timeout=30)
+            if ok:
+                try:
+                    await palace_io.to_thread(_stamp_corridor_for_batch, batch_dir)
+                except Exception:
+                    pass
+                asyncio.ensure_future(refresh_wake_up_cache())
+                return True
+        except Exception as e:
+            log.info(f"sweep: warm re-file of {Path(batch_dir).name} failed "
+                     f"({type(e).__name__}: {e}) — falling back to a mine")
     return await mine_batch_dir(batch_dir, agent=agent or "agent-add", mode=mode,
                                 extract=extract, wing=wing or None)
 

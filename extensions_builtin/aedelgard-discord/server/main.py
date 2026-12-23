@@ -43,6 +43,9 @@ log = logging.getLogger("aedelgard.discord")
 MAX_MESSAGE = 2000
 MAX_ATTACHMENTS = 8
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+#: Above this many chars a reply is sent as a fence-safe 2-message preview plus
+#: the complete reply attached as a Markdown file (10+ messages flood a channel).
+MAX_INLINE_CHARS = 4000
 TYPING_MAX_SECONDS = 7200
 
 # A pill's custom id, unchanged since the first version (docs/SPEC_convoy3.md S2).
@@ -82,25 +85,260 @@ async def mark_answered(channel, message_id, me) -> None:
         log.warning("could not swap the received mark")
 
 
+# ── fence-aware chunking ─────────────────────────────────────────────────────
+# Discord parses Markdown per message: a fenced code block split in two leaves
+# the first message unclosed and flips the closing fence of the second into an
+# opening one, inverting prose/code and inline backtick parity. So every chunk
+# closes the fence it cuts inside and the next chunk reopens it.
+
+_FENCE_LINE_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
+
+
+def _fence_open(line: str):
+    """``(char, length, header)`` when ``line`` opens a fenced block, else None."""
+    match = _FENCE_LINE_RE.match(line)
+    if match is None:
+        return None
+    marker = match.group(2)
+    # A backtick fence's info string may not itself contain a backtick.
+    if marker[0] == "`" and "`" in match.group(3):
+        return None
+    return (marker[0], len(marker), line.strip())
+
+
+def _fence_closes(line: str, fchar: str, flen: int) -> bool:
+    """Whether ``line`` closes a fence opened with ``fchar * flen``."""
+    match = _FENCE_LINE_RE.match(line)
+    if match is None:
+        return False
+    marker = match.group(2)
+    return (marker[0] == fchar and len(marker) >= flen
+            and match.group(3).strip() == "")
+
+
+def _fence_closer(state) -> str:
+    """The line that closes ``state``'s fence."""
+    return state[0] * max(int(state[1]), 3)
+
+
+def _fence_reserve(state) -> int:
+    """Chars a chunk must keep free to close ``state``'s fence (newline + closer)."""
+    return len(_fence_closer(state)) + 1
+
+
+def _fence_block_fits(text: str, opener_pos: int, limit: int) -> bool:
+    """Whether the fenced block starting at ``opener_pos`` fits in one chunk.
+
+    A small block crowded out by the prose before it belongs in the next
+    message whole; only a block too big for any single message is split.
+    """
+    n = len(text)
+    nl = text.find("\n", opener_pos)
+    first_end = n if nl < 0 else nl + 1
+    first = text[opener_pos:first_end]
+    state = _fence_open(first[:-1] if first.endswith("\n") else first)
+    if state is None:
+        return False
+    total = len(first)
+    p = first_end
+    while p < n:
+        nl = text.find("\n", p)
+        end = n if nl < 0 else nl + 1
+        line = text[p:end]
+        content = line[:-1] if line.endswith("\n") else line
+        total += len(line)
+        if _fence_closes(content, state[0], state[1]):
+            return total <= limit
+        if total > limit:
+            return False
+        p = end
+    return False
+
+
+def _next_chunk(text: str, pos: int, state, mid_line: bool, limit: int):
+    """Build one chunk from ``text[pos:]``; return ``(chunk, pos, state, mid)``.
+
+    ``state`` is the fence already open at ``pos`` (``(char, length, header)``)
+    or None; ``mid_line`` says ``pos`` sits inside a line already sent in part.
+    The chunk closes whatever fence it cuts inside and reports the fence the
+    next chunk must reopen, so no bytes are dropped and no message is left with
+    an unclosed fence.
+    """
+    n = len(text)
+    limit = max(int(limit), 1)
+    parts: list[str] = []
+    cur = 0
+    ends_nl = True
+    if state is not None:
+        head = str(state[2]) + "\n"
+        parts.append(head)
+        cur = len(head)
+    fence = state
+    opener_at = None
+    opener_index = 0
+    opener_pos = None
+    body = 0
+    marks: list[tuple[int, int, int]] = []   # (part index, cur before, text pos)
+    p = pos
+
+    def finish(next_pos, next_state, next_mid):
+        chunk = "".join(parts)
+        if next_state is not None:
+            if not ends_nl:
+                chunk += "\n"
+            chunk += _fence_closer(next_state)
+        return chunk, next_pos, next_state, next_mid
+
+    while p < n:
+        nl = text.find("\n", p)
+        if nl < 0:
+            line_end, has_nl = n, False
+        else:
+            line_end, has_nl = nl + 1, True
+        line_full = text[p:line_end]
+        content = line_full[:-1] if has_nl else line_full
+        at_start = not mid_line
+
+        opener = _fence_open(content) if (fence is None and at_start) else None
+        closes = (fence is not None and at_start
+                  and _fence_closes(content, fence[0], fence[1]))
+        if opener is not None:
+            next_fence, next_body = opener, 0
+        elif closes:
+            next_fence, next_body = None, 0
+        else:
+            next_fence = fence
+            next_body = body + (1 if line_full else 0)
+
+        reserve = 0 if next_fence is None else _fence_reserve(next_fence)
+        if cur + len(line_full) + reserve <= limit:
+            part_index = len(parts)
+            before = cur
+            parts.append(line_full)
+            cur += len(line_full)
+            ends_nl = has_nl
+            if opener is not None:
+                opener_at = before
+                opener_index = part_index
+                opener_pos = p
+                body, marks = 0, []
+            elif closes:
+                body, marks = 0, []
+            elif fence is not None:
+                body = next_body
+                marks.append((part_index, before, p))
+            fence = next_fence
+            p = line_end
+            mid_line = False
+            continue
+
+        # ── the line does not fit: decide where to cut ──────────────────────
+        # (0) A fence opened in this chunk with no body line yet, or a block
+        #     that would fit in one whole message: hand the opening fence line
+        #     (and its block) to the next chunk instead of a stub fence.
+        if (fence is not None and opener_at is not None and opener_at > 0
+                and (body == 0
+                     or _fence_block_fits(text, opener_pos, limit))):
+            return "".join(parts[:opener_index]), opener_pos, None, False
+
+        # (a) The closing fence lands just past the limit. Cutting here would
+        #     reopen an empty fence, so one body line moves to the next chunk.
+        if closes and body >= 1:
+            part_index, before, line_p = marks.pop()
+            del parts[part_index:]
+            cur = before
+            p = line_p
+            mid_line = False
+            body -= 1
+            if body >= 1:
+                ends_nl = parts[-1].endswith("\n") if parts else True
+                return finish(p, fence, False)
+            # body == 0 now: re-read the line that moved (handled just below).
+            nl = text.find("\n", p)
+            if nl < 0:
+                line_end, has_nl = n, False
+            else:
+                line_end, has_nl = nl + 1, True
+            line_full = text[p:line_end]
+            content = line_full[:-1] if has_nl else line_full
+            at_start = True
+
+        # (b) A fence opened in this chunk with no body line yet: hand the
+        #     opening fence line to the next chunk instead of a stub fence.
+        if fence is not None and body == 0:
+            if opener_at is not None and opener_at > 0:
+                return "".join(parts[:opener_index]), opener_pos, None, False
+            # Overlong body line: cut it cleanly, keeping room for the closer.
+            frag = text[p:line_end]
+            budget = limit - cur - _fence_reserve(fence)
+            if budget < 1:
+                budget = 1
+            piece = frag[:budget]
+            if (len(piece) < len(frag) and frag[len(piece):len(piece) + 1] == "\n"
+                    and cur + len(piece) + 1 + _fence_reserve(fence) <= limit):
+                piece = frag[:len(piece) + 1]
+            parts.append(piece)
+            cur += len(piece)
+            ends_nl = piece.endswith("\n")
+            return finish(p + len(piece), fence, not ends_nl)
+
+        # (c) A body line is already packed: close the fence here and reopen it
+        #     in the next chunk.
+        if fence is not None:
+            return finish(p, fence, False)
+
+        # (d) Prose: cut at the last newline boundary. Complete lines already
+        #     packed stay whole, and a whole opening fence line is handed
+        #     forward rather than splitting the marker across two messages.
+        if fence is None and cur > 0:
+            return "".join(parts), p, None, False
+
+        # (e) Prose hard cut — only reachable for a single overlong (>limit)
+        #     line, i.e. nothing packed yet (cur == 0). Never inside an inline
+        #     code span.
+        budget = limit - cur
+        rest = text[p:]
+        if budget <= 0:
+            if cur > 0:
+                return "".join(parts), p, None, mid_line
+            budget = limit
+        piece = rest[:budget]
+        if piece.count("`") % 2 == 1:
+            open_idx = piece.rfind("`")
+            if open_idx > 0:
+                piece = rest[:open_idx]
+        if not piece:
+            piece = rest[:budget]
+        if (len(piece) < len(rest) and rest[len(piece):len(piece) + 1] == "\n"
+                and cur + len(piece) + 1 <= limit):
+            piece = rest[:len(piece) + 1]
+        parts.append(piece)
+        return "".join(parts), p + len(piece), None, not piece.endswith("\n")
+
+    # Everything left fitted: the chunk is the rest of the text.
+    return finish(p, fence, mid_line)
+
+
 def chunk_text(text: str, limit: int = 2000) -> list[str]:
     """Split ``text`` into chunks of at most ``limit`` chars, losslessly.
 
-    Prefers the last newline within the limit; otherwise hard-cuts. Empty
+    Every chunk is a standalone Markdown message: a fenced code block that has
+    to be cut is closed in one chunk and reopened (with its own header) in the
+    next, and a prose cut never lands inside an inline ``code`` span. Empty
     input yields no chunks.
     """
     if not text:
         return []
+    limit = max(int(limit), 1)
     chunks: list[str] = []
-    rest = text
-    while rest:
-        if len(rest) <= limit:
-            chunks.append(rest)
+    pos, state, mid = 0, None, False
+    while pos < len(text):
+        chunk, pos, state, mid = _next_chunk(text, pos, state, mid, limit)
+        if not chunk:
             break
-        cut = rest.rfind("\n", 0, limit)
-        if cut <= 0:
-            cut = limit
-        chunks.append(rest[:cut])
-        rest = rest[cut:]
+        if len(chunk) > limit:  # paranoia: never exceed the transport cap
+            chunk = chunk[:limit]
+        chunks.append(chunk)
     return chunks
 
 
@@ -566,6 +804,19 @@ class PendingInteractions:
         return None
 
 
+class _FallbackFile:
+    """The duck-typed stand-in for ``discord.File`` when discord.py is absent.
+
+    Only the three attributes a sender touches are exposed, so a reply can
+    still be attached (and its bytes read back) without discord.py installed.
+    """
+
+    def __init__(self, fp, filename, description=None):
+        self.fp = fp
+        self.filename = filename
+        self.description = description
+
+
 # ── the worker ───────────────────────────────────────────────────────────────
 
 
@@ -981,14 +1232,56 @@ class DiscordWorker:
             attachments, MAX_ATTACHMENT_BYTES, with_descriptions=True)
         if notes:
             text = (text + "\n" if text else "") + "\n".join(notes)
-        chunks = chunk_text(text)
         discord_files = []
         for name, data, description in files:
-            if description is not None:
-                discord_files.append(discord.File(
-                    io.BytesIO(data), filename=name, description=description))
-            else:
-                discord_files.append(discord.File(io.BytesIO(data), filename=name))
+            if discord is not None:
+                if description is not None:
+                    discord_files.append(discord.File(
+                        io.BytesIO(data), filename=name, description=description))
+                else:
+                    discord_files.append(discord.File(
+                        io.BytesIO(data), filename=name))
+            else:  # pragma: no cover - the extension ships without discord.py
+                discord_files.append(_FallbackFile(io.BytesIO(data), name,
+                                                  description))
+        chunks: list[str] = []
+        if len(text) > MAX_INLINE_CHARS:
+            raw_bytes = text.encode("utf-8")
+            # A reply longer than two messages is a file, not a flood of
+            # messages — unless the channel already carries Discord's 10-file
+            # cap or the reply is too big to attach, in which case it still
+            # goes inline in full.
+            if len(files) < 10 and len(raw_bytes) <= MAX_ATTACHMENT_BYTES:
+                taken = {name for name, *_ in files}
+                if "reply.md" not in taken:
+                    attach_name = "reply.md"
+                else:
+                    attach_name = "full_reply.md"
+                    extra = 2
+                    while attach_name in taken:
+                        attach_name = f"full_reply_{extra}.md"
+                        extra += 1
+                trailer = (f"\n\n\u2026 *(full reply attached as "
+                           f"`{attach_name}` \u2014 {len(text):,} chars)*")
+                # Two fence-safe preview messages: chunk 0 packs a full message,
+                # chunk 1 leaves room for the note naming the attachment.
+                chunk, pos, state, mid = _next_chunk(
+                    text, 0, None, False, MAX_MESSAGE)
+                chunks = [chunk[:MAX_MESSAGE]]
+                room = MAX_MESSAGE - len(trailer)
+                chunk, pos, state, mid = _next_chunk(
+                    text, pos, state, mid, max(room, 1))
+                chunks.append(chunk[:max(room, 1)] + trailer)
+                if discord is not None:
+                    discord_files.append(discord.File(
+                        io.BytesIO(raw_bytes), filename=attach_name))
+                else:  # pragma: no cover - the extension ships without discord.py
+                    discord_files.append(_FallbackFile(
+                        io.BytesIO(raw_bytes), attach_name))
+        if not chunks:
+            # Short replies, an 11th file over Discord's cap, or a reply too big
+            # to attach: everything still goes inline, in full, in order.
+            chunks = chunk_text(text)
         if not chunks:
             if options:
                 # Pills-only reply (the reply consisted solely of a pill line, so
@@ -1203,9 +1496,13 @@ class DiscordWorker:
         try:
             if params.get("outcome") == "chosen" and choice and surface \
                     and surface != "discord":
+                # Escape inside the _..._ note: a bare chunk_text or *all* would
+                # otherwise be eaten as a formatting delimiter by Discord.
+                safe_choice = _escape_discord_inline(choice)
+                safe_surface = _escape_discord_inline(surface)
                 await message.edit(
                     content=(message.content or "") +
-                    f"\n_\u2713 {choice} \u00b7 via {surface}_",
+                    f"\n_\u2713 {safe_choice} \u00b7 via {safe_surface}_",
                     view=None)
             else:
                 await message.edit(view=None)
@@ -1313,6 +1610,11 @@ class DiscordWorker:
 # surfaces that load this file standalone address it privately. Both names are
 # bound to the same object so neither drifts into a stale copy.
 _DiscordWorker = DiscordWorker
+_DISCORD_INLINE_ESC_RE = re.compile(r"([\\_*~`|])")
+
+
+def _escape_discord_inline(value) -> str:
+    return _DISCORD_INLINE_ESC_RE.sub(r"\\\1", str(value or ""))
 
 
 def main():

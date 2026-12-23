@@ -16,6 +16,7 @@ Nothing here imports Discord; the core keeps no Discord code.
 import asyncio
 import logging
 import os
+import uuid
 from contextlib import asynccontextmanager
 
 from . import events as _events
@@ -126,6 +127,13 @@ class ChannelHub:
         self._channels: list = []
         self._default: str | None = None
         self._loop = None
+        # LIVE TURN SYNC (3-surface): the active owner turn, the turns already
+        # mirrored at start (so the reply alone is delivered at end), and the
+        # Discord activity leases held while a turn runs.
+        self._active_owner_turn: dict | None = None
+        self._pre_mirrored_turns: set[str] = set()
+        self._owner_turn_leases: dict[str, object] = {}
+        self._owner_turn_seq: int = 0
         # WHOSE MOVE, EVERYWHERE (SPEC_whose_move_everywhere.md): a callable ->
         # chip str appended to every outbound external text, or None for no chip.
         self.whose_move = None
@@ -443,8 +451,15 @@ class ChannelHub:
         return names
 
     def _bump_pending_turns(self) -> None:
-        """Mark one finished turn on every pending surface (no text sent)."""
-        for c in self._pending_channels():
+        """Mark one finished turn on every pending surface (no text sent).
+
+        Every surface that draws the shared registry is bumped, connected or
+        not: an Edge widget that has not polled yet must still reload history
+        the instant a turn starts, not only after it happens to be online.
+        """
+        for c in self._channels:
+            if not getattr(c, "reads_pending", False):
+                continue
             turns = getattr(getattr(c, "state", None), "turns", None)
             begin = getattr(turns, "begin", None)
             end = getattr(turns, "end", None)
@@ -489,28 +504,145 @@ class ChannelHub:
             log.warning(f"Owner-turn mirror delivery failed: {e}")
             return False
 
+    def _flip_owner_turn_off(self, origin_surface, turn_id) -> None:
+        """Flip the active owner turn to running=False and bump its sequence."""
+        cur = self._active_owner_turn
+        if not (isinstance(cur, dict) and cur.get("running")):
+            return
+        if turn_id and cur.get("turn_id") != turn_id:
+            return
+        self._owner_turn_seq += 1
+        self._active_owner_turn = {
+            "running": False,
+            "surface": cur.get("surface", "") or origin_surface,
+            "turn_id": cur.get("turn_id", "") or str(turn_id or ""),
+            "user_text": "",
+            "seq": self._owner_turn_seq,
+        }
+
+    def active_owner_turn(self) -> dict | None:
+        """A copy of the live owner-turn state, or None when none has run.
+
+        After a turn ends the dict stays available with ``running`` False (and a
+        bumped ``seq``) so a transition tracker sees the ``True -> False`` edge.
+        """
+        cur = self._active_owner_turn
+        if cur is None:
+            return None
+        if isinstance(cur, dict):
+            return dict(cur)
+        return {"running": False, "surface": "", "turn_id": "",
+                "user_text": ""}
+
+    async def start_owner_turn(self, user_text, *, origin_surface,
+                               turn_id="") -> str:
+        """Mark an owner turn live at its START, before ``agent.respond``.
+
+        Mirrors ONLY the user header to Discord at once, holds an activity lease
+        on the bound Discord channel while the turn runs, and bumps every pending
+        surface (so Edge reloads history immediately). Returns the turn id.
+        """
+        self._remember_loop()
+        tid = str(turn_id or uuid.uuid4().hex)
+        said = user_text or "[attachment]"
+        self._owner_turn_seq += 1
+        self._active_owner_turn = {"running": True, "surface": origin_surface,
+                                   "turn_id": tid, "user_text": said,
+                                   "seq": self._owner_turn_seq}
+        if origin_surface != "edge":
+            self._bump_pending_turns()
+        if origin_surface in ("tower", "edge"):
+            from .channel_migration import DISCORD_EXT
+            ch = self._bound_target(DISCORD_EXT)
+            header = (f"\U0001f4ac **You ({origin_surface.capitalize()}):** "
+                      f"{said}")
+            delivered = await self._deliver_owner_turn_text(header)
+            if delivered:
+                self._pre_mirrored_turns.add(tid)
+            if ch is not None:
+                activity = getattr(ch, "activity", None)
+                if callable(activity):
+                    try:
+                        cm = activity()
+                        await cm.__aenter__()
+                        self._owner_turn_leases[tid] = cm
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as e:
+                        log.warning(f"Owner-turn activity lease failed: {e}")
+        return tid
+
+    async def end_owner_turn(self, turn_id="", *, origin_surface="") -> None:
+        """Close any Discord activity lease and mark the turn finished."""
+        key = str(turn_id or "")
+        self._pre_mirrored_turns.discard(key)
+        cm = self._owner_turn_leases.pop(key, None)
+        if cm is not None:
+            try:
+                await cm.__aexit__(None, None, None)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.warning(f"Owner-turn activity lease close failed: {e}")
+        self._flip_owner_turn_off(origin_surface, turn_id)
+
     async def mirror_owner_turn(self, user_text, reply_text, *,
-                                origin_surface, pill_group_id=None) -> str:
+                                origin_surface, pill_group_id=None,
+                                turn_id="") -> str:
         """Mirror one interactive owner turn onto the OTHER surfaces.
 
         Returns the shared pill group id the turn carries ('' for none). A turn
         that ran on Edge does not bump Edge's own turn list; a turn that ran on
         Tower or Edge is drawn on Discord so the DM thread shows the whole
-        conversation.
+        conversation. When ``turn_id`` names a turn whose user header was already
+        mirrored at START, only the reply is delivered here; a standalone call
+        keeps the combined header+reply single delivery.
         """
         self._remember_loop()
+        pre_sent = bool(turn_id and str(turn_id) in self._pre_mirrored_turns)
+        await self.end_owner_turn(turn_id, origin_surface=origin_surface)
         pgid = pill_group_id if pill_group_id is not None \
             else self._register_pills(reply_text)
         pgid = pgid or ""
         if origin_surface != "edge":
             self._bump_pending_turns()
         if origin_surface in ("tower", "edge"):
-            text = self._owner_turn_text(user_text, reply_text, origin_surface)
-            await self._deliver_owner_turn_text(text, pgid)
+            if pre_sent:
+                outbound = present(
+                    reply_text, self._agent(), move=self._whose_move_chip()
+                ) if reply_text else ""
+                if outbound:
+                    await self._deliver_owner_turn_text(outbound, pgid)
+            else:
+                text = self._owner_turn_text(user_text, reply_text,
+                                             origin_surface)
+                await self._deliver_owner_turn_text(text, pgid)
         return pgid
 
+    def on_external_owner_turn_start(self, user_text="", *,
+                                     origin_surface="discord",
+                                     turn_id="") -> str:
+        """Sync callback for an owner turn STARTED outside the hub. Never raises."""
+        try:
+            tid = str(turn_id or uuid.uuid4().hex)
+            self._owner_turn_seq += 1
+            self._active_owner_turn = {
+                "running": True,
+                "surface": origin_surface,
+                "turn_id": tid,
+                "user_text": user_text or "[attachment]",
+                "seq": self._owner_turn_seq,
+            }
+            if origin_surface != "edge":
+                self._bump_pending_turns()
+            return tid
+        except Exception as e:
+            log.warning(f"Owner-turn start failed: {e}")
+            return str(turn_id or "")
+
     def on_external_owner_turn(self, user_text="", reply_text="", *,
-                               origin_surface="discord", pill_group_id=None):
+                               origin_surface="discord", pill_group_id=None,
+                               turn_id=""):
         """Sync callback for an owner turn that ran OUTSIDE the hub.
 
         A Discord DM turn already reached the operator on its own surface, so it
@@ -518,6 +650,7 @@ class ChannelHub:
         surface that is not the origin gets a finished-turn mark. Never raises.
         """
         try:
+            self._flip_owner_turn_off(origin_surface, turn_id)
             pgid = pill_group_id if pill_group_id is not None \
                 else self._register_pills(reply_text)
             pgid = pgid or ""

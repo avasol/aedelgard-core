@@ -2369,6 +2369,12 @@ function parsePills(text) {
       var box = boxes[i], gid = idOf(box);
       if (activeId && (!gid || gid === activeId)) { tag(box, activeId); continue; }
       var rec = gid ? settledFor(recs, gid) : null;
+      // Same untagged fallback as tower/static/pill-sync.js: an on-screen card
+      // with no group id belongs to the newest settled group, so it retires.
+      if (!rec && !gid && !activeId && !box.classList.contains('pills-retired') && recs.length) {
+        rec = (i === boxes.length - 1) ? recs[recs.length - 1] : { id: 'settled-old', outcome: 'superseded' };
+        if (rec && rec.id) tag(box, rec.id);
+      }
       if (!rec) continue;
       if (rec.outcome === 'chosen') retire(box, rec); else drop(box);
     }
@@ -2553,13 +2559,54 @@ function renderMarkdown(raw, baseUrl) {
     return `\x00MD${media.length-1}\x00`;
   });
   const cb=[], ic=[];
-  s = s.replace(/```(\w*)\n?([\s\S]*?)```/g, (_,l,c) => {
-    cb.push(`<div class="code-wrap"><button class="code-copy-btn" onclick="copySnippet(this)" title="Copy code">⎘ copy</button><pre><code>${escapeHtml(c.replace(/^\n|\n$/g,''))}</code></pre></div>`);
-    return `\x00CB${cb.length-1}\x00`;
-  });
-  s = s.replace(/`([^`]+)`/g, (_,c) => {
-    ic.push(`<code class="inline-code" onclick="copyInline(this)" title="Click to copy">${escapeHtml(c)}</code>`); return `\x00IC${ic.length-1}\x00`;
-  });
+  /* CommonMark fenced blocks: only a LINE-LEADING run of 3+ backticks or tildes
+     opens a block, and it closes only on a run of the SAME character at least as
+     long. A ````` ```` ````` wrapper therefore keeps its inner ``` block intact,
+     and an inline ```text … ``` inside a bullet is never mistaken for a fence. */
+  {
+    const lines = s.split('\n'), keep = [];
+    let li = 0;
+    while (li < lines.length) {
+      const fm = lines[li].match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+      if (fm && !(fm[1].charAt(0) === '`' && fm[2].indexOf('`') >= 0)) {
+        const ch = fm[1].charAt(0), n = fm[1].length;
+        const close = new RegExp('^ {0,3}' + ch + '{' + n + ',}[ \\t]*$');
+        const buf = [];
+        li++;
+        while (li < lines.length && !close.test(lines[li])) buf.push(lines[li++]);
+        li++;   // consume the closing fence (or fall off EOF)
+        // escapeHtml turns newlines into <br>; inside <pre> the newline itself
+        // must survive, so those <br>s become real newlines again.
+        cb.push(`<div class="code-wrap"><button class="code-copy-btn" onclick="copySnippet(this)" title="Copy code">⎘ copy</button><pre><code>${escapeHtml(buf.join('\n').replace(/^\n|\n$/g,'')).replace(/<br>/g, '\n')}</code></pre></div>`);
+        keep.push(`\x00CB${cb.length-1}\x00`);
+      } else {
+        keep.push(lines[li++]);
+      }
+    }
+    s = keep.join('\n');
+  }
+  /* CommonMark N-backtick code spans, paragraph by paragraph: an opener of n
+     backticks pairs only with the next run of EXACTLY n, an unmatched run stays
+     literal, and nothing ever pairs across a blank line. */
+  s = s.split(/\n{2,}/).map(seg => {
+    const runs = [], rr = /`+/g;
+    let m;
+    while ((m = rr.exec(seg))) runs.push({ i: m.index, n: m[0].length });
+    let outSeg = '', last = 0;
+    for (let rp = 0; rp < runs.length; rp++) {
+      const op = runs[rp];
+      let k = rp + 1;
+      while (k < runs.length && runs[k].n !== op.n) k++;
+      if (k >= runs.length) continue;          // no exact-length closer: literal
+      let inner = seg.slice(op.i + op.n, runs[k].i).replace(/\n/g, ' ');
+      if (inner.length >= 2 && inner.charAt(0) === ' ' && inner.charAt(inner.length - 1) === ' ' && inner.trim() !== '') inner = inner.slice(1, -1);
+      ic.push(`<code class="inline-code" onclick="copyInline(this)" title="Click to copy">${escapeHtml(inner)}</code>`);
+      outSeg += seg.slice(last, op.i) + `\x00IC${ic.length-1}\x00`;
+      last = runs[k].i + runs[k].n;
+      rp = k;
+    }
+    return outSeg + seg.slice(last);
+  }).join('\n\n');
   s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (all,a,u) => {
     const src = safeMediaUri(u);
     if (src === null) return all;
@@ -2628,7 +2675,9 @@ function renderMarkdown(raw, baseUrl) {
   s = s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
   s = s.replace(/__(.+?)__/g,'<strong>$1</strong>');
   s = s.replace(/\*(.+?)\*/g,'<em>$1</em>');
-  s = s.replace(/_(.+?)_/g,'<em>$1</em>');
+  // Underscore emphasis is word-boundary guarded (same rule as Tower Chat) so
+  // snake_case prose like foo_bar and baz_qux is never torn into <em>.
+  s = s.replace(/(^|[\s\u00b7(])_([^_\n]+)_([\s.,;:!?)']|$)/g, '$1<em>$2</em>$3');
   // Collapse blank-line gaps directly between two list items of the same
   // kind (LLM output often writes "item\n\nitem" paragraph-style) so the
   // block regexes below group them into ONE list instead of a fresh
@@ -2669,7 +2718,7 @@ function renderMarkdown(raw, baseUrl) {
     });
     s = s.split(/\n{2,}/).map(p => {
     p = p.trim(); if (!p) return '';
-    if (/^<(h[1-6]|ul|ol|pre|hr|blockquote|img|div)/.test(p)) return p;
+    if (/^<(h[1-6]|ul|ol|pre|hr|blockquote|img|div)/.test(p) || /^\x00CB\d+\x00$/.test(p)) return p;
     return `<p>${p.replace(/\n/g,'<br>')}</p>`;
   }).join('\n');
   s = s.replace(/\x00CB(\d+)\x00/g,(_,i)=>cb[+i]);
@@ -2695,7 +2744,7 @@ async function loadHistory() {
       data.messages.forEach(m => renderMsg(m.role, m.display_text || m.text, m.time || '', m.pill_group_id));
     }
     if (data && data.pills && window.AePillSync) window.AePillSync.reconcile(data.pills);
-    setStatus('online', 'TOWER ONLINE');
+    if (!(remoteOwnerTurn && remoteOwnerTurn.running)) setStatus('online', 'TOWER ONLINE');
     loaded = true;
   } catch (e) {
     setStatus('offline', 'TOWER OFFLINE');
@@ -2754,7 +2803,9 @@ async function reloadFromHistory() {
   renderedApprovals.clear();
   data.messages.forEach(m => renderMsg(m.role, m.display_text || m.text, m.time || '', m.pill_group_id));
   if (data.pills && window.AePillSync) window.AePillSync.reconcile(data.pills);
-  setStatus('online', 'TOWER ONLINE');
+  // A reload must not wipe the WORKING · VIA <SURFACE> line a live remote
+  // owner turn just painted: history arriving is not the turn finishing.
+  if (!(remoteOwnerTurn && remoteOwnerTurn.running)) setStatus('online', 'TOWER ONLINE');
   loaded = true;
   return true;
 }
@@ -3207,6 +3258,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $linkSheet
 /* ── Polling (for push messages from the Tower) ── */
 let lastMsgId = null;
 let lastApprovalId = null;
+// The owner's turn on another surface (Tower or Discord), as /api/edge/poll
+// reports it: {running, surface, turn_id}. Drives WORKING · VIA <SURFACE>.
+let remoteOwnerTurn = null;
 const deferredPollMessages = [];
 
 function flushDeferredPoll() {
@@ -3267,11 +3321,26 @@ async function poll() {
         }
       }
     }
+    if (data && data.owner_turn && typeof data.owner_turn === 'object') {
+      remoteOwnerTurn = data.owner_turn;
+      // A remote turn just started (inbound prompt) or just ended (the reply):
+      // repaint from history NOW, so the change lands with zero grace and the
+      // pill reconcile runs on the fresh thread.
+      if (!sending) {
+        try { await reloadFromHistory(); } catch (e) {}
+      }
+    }
     if (data && window.AePillSync && (data.pills_active || data.pills_settled)) {
       window.AePillSync.reconcile({ active: data.pills_active || null, settled: data.pills_settled || [] });
     }
-    if ($dot.className !== 'sending') {
-      setStatus('online', 'TOWER ONLINE');
+    if (!sending) {
+      if (remoteOwnerTurn && remoteOwnerTurn.running) {
+        const via = String(remoteOwnerTurn.surface || 'tower').toUpperCase();
+        setStatus('sending', 'WORKING \u00b7 VIA ' + via);
+      } else if ($dot.className !== 'sending' || (remoteOwnerTurn && !remoteOwnerTurn.running)) {
+        setStatus('online', 'TOWER ONLINE');
+        if (remoteOwnerTurn && !remoteOwnerTurn.running) remoteOwnerTurn = null;
+      }
     }
   } catch (e) {
     pollFailures++;
@@ -3448,7 +3517,7 @@ function restartPolling() {
   pollTimer = setInterval(poll, CFG.poll * 1000);
 }
 
-const WIDGET_VERSION = '1.4.13';
+const WIDGET_VERSION = '1.4.14';
 
 /* ── Input event wiring ── */
 $input.addEventListener('keydown', e => {

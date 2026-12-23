@@ -42,6 +42,8 @@ def _page_run(history, after):
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.add_init_script('''window.copied=[];
               Object.defineProperty(navigator,'clipboard',{value:{writeText:(t)=>{copied.push(t);return Promise.resolve();}}});
+              // the browser's own copy of the selection (works on plain-HTTP LAN pages too)
+              document.addEventListener('copy',()=>copied.push(String(getSelection())));
               window.EventSource=class{constructor(u){this.url=u;this.readyState=1;}close(){this.readyState=2;}};''')
             page.route("**/*", route)
             page.goto("http://body.test/")

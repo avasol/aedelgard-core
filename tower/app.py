@@ -12,7 +12,10 @@ from concurrent.futures import TimeoutError as FuturesTimeout
 from harness.response_status import present, present_body, status_of, status_known, Reply
 from harness import aedelsten, drone_service, local_mind, model_discovery, price_book, word_route
 from harness import pill_sync
-from tower.pill_sync_routes import (already_settled, claim_or_settle_inbound,
+from tower.pill_sync_routes import (abort_owner_turn, abort_owner_turn_sync,
+                                     already_settled, begin_owner_turn,
+                                     begin_owner_turn_sync,
+                                     claim_or_settle_inbound,
                                     finish_owner_turn, finish_owner_turn_sync,
                                     owner_aliases)
 from flask import Flask, render_template, request, jsonify, Response
@@ -351,8 +354,12 @@ def create_tower(agent, scheduler=None) -> Flask:
         # Schedule the async agent call onto the main event loop (Discord's loop)
         # This avoids creating a new event loop and works with AsyncAnthropic
         if scheduler and scheduler._loop and scheduler._loop.is_running():
+            import uuid as _uuid
+            turn_id = _uuid.uuid4().hex
+            begin_owner_turn_sync(agent, scheduler, message,
+                                  origin_surface="tower", turn_id=turn_id)
             future = asyncio.run_coroutine_threadsafe(
-                agent.respond(content, channel_id="tower"),
+                agent.respond(content, channel_id="tower", turn_id=turn_id),
                 scheduler._loop,
             )
             try:
@@ -360,7 +367,8 @@ def create_tower(agent, scheduler=None) -> Flask:
                 # on a fresh body) can legitimately exceed 2 min on a big model.
                 response = future.result(timeout=300)
                 gid = finish_owner_turn_sync(
-                    agent, scheduler, message, str(response), origin_surface="tower")
+                    agent, scheduler, message, str(response),
+                    origin_surface="tower", turn_id=turn_id)
                 body = {"response": str(response), "display_response": present(response), "status": status_of(response), "usage": getattr(agent, "last_usage", {}) or {}, "media": _public_media(agent)}
                 if gid:
                     body["pill_group_id"] = gid
@@ -395,15 +403,23 @@ def create_tower(agent, scheduler=None) -> Flask:
                     }), 401
                 log.exception("Tower chat error")
                 return jsonify({"error": str(e)}), 500
+            finally:
+                abort_owner_turn_sync(agent, scheduler, turn_id,
+                                      origin_surface="tower")
         else:
             # Fallback: create a new event loop (shouldn't normally happen)
+            import uuid as _uuid
+            turn_id = _uuid.uuid4().hex
             loop = asyncio.new_event_loop()
             try:
+                loop.run_until_complete(begin_owner_turn(
+                    agent, scheduler, message, origin_surface="tower", turn_id=turn_id))
                 response = loop.run_until_complete(
-                    agent.respond(content, channel_id="tower")
+                    agent.respond(content, channel_id="tower", turn_id=turn_id)
                 )
-                gid = finish_owner_turn_sync(
-                    agent, scheduler, message, str(response), origin_surface="tower")
+                gid = loop.run_until_complete(finish_owner_turn(
+                    agent, scheduler, message, str(response),
+                    origin_surface="tower", turn_id=turn_id))
                 body = {"response": str(response), "display_response": present(response), "status": status_of(response), "usage": getattr(agent, "last_usage", {}) or {}, "media": _public_media(agent)}
                 if gid:
                     body["pill_group_id"] = gid
@@ -432,7 +448,11 @@ def create_tower(agent, scheduler=None) -> Flask:
                 log.exception("Tower chat error")
                 return jsonify({"error": str(e)}), 500
             finally:
-                loop.close()
+                try:
+                    loop.run_until_complete(abort_owner_turn(
+                        agent, scheduler, turn_id, origin_surface="tower"))
+                finally:
+                    loop.close()
 
     # ── v0.8.0 THE OPEN MIND: push, not poll ──────────────────────────
     # The cascade made visible. POST /api/chat/send returns a turn_id at once;
@@ -481,6 +501,8 @@ def create_tower(agent, scheduler=None) -> Flask:
         q = _queue.Queue()
         _rec = {"q": q, "events": [], "subs": [], "ts": _t.time()}; _orig_put = q.put; q.put = lambda ev: (_rec["events"].append(ev), _orig_put(ev), [sq.put(ev) for sq in list(_rec["subs"])]); _turns[turn_id] = _rec
         _active_turn["tower"] = turn_id   # mark as live for reconnect
+        from harness import live_turns
+        live_turns.claim(turn_id)   # streamed here, not by the live-turn trail
 
         def _progress(ev):
             # Called from the agent's event loop; queue.Queue is thread-safe.
@@ -491,10 +513,13 @@ def create_tower(agent, scheduler=None) -> Flask:
 
         async def _run():
             try:
+                await begin_owner_turn(agent, scheduler, message,
+                                       origin_surface="tower", turn_id=turn_id)
                 text = await agent.respond(content, channel_id="tower",
                                            progress=_progress, turn_id=turn_id)
                 gid = await finish_owner_turn(agent, scheduler, message, str(text),
-                                              origin_surface="tower")
+                                              origin_surface="tower",
+                                              turn_id=turn_id)
                 q.put({"type": "done", "text": str(text), "display_text": present(text),
                         "display_body": present_body(text), "status": status_of(text),
                         "status_known": status_known(text), "actions": _done_actions(agent, turn_id),
@@ -523,6 +548,9 @@ def create_tower(agent, scheduler=None) -> Flask:
                     log.exception("Tower chat (stream) error")
                     q.put({"type": "error",
                            "error": humanize_anthropic_error(e) or str(e)})
+            finally:
+                await abort_owner_turn(agent, scheduler, turn_id,
+                                       origin_surface="tower")
 
         asyncio.run_coroutine_threadsafe(_run(), scheduler._loop)
         return jsonify({"turn_id": turn_id})
