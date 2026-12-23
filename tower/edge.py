@@ -13,6 +13,7 @@ The pure parts live in ``harness.edge``; this module wires them into routes.
 from __future__ import annotations
 
 import io
+import json
 import logging
 import os
 import queue
@@ -29,9 +30,9 @@ from harness import edge_skins
 from harness import pill_sync
 from harness import pills
 from harness import ui_approval
-from tower.pill_sync_routes import (already_settled, claim_or_settle_inbound,
+from tower.pill_sync_routes import (abort_owner_turn, already_settled, begin_owner_turn, claim_or_settle_inbound,
                                     edge_done_media, edge_history_messages,
-                                    edge_media_markers, edge_unseen_settled,
+                                    edge_media_markers, edge_unseen_owner_turn, edge_unseen_settled,
                                     finish_owner_turn, owner_aliases)
 
 log = logging.getLogger("aedelgard.tower")
@@ -41,6 +42,19 @@ _CORS_HEADERS = "X-Edge-Token, X-Edge-Boot, Content-Type"
 _CORS_METHODS = "GET, POST, OPTIONS"
 _FEATURES = ["chat", "stream", "approvals", "push", "images", "status", "new"]
 _MEDIA_ID_RE = re.compile(r"^[0-9a-f]{32}$|^[0-9a-f]{64}$")
+
+
+def _widget_version() -> str:
+    """The Edge widget's manifest version, or a sane fallback."""
+    try:
+        path = Path(__file__).resolve().parent / "edge_widget" / "manifest.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        ver = data.get("version")
+        if isinstance(ver, str) and ver:
+            return ver
+    except Exception:
+        pass
+    return "1.4.14"
 
 
 class EdgeState:
@@ -97,7 +111,8 @@ class EdgeChannel:
         return time.monotonic() - self.state.last_poll < 90
 
     async def deliver(self, text) -> bool:
-        self.state.outbox.push(text)
+        from harness import ask_grid
+        self.state.outbox.push(ask_grid.as_plain(text))
         return True
 
     async def ask_approval(self, command, tier) -> bool:
@@ -215,6 +230,7 @@ def register_edge(app, agent, scheduler, ring_load=None, ring_save=None):
             "protocol": "1.1",
             "features": list(_FEATURES),
             "skin": entry["skin_id"] if entry else "aedelgard",
+            "widget_version": _widget_version(),
         })
 
     # ── history ──────────────────────────────────────────────────────
@@ -312,22 +328,31 @@ def register_edge(app, agent, scheduler, ring_load=None, ring_save=None):
 
         async def _run():
             try:
+                await begin_owner_turn(agent, scheduler, message,
+                                       origin_surface="edge",
+                                       turn_id=mind_turn)
                 text = await agent.respond(content, channel_id="tower",
                                            progress=_progress,
                                            turn_id=mind_turn)
+                from harness import ask_grid
                 done = {"t": "done", "v": str(text),
-                        "display_v": present(text, agent)}
+                        "display_v": present(ask_grid.as_plain(str(text)), agent)}
                 gid = await finish_owner_turn(agent, scheduler, message, str(text),
-                                              origin_surface="edge")
+                                              origin_surface="edge",
+                                              turn_id=mind_turn)
                 if gid:
                     done["pill_group_id"] = gid
                 edge_done_media(done, agent, state, host_url)
                 q.put(done)
             except Exception as e:
                 from harness.error_humanizer import humanize_anthropic_error
+                await abort_owner_turn(agent, scheduler, mind_turn,
+                                       origin_surface="edge")
                 q.put({"t": "error",
                        "v": humanize_anthropic_error(e) or str(e)})
             finally:
+                await abort_owner_turn(agent, scheduler, mind_turn,
+                                       origin_surface="edge")
                 state.turns.end(turn)
 
         import asyncio
@@ -391,11 +416,18 @@ def register_edge(app, agent, scheduler, ring_load=None, ring_save=None):
             return _forbidden()
         state.last_poll = time.monotonic()
         unseen_pills = edge_unseen_settled(state, "tower")
+        hub = getattr(scheduler, "hub", None) or getattr(agent, "channels", None)
+        owner_turn = edge_unseen_owner_turn(state, hub)
         item = state.outbox.pop()
         pending, closed = edge.approval_view()
         turns = state.turns.view()
+        # Once the widget tracks owner_turn transitions, an all-acked turn list
+        # is not news: steady polls must return 204 instead of echoing history.
+        if (turns is not None and not turns.get("unacked")
+                and "_seen_owner_turn_seq" in state.__dict__):
+            turns = None
         if (item is None and not pending and not closed and turns is None
-                and not unseen_pills):
+                and not unseen_pills and owner_turn is None):
             return ("", 204)
         body = dict(item) if item else {"type": "status"}
         body["approvals"] = pending
@@ -404,6 +436,8 @@ def register_edge(app, agent, scheduler, ring_load=None, ring_save=None):
             body["edge_turns"] = turns
         body["pills_settled"] = unseen_pills
         body["pills_active"] = pill_sync.active_group("tower")
+        if owner_turn is not None:
+            body["owner_turn"] = owner_turn
         return jsonify(body)
 
     # ── turn ack ─────────────────────────────────────────────────────
@@ -468,7 +502,7 @@ def register_edge(app, agent, scheduler, ring_load=None, ring_save=None):
             return _forbidden()
         from harness import commands
         res = commands.run("status", "", commands.context_for("tower"))
-        return jsonify({"report": (res or {}).get("text", ""), "pill_label_max": pills.label_max()})
+        return jsonify({"report": (res or {}).get("text", ""), "pill_label_max": pills.label_max(), "widget_version": _widget_version()})
 
     # ── logs ─────────────────────────────────────────────────────────
     @app.route("/api/edge/logs", methods=["GET", "OPTIONS"])

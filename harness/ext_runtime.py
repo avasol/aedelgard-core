@@ -478,7 +478,8 @@ class Runtime:
                 stderr_log=Path(self.data_root) / "logs" / "channels" / f"{name}.log",
                 # ONE CONVERSATION, EVERY SURFACE: the unified owner DM turn is
                 # mirrored onto Tower, Discord and Edge by the hub.
-                on_owner_turn=getattr(hub, "on_external_owner_turn", None))
+                on_owner_turn=getattr(hub, "on_external_owner_turn", None),
+                on_owner_turn_start=getattr(hub, "on_external_owner_turn_start", None))
             try:
                 await ch.start()
             except Exception as exc:

@@ -1,12 +1,14 @@
 {
- "version": "1.30.12-mind",
- "name": "Live PR lifelines, sealed answer grids & still Prompt Studio",
- "codename": "Live PR lifelines, sealed answer grids & still Prompt Studio",
- "date": "2026-12-22",
- "summary": "Tower Chat now overlays watched pull requests live with SHA-256-sealed lifelines, turns multi-statement answer grids into Notarized Vault decisions with editable pills, and keeps Prompt Studio still while accounting for tool definitions.",
+ "version": "1.30.13-mind",
+ "name": "3-screen live turn sync, persistent tool trails & rich copy",
+ "codename": "3-screen live turn sync, persistent tool trails & rich copy",
+ "date": "2026-12-23",
+ "summary": "Turns started on Tower Chat, Xeneon Edge 1.4.14, or Discord now mirror live from the moment they start with persistent tool trails across breaks, rich message and selection copying everywhere, fence-safe Discord replies, and warm deferred palace filing.",
  "lines": [
-  "Live watched pull request overlay & lifelines: watched PRs float above the conversation with live CI/review status and expand into an ETag-cached, SHA-256-chained lifeline stored outside the Continuous Vault (#124).",
-  "Sealed answer grids & editable pills: multi-statement Yes / No / Explain / Later grids seal answers directly into the Notarized Vault without a model call (holding vault sealing while Explain stays open), and choice pills support inline pencil editing before sending (#125).",
-  "Prompt Studio tool budget & still layout: active tool definitions now appear in the primary prompt budget with plain hover explanations, and 20-second background refreshes hold scroll, focus, and open sections completely still (#126)."
+  "3-screen live turn-start sync & multi-backtick Markdown parity: starting a turn on Tower Chat, Edge 1.4.14, or Discord immediately shows the prompt and active-surface status on the other two screens, with CommonMark multi-backtick inline code parity and untagged pill retirement across all three (#131).",
+  "Persistent live tool trails & cross-surface stream discovery: rejoining Tower Chat mid-turn restores the live tool trail, streams background drone, wake, and Discord turns directly into chat, and pins the live turn bubble at the foot without pulling a reader who scrolled up (#130).",
+  "Copy whole messages, Save as HTML & selection Copy everywhere: assistant messages gain formatted + image + Markdown copy and standalone HTML export, while selecting text on any Tower page offers a crisp Copy pill (#129).",
+  "Fence-aware Discord chunking & long-reply file attachments: Discord replies split cleanly outside code fences (re-opening fences only when needed) and attach full Markdown files above 4,000 characters (#128).",
+  "Warm deferred palace re-filing & quiet lock deferrals: queued palace drawers re-file through the warm engine, lock-contention retries log quietly at INFO with warnings on vanished batches, and mixed-offset timestamps sort cleanly in goodnight ledgers (#127)."
  ]
 }

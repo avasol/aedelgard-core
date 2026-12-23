@@ -100,6 +100,7 @@ function runCase(withPywebview, href, target) {
     querySelector() { return null; },
     querySelectorAll() { return []; },
     getElementById() { return null; },
+    createElement() { return { style: {}, setAttribute() {}, addEventListener() {} }; },
     addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
   };
   global.window = {

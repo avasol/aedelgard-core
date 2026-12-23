@@ -51,6 +51,7 @@ from .journal import ConversationJournal
 from .cascade import CascadeLedger
 from .recall_trace import RecallLedger
 from . import convo_capture as _convo_capture
+from . import live_turns as _live_turns  # every foreground turn's trail, for the Tower
 from .background_turns import is_background_channel, background_refusal_message
 # Trim continuity bridge. Imported DEFENSIVELY: the bridge is a continuity
 # nicety, and its absence must never stop the body from booting. This matters
@@ -693,6 +694,7 @@ async def _emit_progress(progress, **event):
     interim text — so this works identically on every brain (Anthropic direct,
     the Aedelgard relay, Gemini). The pipe may take the dict positionally or its
     fields as keywords (progress_pipe.deliver). Never raises."""
+    _live_turns.publish(event)
     if progress is None:
         return
     try:
@@ -1554,6 +1556,7 @@ class MindAgent:
         with SELECTION_LOCK:
             self._running_turns.add(turn_id)
             self.__dict__.setdefault("_running_channels", {})[turn_id] = channel_id
+        _live = _live_turns.begin(turn_id, channel_id)
         try:
             reply = await self._run_haltable(turn_id, self._respond_inner(
                 user_message, channel_id, progress, turn_id, origin=origin))
@@ -1561,6 +1564,7 @@ class MindAgent:
                 _convo_capture.capture(channel_id, getattr(self, "conversations", {}).get(channel_id) or [])
             return reply
         finally:
+            _live_turns.end(turn_id, _live)
             self._running_turns.discard(turn_id)
             try:
                 self.__dict__.setdefault("_running_channels", {}).pop(turn_id, None)

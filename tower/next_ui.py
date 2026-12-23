@@ -290,6 +290,10 @@ def register_next_ui(
     from tower.pulse_routes import register_pulse
     register_pulse(app)
 
+    # THE LIVE TRAIL: tool calls of turns no Tower send streams (tower/live_turn_routes.py).
+    from tower.live_turn_routes import register_live_turns
+    register_live_turns(app)
+
     # THE PROMPT, MEASURED: the prompt manager's routes (tower/prompt_routes.py).
     from tower.prompt_routes import register_prompt
     register_prompt(app, agent, data_root_path)

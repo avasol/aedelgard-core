@@ -460,8 +460,11 @@ def defer_drawer_batch(batch_dir, diag: MineDiagnosis, *, archive_root, wing: st
     cause-bearing wording the inline blocks used to build by hand."""
     depth = enqueue_failure(Path(archive_root), Path(batch_dir), diag,
                             agent=agent, wing=wing, mode=mode, extract=extract)
-    log.warning("%s mine deferred (%s) — queued %s (depth=%d)",
-                label, diag.human(), Path(batch_dir).name, depth)
+    # INFO, not WARNING: a deferral is the designed path (the content is on
+    # disk and the sweeper files it), not a problem. Only an entry that misses
+    # its sweep retry (OVERDUE) or is quarantined reaches Recent problems.
+    log.info("%s mine deferred (%s) — queued %s (depth=%d)",
+             label, diag.human(), Path(batch_dir).name, depth)
     return deferred_drawer_message(diag, batch_dir, depth, label=label)
 
 
@@ -534,7 +537,10 @@ async def guarded_mine(run_once: RunOnce, *, label: str = "mine",
             log.info(f"{label}: palace lock held by PID {diag.holder_pid} "
                      f"({_short(diag.holder_cmd)}); waiting up to {remaining:.0f}s")
             await _wait_for_pid_exit(diag.holder_pid, remaining, poll_sec)
-    log.warning(f"{label}: mine did not complete — {diag.human()}")
+    # A lock collision is queued and retried (see defer_drawer_batch); only a
+    # timeout or an error is a problem worth Recent problems on first sight.
+    (log.info if diag.kind == "lock" else log.warning)(
+        f"{label}: mine did not complete — {diag.human()}")
     return diag
 
 
@@ -608,6 +614,10 @@ def enqueue_failure(archive_root: Path, batch_dir: Path, diag: MineDiagnosis,
         log.error(f"unmined QUARANTINE: {Path(batch_dir).name} failed {failures}× "
                   f"({diag.human()}) — no further automatic retries; content is on disk. "
                   f"Inspect: python -m harness.palace_mine_guard <archive_root>")
+    elif failures >= 2:
+        # Its sweep retry failed too: still on disk, not yet searchable.
+        log.warning(f"unmined OVERDUE: {Path(batch_dir).name} failed {failures}× "
+                    f"({diag.human()}) — still queued, next retry in {backoff / 60:.0f}m")
     return len(entries)
 
 
@@ -676,6 +686,10 @@ async def sweep_unmined(archive_root: Path, mine: MineFn, *, batch: int = SWEEP_
         if not bd.exists():
             dequeue(archive_root, bd)
             summary["dropped"] += 1
+            # Loud: the folder was deleted before it was filed, so this drawer
+            # never reached the palace. Silent until 2026-12-22.
+            log.warning(f"unmined DROPPED: {bd.name} — its folder no longer exists, "
+                        f"so it was never filed (queued {e.get('ts')}, agent {e.get('agent')})")
             continue
         if e.get("quarantined"):
             summary["quarantined"] += 1

@@ -708,6 +708,10 @@ def ledger_digest(ledger_dir, day) -> str:
                 when = datetime.fromisoformat(ts)
             except (ValueError, TypeError):
                 continue
+            if when.tzinfo is not None:
+                # A ledger line written with an offset ("Z", "+01:00") is read
+                # as local time, so a mixed ledger still sorts.
+                when = when.astimezone().replace(tzinfo=None)
             if when.date() != day:
                 continue
             records.append((when, rec))

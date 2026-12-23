@@ -412,7 +412,7 @@ class InboundRouter:
 
     def __init__(self, ext, owners, respond, send, command=None, mind_name="",
                  inbox=None, ask_choice=None, media=None, whose_move=None,
-                 on_owner_turn=None):
+                 on_owner_turn=None, on_owner_turn_start=None):
         self.ext = ext
         self.owners = owners
         self.respond = respond
@@ -426,6 +426,9 @@ class InboundRouter:
         # Told about every unified owner-DM turn so the hub can mirror it onto
         # every other surface (the DM has no surface of its own to draw it on).
         self.on_owner_turn = on_owner_turn
+        # Told when the unified owner-DM turn STARTS, so every other surface can
+        # see the in-flight user prompt before the reply exists.
+        self.on_owner_turn_start = on_owner_turn_start
         self._send_takes_reply_to = _accepts_kw(send, "reply_to")
         self._send_takes_pill_group_id = _accepts_kw(send, "pill_group_id")
 
@@ -481,6 +484,16 @@ class InboundRouter:
                origin_surface="discord", pill_group_id=pill_group_id)
         except Exception as exc:
             log.warning(f"owner-turn mirror failed: {exc}")
+
+    def _tell_owner_turn_start(self, user_text) -> None:
+        """Announce that this DM turn started; never breaks the turn."""
+        fn = self.on_owner_turn_start
+        if not callable(fn):
+            return
+        try:
+            fn(user_text=user_text, origin_surface="discord")
+        except Exception as exc:
+            log.warning(f"owner-turn start failed: {exc}")
 
     def _reply_to(self, params):
         """The inbound message id this turn answers (SPEC_reply_threading)."""
@@ -632,8 +645,14 @@ class InboundRouter:
             jkey = self._journal_key(conv)
             if owner_dm:
                 from . import channel_models
-                with channel_models.owner_surface_scope(conv):
-                    reply = await self.respond(content, jkey)
+                self._tell_owner_turn_start(joined)
+                try:
+                    with channel_models.owner_surface_scope(conv):
+                        reply = await self.respond(content, jkey)
+                except Exception:
+                    # Never leave the active owner turn stuck "running".
+                    self._tell_owner_turn(joined, "", "")
+                    raise
             else:
                 reply = await self.respond(content, jkey)
             if not reply or not str(reply).strip():
