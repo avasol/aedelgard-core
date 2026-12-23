@@ -1555,6 +1555,287 @@ body.overlay-open #mirror-img {
 .img-thumb-remove{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.7);
                   border:none;cursor:pointer;font-size:14px;line-height:1;padding:1px 4px;border-radius:3px}
 .response-status{display:inline-block;font-size:16px;line-height:1.6;color:#cbb88e;background:rgba(232,184,120,.08);border:1px solid rgba(232,184,120,.25);border-radius:8px;padding:8px 14px;margin:0 0 14px;overflow-wrap:anywhere;font-family:system-ui,sans-serif}.response-status strong{font-weight:600}.response-status.pending{opacity:0.85;border-style:dashed;color:#a0b8cc;border-color:rgba(160,184,204,0.35);background:rgba(160,184,204,0.06)}
+/* ═══════════════════════════════════════════════════════════════
+   T2 — JUDGMENT DAY · fixed built-in presentation
+   The core template turns this on only when the skin-data payload
+   carries id 't2' (build.py; noted in skins/SCHEMA.md). Every rule
+   below is scoped: nothing here loads from a skin folder, and the
+   default (no body.t2-mode) leaves the original skins untouched.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* The identity-card front wrapper is transparent to layout in EVERY
+   skin, so introducing it never moved a single pixel. */
+#t2-flip-face { display: contents; }
+
+/* T2-only chrome stays completely out of the DOM flow (and off the
+   screen) unless the t2 presentation is active. */
+#t2-flip,
+#t2-backplate,
+#t2-scan-clip,
+#t2-chrome-clip,
+#t2-boot { display: none; }
+
+/* …and each decorative layer is explicitly re-revealed only in t2 mode.
+   The hide above is by *id*, so it keeps `display: none` on these nodes
+   even once body.t2-mode is set; the reveal must be stated per id (the
+   class-qualified rule out-specifies it). Nothing changes outside
+   body.t2-mode. */
+body.t2-mode #t2-scan-clip { display: block; }
+body.t2-mode #t2-chrome-clip { display: block; }
+
+/* Decorative portrait overlays: composited layers that can never eat a
+   pointer event (the mirror keeps its own click handling intact). */
+body.t2-mode #t2-scan-clip,
+body.t2-mode #t2-chrome-clip {
+  position: absolute; inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  contain: paint;
+  z-index: 6;
+}
+body.t2-mode #t2-chrome-clip { z-index: 5; }
+body.t2-mode #t2-boot {
+  display: block;
+  position: absolute; inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 7;
+  background: radial-gradient(circle at 50% 46%, rgba(var(--pri-rgb),0.55) 0%, transparent 62%);
+  opacity: 0;
+}
+
+/* Slow red scan — ONLY while the real mirror.thinking state is true. */
+body.t2-mode #t2-scan {
+  position: absolute; left: 0; right: 0;
+  top: 0; height: 26%;
+  background: linear-gradient(180deg,
+    transparent 0%,
+    rgba(var(--pri-rgb),0.10) 35%,
+    rgba(var(--pri-rgb),0.42) 50%,
+    rgba(var(--pri-rgb),0.10) 65%,
+    transparent 100%);
+  opacity: 0;
+  transform: translateY(-120%);
+  will-change: transform, opacity;
+}
+body.t2-mode #mirror-wrap.thinking #t2-scan {
+  opacity: 1;
+  animation: t2-scan 3.8s linear infinite;
+}
+@keyframes t2-scan {
+  0%   { transform: translateY(-120%); }
+  100% { transform: translateY(420%); }
+}
+
+/* Restrained liquid-metal highlight — startup ignition + active/thinking only (Still Water: zero infinite animations while idle). */
+body.t2-mode #t2-chrome {
+  position: absolute; inset: -45%;
+  background: linear-gradient(112deg,
+    transparent 38%,
+    rgba(var(--sec-rgb),0.10) 46%,
+    rgba(255,255,255,0.22) 50%,
+    rgba(var(--sec-rgb),0.10) 54%,
+    transparent 62%);
+  opacity: 0;
+  transform: translateX(-70%);
+  will-change: transform, opacity;
+}
+body.t2-mode.t2-boot #t2-chrome {
+  animation: t2-chrome 2.4s ease-in-out 1;
+}
+body.t2-mode #mirror-wrap.thinking #t2-chrome {
+  animation: t2-chrome 7.6s ease-in-out infinite;
+}
+@keyframes t2-chrome {
+  0%, 52%  { transform: translateX(-70%); opacity: 0; }
+  64%      { opacity: 0.5; }
+  82%      { opacity: 0; }
+  83%, 100%{ transform: translateX(70%); opacity: 0; }
+}
+
+/* One-off optic ignition at startup. */
+body.t2-mode.t2-boot #t2-boot { animation: t2-ignite 2.2s ease-out 1; }
+@keyframes t2-ignite {
+  0%   { opacity: 0;    transform: scale(0.45); }
+  22%  { opacity: 0.9;  transform: scale(1); }
+  58%  { opacity: 0.34; }
+  100% { opacity: 0;    transform: scale(1); }
+}
+
+/* Hidden document: freeze every decorative animation. */
+body.t2-paused #t2-scan,
+body.t2-paused #t2-chrome,
+body.t2-paused #t2-boot { animation-play-state: paused !important; }
+
+/* ── T2 identity column reserves the flip-button band ──
+   The button is pinned to the bottom of the card, so in t2 mode the
+   centred portrait + name + title (and the flipped backplate) are given
+   room above it. Both the reserved band and the portrait size track the
+   viewport height: this keeps the 2560x720 and 1920x550 widget sizes
+   overlap-free while the original skins keep their exact geometry
+   (#left-panel / #mirror-wrap are only touched under body.t2-mode). */
+body.t2-mode #left-panel {
+  padding-bottom: 60px;
+  gap: clamp(10px, 2vh, 22px);
+}
+body.t2-mode #mirror-wrap {
+  width: clamp(96px, calc(100vh - 410px), 300px);
+  height: clamp(96px, calc(100vh - 410px), 300px);
+}
+
+/* The flip affordance — a native button, visible on both faces. It is
+   pinned so showing it never disturbs the centred identity column. */
+body.t2-mode #t2-flip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 8;
+  background: rgba(var(--pri-rgb),0.05);
+  border: 1px solid rgba(var(--pri-rgb),0.34);
+  color: var(--pri);
+  padding: 6px 18px;
+  border-radius: 3px;
+  font-family: inherit;
+  font-size: 15px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s, box-shadow 0.2s;
+}
+body.t2-mode #t2-flip::before { content: '◉'; font-size: 13px; opacity: 0.8; }
+body.t2-mode #t2-flip:hover,
+body.t2-mode #t2-flip:focus-visible {
+  border-color: var(--pri);
+  box-shadow: 0 0 12px rgba(var(--pri-rgb),0.22);
+  outline: none;
+}
+
+/* Flip the IDENTITY CARD only: hide the front, show the plate. */
+body.t2-mode #left-panel.t2-flipped #t2-flip-face { display: none; }
+
+body.t2-mode #t2-backplate:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 430px;
+  padding: 20px 22px 26px;
+  background:
+    linear-gradient(180deg, rgba(var(--sec-rgb),0.05), transparent 40%),
+    rgba(0,0,0,0.35);
+  border: 1px solid rgba(var(--pri-rgb),0.22);
+  border-radius: 4px;
+  box-shadow: inset 0 0 40px rgba(0,0,0,0.55), 0 0 22px rgba(var(--pri-rgb),0.06);
+  position: relative;
+  z-index: 3;
+}
+body.t2-mode #t2-backplate::before {
+  content: '';
+  position: absolute; inset: 6px;
+  border: 1px solid rgba(var(--sec-rgb),0.10);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.t2-diag-head { display: flex; flex-direction: column; gap: 2px; }
+.t2-diag-title {
+  font-size: 19px; font-weight: 700;
+  letter-spacing: 0.26em; text-transform: uppercase;
+  color: var(--sec-bright);
+  text-shadow: 0 0 12px rgba(var(--sec-rgb),0.35);
+}
+.t2-diag-sub {
+  font-size: 13px; letter-spacing: 0.30em; text-transform: uppercase;
+  color: var(--pri); opacity: 0.75;
+}
+.t2-telemetry {
+  display: flex; flex-direction: column;
+  margin: 4px 0 2px;
+  border-top: 1px solid var(--border);
+}
+.t2-row {
+  display: flex; align-items: baseline; gap: 12px;
+  padding: 5px 2px;
+  border-bottom: 1px solid rgba(var(--sec-rgb),0.06);
+}
+.t2-row dt {
+  flex: 0 0 96px;
+  font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--text-dim);
+}
+.t2-row dd {
+  flex: 1; min-width: 0;
+  font-size: 15px; letter-spacing: 0.05em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+#t2-state.t2-online { color: var(--ok); text-shadow: 0 0 8px rgba(var(--ok-rgb),0.4); }
+.t2-deco {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin-top: 2px;
+  opacity: 0.55;
+}
+.t2-deco span {
+  font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--pri-mid);
+  border: 1px solid rgba(var(--sec-rgb),0.14);
+  border-radius: 2px;
+  padding: 2px 7px;
+}
+.t2-motto {
+  margin-top: 2px;
+  font-size: 13px; letter-spacing: 0.28em; text-transform: uppercase;
+  color: var(--sec-dim);
+  text-align: center;
+}
+
+/* Short widget sizes (2560x720, 1920x550): the backplate must share the
+   card with the persistent flip button, so its spacing compacts with the
+   viewport height instead of overflowing under the button. Text keeps its
+   hierarchy; only gaps, padding and type scale tighten. */
+@media (max-height: 780px) {
+  body.t2-mode #t2-backplate:not([hidden]) {
+    gap: 8px;
+    padding: 12px 16px 16px;
+  }
+  body.t2-mode .t2-diag-head { gap: 1px; }
+  body.t2-mode .t2-diag-title { font-size: 16px; letter-spacing: 0.20em; }
+  body.t2-mode .t2-diag-sub { font-size: 12px; letter-spacing: 0.22em; }
+  body.t2-mode .t2-telemetry { margin: 2px 0 0; }
+  body.t2-mode .t2-row { padding: 3px 2px; }
+  body.t2-mode .t2-row dt { flex-basis: 88px; font-size: 11px; }
+  body.t2-mode .t2-row dd { font-size: 13px; }
+  body.t2-mode .t2-motto { font-size: 12px; }
+}
+@media (max-height: 640px) {
+  body.t2-mode #t2-backplate:not([hidden]) {
+    gap: 4px;
+    padding: 8px 12px 10px;
+  }
+  body.t2-mode .t2-diag-title { font-size: 14px; letter-spacing: 0.16em; }
+  body.t2-mode .t2-diag-sub { font-size: 10px; letter-spacing: 0.18em; }
+  body.t2-mode .t2-telemetry { margin: 2px 0 0; }
+  body.t2-mode .t2-row { padding: 0 2px; }
+  body.t2-mode .t2-row dt { flex-basis: 80px; font-size: 9px; letter-spacing: 0.10em; }
+  body.t2-mode .t2-row dd { font-size: 11px; }
+  body.t2-mode .t2-deco { gap: 4px; margin-top: 0; }
+  body.t2-mode .t2-deco span { font-size: 9px; padding: 1px 5px; }
+  body.t2-mode .t2-motto { margin-top: 0; font-size: 10px; letter-spacing: 0.20em; }
+}
+
+/* Reduced motion: decorative layers go still and the flip is immediate. */
+@media (prefers-reduced-motion: reduce) {
+  body.t2-mode #t2-scan,
+  body.t2-mode #t2-chrome,
+  body.t2-mode #t2-boot { animation: none !important; }
+  body.t2-mode #t2-flip { transition: none !important; }
+}
 </style>
 <style id="skin-palette"></style>
 </head>
@@ -1607,22 +1888,57 @@ body.overlay-open #mirror-img {
 ᛭
 ✦</div>
 
-      <!-- THE MIRROR — pulsing portrait -->
-      <div id="mirror-wrap">
-        <img id="mirror-img" src="" alt="">
-        <div id="mirror-ring-outer"></div>
-        <div id="mirror-ring-gold"></div>
-        <div id="mirror-ring-inner"></div>
-        <div id="mirror-pulse"></div>
-        <div id="mirror-pulse2"></div>
-        <div id="typing-dots"><span></span><span></span><span></span></div>
+      <!-- Front face of the identity card. In t2 mode the card alone flips;
+           the chat is never flipped. Outside t2 (#t2-flip-face is
+           display:contents) the DOM is laid out exactly as before. -->
+      <div id="t2-flip-face">
+        <!-- THE MIRROR — pulsing portrait -->
+        <div id="mirror-wrap">
+          <img id="mirror-img" src="" alt="">
+          <div id="mirror-ring-outer"></div>
+          <div id="mirror-ring-gold"></div>
+          <div id="mirror-ring-inner"></div>
+          <div id="mirror-pulse"></div>
+          <div id="mirror-pulse2"></div>
+          <!-- decorative t2 overlays: composited, and never intercept input -->
+          <div id="t2-scan-clip" aria-hidden="true"><div id="t2-scan"></div></div>
+          <div id="t2-chrome-clip" aria-hidden="true"><div id="t2-chrome"></div></div>
+          <div id="t2-boot" aria-hidden="true"></div>
+          <div id="typing-dots"><span></span><span></span><span></span></div>
+        </div>
+
+        <!-- Identity -->
+        <div id="ident">
+          <div class="name" data-skin="name">EDGE</div>
+          <div class="title-line" data-skin="title_line">YOUR MIND</div>
+        </div>
       </div>
 
-      <!-- Identity -->
-      <div id="ident">
-        <div class="name" data-skin="name">EDGE</div>
-        <div class="title-line" data-skin="title_line">YOUR MIND</div>
+      <!-- Backside — the identity card only. Real telemetry first, then the
+           clearly-separated decorative fan markings. Never carries a URL,
+           token, prompt or raw log line. -->
+      <div id="t2-backplate" hidden aria-hidden="true" aria-label="Unit diagnostics">
+        <div class="t2-diag-head">
+          <span class="t2-diag-title">CYBERNETIC SYSTEMS</span>
+          <span class="t2-diag-sub">UNIT DIAGNOSTICS</span>
+        </div>
+        <dl class="t2-telemetry">
+          <div class="t2-row"><dt>STATE</dt><dd id="t2-state">NOT CONNECTED</dd></div>
+          <div class="t2-row"><dt>ACTIVITY</dt><dd id="t2-activity">IDLE</dd></div>
+          <div class="t2-row"><dt>MESSAGES</dt><dd id="t2-msgs">0</dd></div>
+          <div class="t2-row"><dt>SESSION</dt><dd id="t2-session">00:00</dd></div>
+          <div class="t2-row"><dt>LAST REPLY</dt><dd id="t2-last">—</dd></div>
+          <div class="t2-row"><dt>MODEL</dt><dd id="t2-model">Not reported</dd></div>
+          <div class="t2-row"><dt>WIDGET</dt><dd id="t2-version">—</dd></div>
+        </dl>
+        <div class="t2-deco" aria-hidden="true">
+          <span>UNIT T-800</span><span>SERIES 800</span><span>FAN MARKINGS</span>
+        </div>
+        <div class="t2-motto">NO FATE BUT WHAT WE MAKE</div>
       </div>
+
+      <!-- Flip affordance — native button (Enter/Space), visible on both faces -->
+      <button id="t2-flip" type="button" aria-expanded="false" aria-controls="t2-backplate" aria-label="Inspect unit diagnostics">INSPECT UNIT</button>
     </div>
 
     <!-- ── RIGHT PANEL: CHAT ── -->
@@ -1780,7 +2096,7 @@ body.overlay-open #mirror-img {
    ═══════════════════════════════════════════════════════════════════════ */
 
 const DEFAULT_SKIN_STRINGS = { title: 'Edge', name: 'EDGE', title_line: 'YOUR MIND', terminal_label: 'MIND TERMINAL', era: '', location: 'LOCAL', channel_label: 'CHANNEL:', channel_name: 'OWNER', new_session: 'NEW SESSION', idle_title: 'Nothing here yet', idle_text: 'Write to begin', input_placeholder: 'Write to your mind…', portrait_alt: '', status_title: '◈ Status', logs_title: '≋ Logs', logs_follow: 'Following the log', rune: '✦', assistant_glyph: '✦', user_glyph: '◈', side_glyphs: '✦᛭✦᛭✦' };
-let SKIN = { strings: {}, portrait: null }; try { SKIN = Object.assign(SKIN, JSON.parse(document.getElementById('skin-data').textContent || '{}')); } catch (e) {}
+let SKIN = { id: null, strings: {}, portrait: null }; try { SKIN = Object.assign(SKIN, JSON.parse(document.getElementById('skin-data').textContent || '{}')); } catch (e) {}
 function skinStr(k) { const s = SKIN.strings || {}; return (typeof s[k] === 'string') ? s[k] : (DEFAULT_SKIN_STRINGS[k] || ''); }
 function applySkin(skin) {
   const s = (skin && skin.strings) || {};
@@ -1791,6 +2107,80 @@ function applySkin(skin) {
   if (img) { if (skin && skin.portrait) { img.src = skin.portrait; } else { img.style.display = 'none'; } if (typeof s.portrait_alt === 'string') img.alt = s.portrait_alt; }
 }
 applySkin(SKIN);
+
+/* ── T2 — JUDGMENT DAY: fixed built-in presentation ────────────────────────
+   The core template turns this on ONLY when the skin id is 't2' (build.py
+   puts the id in the skin-data payload; noted in skins/SCHEMA.md). Skin
+   folders stay data-only: no CSS or script is ever loaded from a skin. */
+let t2Active = false;
+let t2Model = null;
+
+function t2FmtElapsed(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h + ':' + String(m).padStart(2, '0');
+}
+
+/* Reads the widget's EXISTING state (no new fetch loop) and never claims
+   ONLINE without a delivered config and a Tower that actually answered. */
+function renderT2Diagnostics() {
+  if (!t2Active) return;
+  const btn = document.getElementById('t2-flip');
+  if (!btn || btn.getAttribute('aria-expanded') !== 'true') return;
+  const set = (id, text) => { const el = document.getElementById(id); if (el && el.textContent !== text) el.textContent = text; };
+  let state = 'NOT CONNECTED';
+  if (CFG.token && CFG.url) {
+    if (connState === 'ok') state = 'ONLINE';
+    else if (connState === 'checking') state = 'CHECKING…';
+    else if (connState === 'rejected') state = 'TOKEN REJECTED';
+    else if (connState === 'unreachable') state = 'OFFLINE';
+  }
+  const stateEl = document.getElementById('t2-state');
+  if (stateEl) {
+    stateEl.textContent = state;
+    stateEl.classList.toggle('t2-online', state === 'ONLINE');
+  }
+  set('t2-activity', ($mirror && $mirror.classList.contains('thinking')) ? 'PROCESSING' : 'IDLE');
+  set('t2-msgs', String(msgCount));
+  set('t2-session', t2FmtElapsed(Date.now() - sessionStart));
+  set('t2-last', lastReplyTime ? lastReplyTime.toTimeString().slice(0, 5) : '—');
+  set('t2-model', t2Model || 'Not reported');
+  set('t2-version', WIDGET_VERSION);
+}
+
+function t2SetFlipped(on) {
+  const btn = document.getElementById('t2-flip');
+  const back = document.getElementById('t2-backplate');
+  const face = document.getElementById('t2-flip-face');
+  const panel = document.getElementById('left-panel');
+  if (!btn || !back) return;
+  on = !!on;
+  if (panel) panel.classList.toggle('t2-flipped', on);
+  back.hidden = !on;
+  back.setAttribute('aria-hidden', on ? 'false' : 'true');
+  if (face) face.setAttribute('aria-hidden', on ? 'true' : 'false');
+  btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  btn.textContent = on ? 'RETURN' : 'INSPECT UNIT';
+  if (on) renderT2Diagnostics();
+}
+
+function applyT2Presentation(skin) {
+  t2Active = !!(skin && skin.id === 't2');
+  if (!t2Active) return;
+  document.body.classList.add('t2-mode');
+  document.body.classList.add('t2-boot');
+  setTimeout(() => document.body.classList.remove('t2-boot'), 2400);
+  const btn = document.getElementById('t2-flip');
+  if (btn) btn.addEventListener('click', () => t2SetFlipped(btn.getAttribute('aria-expanded') !== 'true'));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && btn && btn.getAttribute('aria-expanded') === 'true') t2SetFlipped(false);
+  });
+  document.addEventListener('visibilitychange', () => {
+    document.body.classList.toggle('t2-paused', !!document.hidden);
+    if (!document.hidden) renderT2Diagnostics();
+  });
+}
+applyT2Presentation(SKIN);
 
 /* ── iCUE property read (Corsair SDK contract) ─────────────────────────────
    iCUE injects each configured property's value into the widget's global
@@ -2124,6 +2514,7 @@ function tickClock() {
     $statSess.textContent = sessStr;
     lastSessStr = sessStr;
   }
+  if (typeof t2Active !== 'undefined' && t2Active) renderT2Diagnostics();
 }
 // STILL WATER: the clock reads HH:MM and the session counter advances by the
 // minute, so a 60 s cadence never misses a visible change. The interval runs
@@ -2161,6 +2552,7 @@ function setThinking(on) {
     $typing.classList.remove('visible');
     $wave.classList.remove('active');
   }
+  if (t2Active) renderT2Diagnostics();
 }
 
 /* A live stream event proves the turn is running: re-light the mirror if a
@@ -2412,7 +2804,7 @@ function renderMsg(role, text, time, gid) {
 
   // A user message retires any stale pill buttons from an earlier reply
   // (e.g. when a history reload ends on the user's message).
-  if (!isGal) document.querySelectorAll('.pills:not(.pills-retired)').forEach(function (el) { el.remove(); });
+  if (!isGal) document.querySelectorAll('.pills').forEach(function (el) { if (!el.classList.contains('pills-retired')) el.remove(); });
 
   placeInThread(div);
 
@@ -2802,10 +3194,10 @@ async function reloadFromHistory() {
   $msgs.innerHTML = '';
   renderedApprovals.clear();
   data.messages.forEach(m => renderMsg(m.role, m.display_text || m.text, m.time || '', m.pill_group_id));
-  if (data.pills && window.AePillSync) window.AePillSync.reconcile(data.pills);
+  if (data.pills && typeof window !== 'undefined' && window.AePillSync) window.AePillSync.reconcile(data.pills);
   // A reload must not wipe the WORKING · VIA <SURFACE> line a live remote
   // owner turn just painted: history arriving is not the turn finishing.
-  if (!(remoteOwnerTurn && remoteOwnerTurn.running)) setStatus('online', 'TOWER ONLINE');
+  if (!(typeof remoteOwnerTurn !== 'undefined' && remoteOwnerTurn && remoteOwnerTurn.running)) setStatus('online', 'TOWER ONLINE');
   loaded = true;
   return true;
 }
@@ -2839,7 +3231,7 @@ async function sendMessage() {
   $input.value = '';
   const sentPillGroupId = pendingPillGroupId;
   pendingPillGroupId = '';
-  document.querySelectorAll('.pills:not(.pills-retired)').forEach(function (el) { el.remove(); });
+  document.querySelectorAll('.pills').forEach(function (el) { if (!el.classList.contains('pills-retired')) el.remove(); });
 
   const sendImages = stagedImages.slice();
   const sendFiles  = stagedFiles.slice();
@@ -2948,7 +3340,7 @@ async function sendMessage() {
           }
 
         } else if (evt.t === 'cost') {
-          lastCost = evt.v || null;
+          lastCost = evt.v || null; if (evt.v && evt.v.model) t2Model = String(evt.v.model);
 
         } else if (evt.t === 'token') {
           reassertThinking();
@@ -3286,7 +3678,7 @@ async function poll() {
     if (typeof loaded !== 'undefined' && !loaded && typeof loadHistory === 'function') {
       loadHistory();
     }
-    if (data && Array.isArray(data.approvals) && (window.AePillSync && window.AePillSync.reconcile({ active: (data && data.pills_active) || null, settled: (data && data.pills_settled) || [] }), true)) {
+    if (data && Array.isArray(data.approvals) && (typeof window !== 'undefined' && window.AePillSync && window.AePillSync.reconcile({ active: (data && data.pills_active) || null, settled: (data && data.pills_settled) || [] }), true)) {
       syncApprovals(data.approvals, data.approvals_closed);
     } else if (data && data.type === 'approval') {
       // pre-1.3.36 Tower: one top-level card, deduped by id
@@ -3330,16 +3722,17 @@ async function poll() {
         try { await reloadFromHistory(); } catch (e) {}
       }
     }
-    if (data && window.AePillSync && (data.pills_active || data.pills_settled)) {
+    if (data && typeof window !== 'undefined' && window.AePillSync && (data.pills_active || data.pills_settled)) {
       window.AePillSync.reconcile({ active: data.pills_active || null, settled: data.pills_settled || [] });
     }
     if (!sending) {
-      if (remoteOwnerTurn && remoteOwnerTurn.running) {
-        const via = String(remoteOwnerTurn.surface || 'tower').toUpperCase();
+      const rot = (typeof remoteOwnerTurn !== 'undefined') ? remoteOwnerTurn : null;
+      if (rot && rot.running) {
+        const via = String(rot.surface || 'tower').toUpperCase();
         setStatus('sending', 'WORKING \u00b7 VIA ' + via);
-      } else if ($dot.className !== 'sending' || (remoteOwnerTurn && !remoteOwnerTurn.running)) {
+      } else if ($dot.className !== 'sending' || (rot && !rot.running)) {
         setStatus('online', 'TOWER ONLINE');
-        if (remoteOwnerTurn && !remoteOwnerTurn.running) remoteOwnerTurn = null;
+        if (rot && !rot.running) remoteOwnerTurn = null;
       }
     }
   } catch (e) {

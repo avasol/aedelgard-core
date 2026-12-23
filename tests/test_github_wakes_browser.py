@@ -64,7 +64,7 @@ def _open(client, fn, viewport=(1360, 950)):
             resp = client.open(path, method=r.request.method,
                                json=r.request.post_data_json if r.request.post_data else None)
             r.fulfill(status=resp.status_code, content_type=resp.mimetype, body=resp.get_data(as_text=True))
-        for pat in ("**/api/keychain**", "**/api/keys/**", "**/api/keys", "**/api/github/**"):
+        for pat in ("**/api/keychain**", "**/api/keys/**", "**/api/keys", "**/api/github/**", "**/api/azure/**"):
             page.route(pat, forward)
         page.wait_for_selector("#sigLead[data-state]")
         return fn(page)

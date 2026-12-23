@@ -6,8 +6,10 @@
  *   - "Add your own" makes a new pill (Enter adds it).
  * Out of edit mode every pill, yours included, sends as usual: your words, as
  * if typed, through the chat's own send (a running turn holds it in the tray).
- * The changes live on this page only; the mind's own pills are untouched on
- * other surfaces.
+ * Every change is kept by the body (GET/POST /api/pill-edits,
+ * tower/pill_edit_routes.py), keyed by the row's pill group id, else by a hash
+ * of the mind's labels, so a reload or another browser shows the row as you
+ * left it. The mind's own pills are untouched on other surfaces.
  */
 (function(){
   'use strict';
@@ -24,6 +26,38 @@
 
   function gid(box){ return window.AePillSync ? window.AePillSync.idOf(box) : ''; }
   function send(label, box){ if (window.AeChatSend) window.AeChatSend(label, gid(box)); }
+
+  var kept = null;
+  function loadKept(){
+    if (!kept) kept = fetch('/api/pill-edits').then(function(r){ return r.json(); })
+      .then(function(d){ return (d && d.edits) || {}; }).catch(function(){ return {}; });
+    return kept;
+  }
+  function hash(text){
+    var h = 0x811c9dc5;
+    for (var i = 0; i < text.length; i++){ h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+  function keyOf(box){
+    var g = gid(box);
+    return g ? 'g:' + g : 'h:' + hash((box._peOrig || []).join('\n'));
+  }
+  function persist(box){
+    var here = Array.prototype.map.call(box.querySelectorAll('.pill'), labelOf);
+    var own = Array.prototype.map.call(box.querySelectorAll('.pill.pe-own'), labelOf);
+    var removed = (box._peOrig || []).filter(function(l){ return here.indexOf(l) < 0; });
+    var body = {key: keyOf(box), removed: removed, added: own};
+    loadKept().then(function(all){ all[body.key] = {removed: removed, added: own}; });
+    fetch('/api/pill-edits', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)}).catch(function(){});
+  }
+  function ownPill(box, label){
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'pill pe-own';
+    b.textContent = label; b.title = label; b.setAttribute('data-label', label); b.setAttribute('aria-label', 'Send: ' + label);
+    b.addEventListener('click', function(){ if (!box.classList.contains('pe-editing')) send(label, box); });
+    box.insertBefore(b, box.querySelector('.pe-tools'));
+    return b;
+  }
 
   function addX(pill){
     if (pill.querySelector('.pe-x')) return;
@@ -51,10 +85,7 @@
         if (ev.key !== 'Enter') return;
         ev.preventDefault();
         var label = add.value.trim(); if (!label) return;
-        var b = document.createElement('button'); b.type = 'button'; b.className = 'pill pe-own';
-        b.textContent = label; b.title = label; b.setAttribute('data-label', label); b.setAttribute('aria-label', 'Send: ' + label);
-        b.addEventListener('click', function(){ if (!box.classList.contains('pe-editing')) send(label, box); });
-        box.insertBefore(b, tools); addX(b); add.value = '';
+        addX(ownPill(box, label)); add.value = ''; persist(box);
       });
       tools.insertBefore(add, toggle);
       add.focus();
@@ -68,12 +99,20 @@
     toggle.textContent = 'Edit'; toggle.setAttribute('aria-pressed', 'false'); toggle.title = 'Change, remove or add options';
     toggle.addEventListener('click', function(){ setEditing(box, !box.classList.contains('pe-editing')); });
     tools.appendChild(toggle); box.appendChild(tools);
+    box._peOrig = Array.prototype.map.call(box.querySelectorAll('.pill:not(.pe-own)'), labelOf);
+    loadKept().then(function(all){   // the row as you left it
+      var edit = all[keyOf(box)]; if (!edit) return;
+      Array.prototype.forEach.call(box.querySelectorAll('.pill:not(.pe-own)'), function(p){
+        if ((edit.removed || []).indexOf(labelOf(p)) >= 0) p.parentNode.removeChild(p);
+      });
+      (edit.added || []).forEach(function(label){ ownPill(box, label); });
+    });
     // While editing, a tap never sends: x removes, the pill's words go to the composer.
     box.addEventListener('click', function(ev){
       if (!box.classList.contains('pe-editing')) return;
       var pill = ev.target.closest && ev.target.closest('.pill'); if (!pill) return;
       ev.stopImmediatePropagation(); ev.preventDefault();
-      if (ev.target.classList.contains('pe-x')){ pill.parentNode.removeChild(pill); return; }
+      if (ev.target.classList.contains('pe-x')){ pill.parentNode.removeChild(pill); persist(box); return; }
       var input = document.getElementById('input');
       if (input){ input.value = labelOf(pill); input.dispatchEvent(new Event('input', {bubbles: true})); input.focus(); }
     }, true);

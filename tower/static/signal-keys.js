@@ -15,7 +15,9 @@
  * GitHub wakes the mind) are connected under GitHub accounts: a door, the
  * account it reads with, the mandatory monthly cap and, for the webhook door,
  * its secret (GET/POST /api/github/wake, tower/github_routes.py); the rules
- * live in Routines. The Aedelgard key itself lives in
+ * live in Routines. Azure DevOps wakes have their own section, the same shape
+ * with a personal access token (GET/POST /api/azure/wake, tower/azure_routes.py).
+ * The Aedelgard key itself lives in
  * its own panel (signal-aedelgard-key.js). A signal script
  * (docs/SPEC_signal_convoy.md §0): one IIFE, no dependencies, its own CSS on
  * the livery tokens. The gear's Keys & Repos item calls AeKeychain.open().
@@ -206,6 +208,7 @@
     function secretField(row, kind, ident, tail, allowed) {
       var wrap = h("div", "kc-secret");
       var val = h("span", "kc-val", "•••• •••• " + (tail || "••••"));
+      val.setAttribute("data-secret", ""); // the selection Copy skips it; the key's own Copy stays
       var masked = val.textContent, value = null, timer = 0;
       var eye = btn("kc-icon kc-eye", null, allowed ? "Show this secret" : "Secrets are shown on this machine only");
       eye.innerHTML = EYE; eye.setAttribute("aria-pressed", "false"); eye.setAttribute("aria-label", "Show secret");
@@ -513,6 +516,77 @@
         .catch(function () { wrap.remove(); });
     }
 
+    // Azure DevOps wakes: the same, for Azure Repos and Azure Pipelines. The token
+    // and the secret go to the sealed ring; the rules are in Routines.
+    function azureBox(box) {
+      var wrap = h("div", "kc-attach kc-wake"); wrap.id = "kcAzureWake"; box.appendChild(wrap);
+      wrap.appendChild(h("b", "", "Azure DevOps wakes"));
+      var state = h("p", ""); wrap.appendChild(state);
+      var form = h("form", "kc-form"); wrap.appendChild(form);
+      var note = h("div", "kc-note"); wrap.appendChild(note);
+      function labelled(text, input) { var l = h("label", "", text); l.appendChild(input); form.appendChild(l); return input; }
+      var door = labelled("How Azure DevOps reaches the mind", h("select"));
+      [["off", "Off"], ["poll", "Ask Azure DevOps every 5 minutes (works behind a home router)"],
+       ["webhook", "Azure DevOps calls this Tower (needs a public HTTPS address)"]].forEach(function (o) {
+        var op = h("option", "", o[1]); op.value = o[0]; door.appendChild(op);
+      });
+      var cap = labelled("Monthly cap in dollars (required)", h("input"));
+      cap.type = "number"; cap.min = "0.01"; cap.step = "0.01"; cap.placeholder = "e.g. 5";
+      var token = labelled("Personal access token (Code: Read, Build: Read)", h("input"));
+      token.type = "password"; token.autocomplete = "off";
+      var secret = labelled("Webhook password (the one you give the service hook)", h("input"));
+      secret.type = "password"; secret.autocomplete = "off";
+      var make = btn("kc-btn", "Make one", "Fill in a random password, shown so you can copy it to Azure DevOps");
+      var save = btn("kc-btn kc-save", "Save"); save.type = "submit";
+      form.appendChild(make); form.appendChild(save);
+      var hint = h("p", ""); wrap.appendChild(hint);
+      make.addEventListener("click", function () {
+        var a = new Uint8Array(24); (window.crypto || {}).getRandomValues(a);
+        secret.value = Array.prototype.map.call(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+        secret.type = "text";
+      });
+      function paint(st) {
+        door.value = st.door; cap.value = st.cap_usd != null ? st.cap_usd : "";
+        door.disabled = st.door_from_env; cap.disabled = st.cap_from_env;
+        var web = door.value === "webhook";
+        secret.parentNode.hidden = make.hidden = !web || st.secret_from_env;
+        token.parentNode.hidden = door.value === "off" || st.token_from_env;
+        secret.value = ""; secret.type = "password"; token.value = "";
+        secret.placeholder = st.secret_set ? "kept in the sealed ring; type to replace" : "";
+        token.placeholder = st.token_set ? "kept in the sealed ring; type to replace" : (web ? "optional: lets the mind see when every build passes" : "");
+        var spent = "$" + Number(st.spent_usd || 0).toFixed(2) + " of $" + Number(st.cap_usd || 0).toFixed(2) + " spent this month";
+        var w = st.watching || { prs: [], repos: [], pipelines: [] }, n = w.prs.length + w.repos.length + w.pipelines.length;
+        state.textContent = st.ready
+          ? "On, " + (st.door === "poll" ? "asking Azure DevOps every 5 minutes" : "Azure DevOps calls this Tower") + ". " + spent +
+            ". Watching " + (n ? n + (n === 1 ? " thing" : " things") : "nothing yet") + ". What wakes the mind is set in Routines."
+          : (st.door === "off" ? "Off. Comments, votes, builds and completions on pull requests the mind watches, new pull requests in its repositories and finished pipeline runs can wake it, inside a monthly cap. Completing a pull request stays yours unless you allow it in Routines."
+             : "Not on yet: " + (st.cap_usd == null ? "it needs a monthly cap." : st.door === "poll" ? "it needs a personal access token." : "it needs a webhook password."));
+        if (st.door_from_env || st.cap_from_env) state.textContent += " Some of this is set in the environment and is shown, not changed, here.";
+        hint.textContent = "";
+        if (web) {
+          hint.appendChild(document.createTextNode("In the project's Project settings, Service hooks, add a Web Hooks subscription for each of Pull request created, Pull request updated, Pull request commented on and Build completed, with URL "));
+          hint.appendChild(h("code", "", window.location.origin + st.webhook_path));
+          hint.appendChild(document.createTextNode(", Basic authentication with any user name and this password. The address must be in TOWER_ALLOWED_HOSTS."));
+        }
+      }
+      var last = null;
+      door.addEventListener("change", function () { if (last) paint(Object.assign({}, last, { door: door.value })); });
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var body = { door: door.value };
+        if (!cap.disabled) body.cap_usd = cap.value;
+        if (secret.value.trim()) body.secret = secret.value.trim();
+        if (token.value.trim()) body.token = token.value.trim();
+        save.disabled = true; note.textContent = "Saving…";
+        call("POST", "/api/azure/wake", body).then(function (st) {
+          last = st; paint(st); note.textContent = st.ready ? "Saved. Azure DevOps wakes are on." : "Saved.";
+        }).catch(function (err) { note.textContent = "Not saved: " + err.message; })
+          .then(function () { save.disabled = false; });
+      });
+      call("GET", "/api/azure/wake").then(function (st) { last = st; paint(st); })
+        .catch(function () { wrap.remove(); });
+    }
+
     function draw(d, k, notice) {
       hideAll(); body.innerHTML = "";
       var allowed = !!d.reveal_allowed;
@@ -552,6 +626,7 @@
       var names = gh.accounts.map(function (x) { return x.name; }), kinds = {};
       wakeBox(gb, names);
       gh.accounts.forEach(function (x) { kinds[x.name] = x.kind; });
+      azureBox(section("Azure DevOps", "Azure Repos and Azure Pipelines. What happens on what the mind watches there can wake it, like GitHub. The token is checked by Azure DevOps when it is used; no model is involved."));
       var rb = section("Repositories", "Working trees the mind may commit in, and the account each one pushes as.");
       if (!d.repos.length) rb.appendChild(h("p", "", "No repositories registered yet."));
       d.repos.forEach(function (r) { repoRow(rb, r, names, kinds); });

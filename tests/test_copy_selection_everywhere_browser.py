@@ -2,6 +2,7 @@
 copies exactly the selection even where navigator.clipboard is absent, as on a
 plain-HTTP LAN address."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -11,6 +12,7 @@ sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
 
 PAGE = """<!DOCTYPE html><html><body><h1>Keys</h1>
 <p id="p">Some words on a page that is not the chat.</p><textarea id="t">typed</textarea>
+<p id="k">Your key: <code data-secret>aedk_secretvalue</code> keep it safe.</p>
 <script src="/static/aedelgard-nav.js"></script></body></html>"""
 
 
@@ -73,3 +75,31 @@ def test_text_fields_keep_their_own_copy():
     shown, errors = _run(fn)
     assert errors == []
     assert shown is False
+
+
+def _select(page, js_range):
+    page.evaluate("(()=>{const r=document.createRange();" + js_range +
+                  "const s=getSelection(); s.removeAllRanges(); s.addRange(r);"
+                  "document.dispatchEvent(new Event('selectionchange'));})()")
+    page.wait_for_timeout(150)
+
+
+def test_a_secret_is_never_offered_by_the_selection_copy():
+    def fn(page):
+        _select(page, "r.selectNodeContents(document.querySelector('[data-secret]'));")
+        inside = _shown(page)
+        _select(page, "r.selectNodeContents(document.getElementById('k'));")  # drag across it
+        across = _shown(page)
+        _select(page, "const t=document.getElementById('k').firstChild; r.setStart(t,0); r.setEnd(t,8);")
+        beside = _shown(page)
+        return inside, across, beside
+    (inside, across, beside), errors = _run(fn)
+    assert errors == []
+    assert inside is False and across is False
+    assert beside is True  # ordinary words on the same line still copy
+
+
+def test_key_and_setup_pages_offer_the_selection_copy():
+    templates = Path(__file__).resolve().parents[1] / "tower" / "templates"
+    for name in ("key.html", "setup.html"):
+        assert '<script src="/static/copy-selection.js"></script>' in (templates / name).read_text(encoding="utf-8"), name

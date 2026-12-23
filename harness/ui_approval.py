@@ -75,6 +75,7 @@ _ORIGIN_LABELS = {
     "drone": "drone (worker review)",
     "dead_drop": "dead drop (kin letter)",
     "github": "github (pull request activity)",
+    "azure": "azure (Azure DevOps activity)",
     "tower": "tower (chat)",
     "default": "chat",
 }

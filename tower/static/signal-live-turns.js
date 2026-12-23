@@ -22,7 +22,7 @@
 
   // The turn's name as the person knows it; a Discord id is an address, never shown.
   var NAMES = {drone: 'Drone review', morning: 'Morning', goodnight: 'Goodnight', heartbeat: 'Heartbeat',
-               wake: 'Wake', github: 'GitHub', dead_drop: 'Dead drop', tower: 'Tower', edge: 'Edge'};
+               wake: 'Wake', github: 'GitHub', azure: 'Azure DevOps', dead_drop: 'Dead drop', tower: 'Tower', edge: 'Edge'};
   function nameOf(ch){ return NAMES[ch] || (/^discord|^[0-9]+$/.test(ch || '') ? 'Discord' : 'Turn'); }
 
   // Follow the trail unless the person scrolled up to read: then they stay

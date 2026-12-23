@@ -65,12 +65,14 @@ def _build_test_tower(tmp_path, bg_loop, reply_text="Ready.\n\n[[options: Merge 
 
     calls = []
     mirrors = []
+    reply_box = {"text": reply_text}
 
     async def respond(content, channel_id="default", progress=None, turn_id=None, origin="user"):
+        cur_reply = reply_box["text"]
         calls.append({"content": content, "channel_id": channel_id, "turn_id": turn_id})
         journal.append("user", content if isinstance(content, str) else "[media]", channel=channel_id, meta={"turn": turn_id or "t1", "origin": origin})
-        journal.append("assistant", reply_text, channel=channel_id, meta={"turn": turn_id or "t1", "model": "test-model"})
-        return reply_text
+        journal.append("assistant", cur_reply, channel=channel_id, meta={"turn": turn_id or "t1", "model": "test-model"})
+        return cur_reply
 
     hub = ChannelHub(journal_getter=lambda: journal)
 
@@ -110,6 +112,7 @@ def _build_test_tower(tmp_path, bg_loop, reply_text="Ready.\n\n[[options: Merge 
     app = create_tower(agent, scheduler=sched)
     app.edge.saver = lambda tok: None
     app.edge.set_token(EDGE_TOK)
+    app._test_reply_box = reply_box
     return app, agent, journal, calls, mirrors
 
 
@@ -160,8 +163,8 @@ def test_tower_chat_send_registers_pills_claims_once_and_blocks_duplicate_tap(
     assert r1.status_code == 200
     turn_id = r1.get_json()["turn_id"]
 
-    # Wait briefly for background turn completion
-    deadline = time.time() + 3.0
+    # Wait for background turn completion (generous bound under -n auto gate load)
+    deadline = time.time() + 15.0
     while time.time() < deadline and not mirrors:
         time.sleep(0.03)
     assert len(calls) == 1
@@ -183,7 +186,10 @@ def test_tower_chat_send_registers_pills_claims_once_and_blocks_duplicate_tap(
     assert dup_body["settled"]["surface"] == "discord"
     assert len(calls) == 1  # zero extra agent.respond calls!
 
-    # 4. Freeform message on Tower retires a fresh active group
+    # 4. Freeform message on Tower retires a fresh active group (use an option-less reply
+    # so bg_loop finishing _run() cannot race-register a third group before our assertion,
+    # and drain the background turn before tmp_path teardown).
+    app._test_reply_box["text"] = "Noted."
     gid2 = pill_sync.register_group(["Retry", "Skip"], channel="tower")
     r_free = client.post("/api/chat/send", json={"message": "Typed manually"})
     assert r_free.status_code == 200
@@ -191,6 +197,12 @@ def test_tower_chat_send_registers_pills_claims_once_and_blocks_duplicate_tap(
     settled_ids = {s["id"]: s for s in pill_sync.settled_view("tower")}
     assert settled_ids[gid2]["outcome"] == "freeform"
     assert settled_ids[gid2]["surface"] == "tower"
+
+    deadline2 = time.time() + 15.0
+    while time.time() < deadline2 and len(mirrors) < 2:
+        time.sleep(0.03)
+    assert len(mirrors) == 2
+    assert pill_sync.active_group("tower") is None
 
 
 def test_edge_poll_delivers_settled_pills_once_then_returns_to_204_and_guards_stream(

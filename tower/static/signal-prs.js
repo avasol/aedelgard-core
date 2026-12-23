@@ -1,7 +1,7 @@
 /**
  * THE WATCHED PULL REQUESTS: a strip over the conversation, and their lives.
  *
- * While the mind watches pull requests on GitHub, a strip sits on top of the
+ * While the mind watches pull requests on GitHub or Azure DevOps, a strip sits on top of the
  * conversation column and stays there while tool calls scroll beneath it. It
  * names each pull request and how it stands. When GitHub reports something new,
  * the strip says so for a few seconds. Opened, it lies over the tool calls: one
@@ -11,7 +11,8 @@
  *
  * This is the harness speaking, not the mind: no model is asked, nothing here
  * enters the prompt, and every word comes from harness/pr_life.py, which writes
- * down only what GitHub said and seals each entry to the one before it. A seal
+ * down only what GitHub (or Azure DevOps, through harness/azure_life.py) said
+ * and seals each entry to the one before it. A seal
  * that does not hold is said out loud.
  *
  * It opens no stream and polls nothing: it reads 'prs' from the page's one
@@ -109,6 +110,13 @@
     if (ok) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
     return a;
   }
+  var HOST = { github: "GitHub", azure: "Azure DevOps" };
+  function host(pr) { return HOST[pr.source] || "GitHub"; }
+  function hosts() {                                  // "GitHub", "Azure DevOps", or both, in the order shown
+    var seen = [];
+    prs.forEach(function (p) { if (seen.indexOf(host(p)) === -1) seen.push(host(p)); });
+    return seen.length ? seen.join(" and ") : "GitHub";
+  }
   function kind(e) { return KIND[e.kind] || [e.kind, "", RING]; }
   function name(pr) { return pr.key.split("/").pop().replace("#", " #"); }
   function when(ms) {
@@ -135,7 +143,7 @@
   }
   function stand(pr) {                                // [tone, words, mark]: how it stands now
     var c = pr.checks || {}, n = (c.passed || 0) + (c.failed || 0) + (c.running || 0);
-    if (!pr.state) return ["", "waiting for GitHub", RING];
+    if (!pr.state) return ["", "waiting for " + host(pr), RING];
     if (pr.state === "merged") return ["ok", "merged " + when(Date.parse(pr.ended)), KIND.merged[2]];
     if (pr.state === "closed") return ["", "closed " + when(Date.parse(pr.ended)), KIND.closed[2]];
     var draft = pr.state === "draft" ? "draft, " : "", word = reviews(pr), rest = word ? ", " + word : "";
@@ -146,13 +154,14 @@
   }
 
   var style = el("style"); style.textContent = CSS; document.head.appendChild(style);
-  var box = el("section"); box.id = "aePrs"; box.hidden = true; box.setAttribute("aria-label", "Watched pull requests, as GitHub reports them");
+  var box = el("section"); box.id = "aePrs"; box.hidden = true; box.setAttribute("aria-label", "Watched pull requests, as GitHub or Azure DevOps reports them");
   var strip = el("div", "pr-strip"), segs = el("div", "pr-segs"), news = el("div", "pr-news"), open = el("button", "pr-open");
   var agoText = el("span", "pr-ago"), panel = el("div", "pr-panel");
   news.setAttribute("role", "status"); news.hidden = true; panel.hidden = true; panel.id = "aePrsPanel";
   open.type = "button"; open.setAttribute("aria-label", "Pull request history"); open.setAttribute("aria-expanded", "false"); open.setAttribute("aria-controls", panel.id);
   open.appendChild(agoText); open.appendChild(icon('<path d="M3 6l5 5 5-5"/>'));
-  strip.appendChild(el("span", "pr-label", "From GitHub")); strip.appendChild(segs); strip.appendChild(news); strip.appendChild(open);
+  var label = el("span", "pr-label", "From GitHub");
+  strip.appendChild(label); strip.appendChild(segs); strip.appendChild(news); strip.appendChild(open);
   box.appendChild(strip); box.appendChild(panel);
   col.insertBefore(box, col.firstChild);
 
@@ -173,7 +182,8 @@
     segs.textContent = "";
     prs.forEach(function (pr) {
       var s = stand(pr), b = el("button", "pr-seg");
-      b.type = "button"; b.dataset.tone = s[0]; b.title = pr.title || pr.key;
+      b.type = "button"; b.dataset.tone = s[0]; b.dataset.source = pr.source || "github";
+      b.title = (pr.title || pr.key) + " (" + host(pr) + ")";
       b.appendChild(icon(s[2], "pr-sign")); b.appendChild(el("b", null, name(pr))); b.appendChild(el("span", "pr-say", s[1]));
       b.addEventListener("click", function () {
         listed[pr.key] = true; show(true);
@@ -221,9 +231,9 @@
     panel.textContent = "";
     prs.forEach(function (pr) {
       var row = el("div", "pr-row"), head = el("div", "pr-top"), s = stand(pr), at = times(pr);
-      row.dataset.pr = pr.key; head.dataset.tone = s[0];
+      row.dataset.pr = pr.key; row.dataset.source = pr.source || "github"; head.dataset.tone = s[0];
       head.appendChild(link(pr.url, "pr-title", pr.title || name(pr)));
-      if (pr.title) head.appendChild(el("span", "pr-id", name(pr) + (pr.author ? " by " + pr.author : "")));
+      if (pr.title) head.appendChild(el("span", "pr-id", name(pr) + (pr.author ? " by " + pr.author : "") + (pr.source === "azure" ? " · Azure DevOps" : "")));
       head.appendChild(el("span", "pr-say", s[1]));
       row.appendChild(head);
       if (pr.entries.length) {
@@ -253,12 +263,12 @@
           if (li.dataset.id === id) { li.setAttribute("data-on", ""); li.scrollIntoView({ block: "nearest" }); } else li.removeAttribute("data-on");
         });
       }
-      if (pr.broken) row.appendChild(el("div", "pr-warn", "Entry " + pr.broken + " of this record was changed after it was written. Go by GitHub's page, not this one."));
+      if (pr.broken) row.appendChild(el("div", "pr-warn", "Entry " + pr.broken + " of this record was changed after it was written. Go by " + host(pr) + "'s page, not this one."));
       if (pr.error) row.appendChild(el("div", "pr-warn", pr.error + ". This is how it stood at " + when(Date.parse(pr.checked)) + "."));
       panel.appendChild(row);
     });
     var broken = prs.some(function (p) { return p.broken; });
-    panel.appendChild(el("p", "pr-foot", "Written by the harness from GitHub's reports. No model is asked." + (broken ? "" : " Every seal holds.")));
+    panel.appendChild(el("p", "pr-foot", "Written by the harness from " + hosts().split(" and ").join("'s and ") + "'s reports. No model is asked." + (broken ? "" : " Every seal holds.")));
     panel.scrollTop = top;
   }
 
@@ -291,6 +301,7 @@
     });
     known = seen;
     var now = JSON.stringify(prs.map(function (p) { var c = {}; for (var k in p) if (k !== "checked") c[k] = p[k]; return c; }));
+    label.textContent = "From " + hosts();
     if (now !== drawn) { drawn = now; drawStrip(); if (!panel.hidden) drawPanel(); }
     if (fresh.length) tellNews(fresh);
     tick();

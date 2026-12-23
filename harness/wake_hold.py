@@ -43,7 +43,8 @@ STALE_S = 30.0                # a due clock this far past, with no gate, is a de
 # Channels whose turns are the mind's own, not the operator talking in the Tower.
 SELF_CHANNELS = {"wake": "Wake", "heartbeat": "Heartbeat", "job": "Job",
                  "drone": "Drone review", "morning": "Morning",
-                 "goodnight": "Goodnight", "dead_drop": "Dead drop", "github": "GitHub"}
+                 "goodnight": "Goodnight", "dead_drop": "Dead drop", "github": "GitHub",
+                 "azure": "Azure DevOps"}
 
 
 def drones_out() -> frozenset:

@@ -713,8 +713,8 @@ def visible_tool_definitions() -> list:
     # The kin dead drop: advertised only when this body has imprinted kin and a
     # working drop. Evaluated per call; a failure never breaks the list.
     try:
-        from . import kin_watch, github_wake
-        defs.extend(m.TOOL_DEFINITION for m in (kin_watch, github_wake) if m.ready())
+        from . import kin_watch, github_wake, azure_wake
+        defs.extend(m.TOOL_DEFINITION for m in (kin_watch, github_wake, azure_wake) if m.ready())
     except Exception:
         pass
     return defs
@@ -1018,9 +1018,10 @@ async def _execute_tool_inner(name: str, inputs: dict, memory_manager=None,
         _dfn = drone_service.footwork if name == "drone_footwork" else drone_service.dispatch
         return await asyncio.get_running_loop().run_in_executor(
             None, functools.partial(_dfn, inputs, conversation=conversation))
-    elif name in ("kin_drop", "github_watch"):
-        from . import kin_watch, github_wake
-        organ = kin_watch.tool_kin_drop if name == "kin_drop" else github_wake.tool_github_watch
+    elif name in ("kin_drop", "github_watch", "azure_watch"):
+        from . import kin_watch, github_wake, azure_wake
+        organ = {"kin_drop": kin_watch.tool_kin_drop, "github_watch": github_wake.tool_github_watch,
+                 "azure_watch": azure_wake.tool_azure_watch}[name]
         return await asyncio.get_running_loop().run_in_executor(None, organ, inputs)
     elif name in ("write_file", "edit_file"):
         return await _dispatch_file_tool(name, inputs)

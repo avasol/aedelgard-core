@@ -17,7 +17,7 @@ Verifies:
    - Clicking #mayaSidebar [data-door="skills"] renders the Skills page in-place (signal-skills.js).
    - Clicking #mayaSidebar [data-door="connections"] renders Brain, Worker Drone, Channel Lease, and Keys in-place.
    - Clicking #mayaSidebar [data-door="settings_help"] renders Livery Skins, Request Inspector, and Status in-place.
-   - Clicking #mayaSidebar [data-door="memory"] opens the Memory Palace docked to the right of #mayaSidebar
+   - Clicking #mayaSidebar [data-door="memory"] opens the memory panel as a page in the canvas
      (x >= mayaSidebar.width).
 """
 from __future__ import annotations
@@ -259,26 +259,31 @@ def test_chat_true_two_column_maya_layout_and_in_place_canvas_in_chromium():
             page.wait_for_timeout(150)
             assert "worker drone" in canvas.inner_text().lower()         # the eyebrow is upper-cased by CSS
 
-            # 6. Open Settings via #aeGear / settings_help -> renders Livery Skin & Request Inspector in-place
+            # 6. Open Settings via #aeGear / settings_help -> renders Livery Skin & the command guard in-place
             page.evaluate("document.querySelector('#mayaSidebar [data-door=settings_help]').click()")
             page.wait_for_timeout(150)
             # the liveries come from the body (/api/next-ui/livery), never from the script
-            assert "livery" in canvas.inner_text().lower() and "request inspector" in canvas.inner_text().lower()
+            assert "livery" in canvas.inner_text().lower() and "command guard" in canvas.inner_text().lower()
 
-            # 7. Switch to Memory pillar and click 'Timeline & Recall' (memory) -> opens #memOvl docked right of #mayaSidebar
+            # 7. Switch to Memory pillar and click 'Timeline & Recall' (memory) -> the memory panel
+            #    opens as a page in the canvas, right of #mayaSidebar, like every other door
             page.locator("#triadTabs [data-pillar='memory']").click()
             page.wait_for_timeout(120)
             page.locator("#mayaSidebar [data-door='memory']").click()
             page.wait_for_timeout(150)
             mem_ovl = page.locator("#memOvl")
-            assert "open" in (mem_ovl.get_attribute("class") or "")
-            mem_box = mem_ovl.bounding_box()
+            assert "open" not in (mem_ovl.get_attribute("class") or "")
+            assert not page.locator(".chatcol").is_visible()
+            mem_page = page.locator("#mayaWorkspaceCanvas #mayaViewMemory .mem-box")
+            assert mem_page.is_visible() and "search" in mem_page.inner_text().lower()
+            mem_box = mem_page.bounding_box()
             assert mem_box is not None and mem_box["x"] >= geom["sb"]["width"] - 1
 
-            # 8. Switch back to Mind pillar -> returns cleanly to Conversation
+            # 8. Switch back to Mind pillar -> returns cleanly to Conversation; the panel goes home
             page.locator("#triadTabs [data-pillar='mind']").click()
             page.wait_for_timeout(150)
             assert "open" not in (mem_ovl.get_attribute("class") or "")
+            assert page.locator("#memOvl > .mem-box").count() == 1
             assert page.locator(".chatcol").is_visible()
 
             assert errors == [], f"Uncaught page errors: {errors}"

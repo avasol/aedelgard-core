@@ -397,10 +397,14 @@ def _register_extra_routes(app: Flask, data_root_path: Path) -> None:
     from harness.mission_events import collect_mission_events, build_mission_canopy_state
     from tower.github_routes import register_github
     register_github(app, data_root_path)  # GITHUB WAKE: settings, rules, the signed webhook door (404 while off)
+    from tower.azure_routes import register_azure
+    register_azure(app, data_root_path)  # AZURE WAKE: the same for Azure Repos and Pipelines (404 while off)
     from tower.wake_routes import register_wakes
     register_wakes(app, data_root_path)  # WAKE OUTCOMES: how each wake ended
     from tower.ask_grid_routes import register_ask_grid
     register_ask_grid(app, data_root_path)  # THE ANSWER GRID: seal answers, no model call
+    from tower.pill_edit_routes import register_pill_edits
+    register_pill_edits(app, data_root_path)  # YOUR OWN PILLS, KEPT: edits survive a reload
 
     @app.get("/api/mission/events")
     def mission_events_get():

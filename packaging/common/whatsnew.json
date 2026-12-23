@@ -1,14 +1,14 @@
 {
- "version": "1.30.13-mind",
- "name": "3-screen live turn sync, persistent tool trails & rich copy",
- "codename": "3-screen live turn sync, persistent tool trails & rich copy",
+ "version": "1.30.15-mind",
+ "name": "Azure DevOps wakes & live strip, persistent pill edits, local Tower typography & polish",
+ "codename": "Azure DevOps wakes & live strip, persistent pill edits, local Tower typography & polish",
  "date": "2026-12-23",
- "summary": "Turns started on Tower Chat, Xeneon Edge 1.4.14, or Discord now mirror live from the moment they start with persistent tool trails across breaks, rich message and selection copying everywhere, fence-safe Discord replies, and warm deferred palace filing.",
+ "summary": "Watched Azure DevOps pull requests and Pipelines runs now wake the mind and appear alongside GitHub PRs in the live strip, pill edits persist on the body across reloads and devices, Tower serves its fonts locally under self-only CSP with desktop/mobile door polish, and all three canonical Xeneon Edge 1.4.14 skins ship out of the box.",
  "lines": [
-  "3-screen live turn-start sync & multi-backtick Markdown parity: starting a turn on Tower Chat, Edge 1.4.14, or Discord immediately shows the prompt and active-surface status on the other two screens, with CommonMark multi-backtick inline code parity and untagged pill retirement across all three (#131).",
-  "Persistent live tool trails & cross-surface stream discovery: rejoining Tower Chat mid-turn restores the live tool trail, streams background drone, wake, and Discord turns directly into chat, and pins the live turn bubble at the foot without pulling a reader who scrolled up (#130).",
-  "Copy whole messages, Save as HTML & selection Copy everywhere: assistant messages gain formatted + image + Markdown copy and standalone HTML export, while selecting text on any Tower page offers a crisp Copy pill (#129).",
-  "Fence-aware Discord chunking & long-reply file attachments: Discord replies split cleanly outside code fences (re-opening fences only when needed) and attach full Markdown files above 4,000 characters (#128).",
-  "Warm deferred palace re-filing & quiet lock deferrals: queued palace drawers re-file through the warm engine, lock-contention retries log quietly at INFO with warnings on vanished batches, and mixed-offset timestamps sort cleanly in goodnight ledgers (#127)."
+  "Azure DevOps wakes and live strip: watched Azure Repos pull requests, repositories, and Azure Pipelines runs wake the mind via service hooks (/api/azure/webhook) or PAT polling inside their own monthly cap (#134), and watched Azure PRs appear beside GitHub PRs in the live strip over chat (#136).",
+  "Persistent pill edits: removing or adding reply pills is stored on the body (config/pill_edits.json, newest 300 rows) so edits stick across page reloads and browsers (#135).",
+  "Self-hosted Tower typography and secret-aware Copy: Schibsted Grotesk and JetBrains Mono subsets now ship locally under tower/static/fonts/ past self-only CSP, and floating selection Copy extends to key and setup pages while skipping data-secret elements (#137).",
+  "Tower desktop and mobile polish: Timeline & Recall opens as a canvas page like every other door (#139), backup/setup/media pages align cleanly with Obsidian Gold and single headers, and mobile doors hide unused heading rows (#138).",
+  "Quiet heartbeat trails and 3 canonical Xeneon Edge 1.4.14 skins: heartbeat tool turns stay out of live chat bubbles (#133), and Tower vendors Aedelgard, Galadriel, and T2 — Judgment Day (T-800) out of the box (#132)."
  ]
 }

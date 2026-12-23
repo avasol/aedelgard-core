@@ -235,7 +235,7 @@
   function secret(box, o) {
     var row = h("div", "ak-secret"); box.appendChild(row);
     var masked = (o.private ? "aedkp_" : "aedk_") + "… ends " + (o.tail || "····");
-    var val = h("code", "ak-val", masked); row.appendChild(val);
+    var val = h("code", "ak-val", masked); val.setAttribute("data-secret", ""); row.appendChild(val);
     var eye = btn("ak-btn ak-eye", "Show"), copy = btn("ak-btn ak-copy", "Copy");
     copy.disabled = true; eye.disabled = !o.reveal_allowed;
     row.appendChild(eye); row.appendChild(copy);

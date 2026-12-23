@@ -154,8 +154,9 @@ def register_login(app) -> None:
 
     @app.before_request
     def _login_gate():
-        # /api/github/webhook proves itself with its signature (tower/github_routes.py).
-        if request.path in ("/login", "/logout", "/api/github/webhook") or _edge_exempt(app):
+        # /api/github/webhook proves itself with its signature (tower/github_routes.py),
+        # /api/azure/webhook with its Basic authentication (tower/azure_routes.py).
+        if request.path in ("/login", "/logout", "/api/github/webhook", "/api/azure/webhook") or _edge_exempt(app):
             return None
         if not needs_login(request.host, request.remote_addr or ""):
             return None

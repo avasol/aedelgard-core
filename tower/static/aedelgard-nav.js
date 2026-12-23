@@ -156,6 +156,13 @@
     var canvas = document.getElementById("mayaWorkspaceCanvas");
     var chatcol = document.querySelector(".chatcol");
     var memOvl = document.getElementById("memOvl");
+    // The memory panel opens as a page in the canvas like every other door.
+    // Its markup (and its wiring in chat.html) lives in #memOvl; the door
+    // borrows the box and puts it back before anything else is drawn.
+    var memBox = memOvl ? memOvl.querySelector(".mem-box") : null;
+    function dockMemBox() {
+      if (memBox && memBox.parentNode !== memOvl) { memBox.classList.remove("mem-page"); memOvl.appendChild(memBox); }
+    }
     var wsModeTabs = document.getElementById("wsModeTabs");
     var triadTabs = document.getElementById("triadTabs");
     if (!sidebar || !canvas) return;
@@ -200,6 +207,7 @@
       // thread is already on screen (the Memory door's overlay) it stays exactly
       // where the operator left it.
       var returning = !chatcol || chatcol.style.display === "none";
+      dockMemBox();
       canvas.hidden = true;
       canvas.setAttribute("hidden", "");
       if (chatcol) chatcol.style.display = "";
@@ -210,6 +218,7 @@
     }
     function showCanvas(html) {
       if (memOvl) memOvl.classList.remove("open");
+      dockMemBox();
       rememberConverseScroll();
       if (chatcol) chatcol.style.display = "none";
       canvas.hidden = false;
@@ -444,7 +453,6 @@
       }
       getJSON("/api/next-ui/livery").then(function (j) { drawLivery(j.skins || [], j.active); })
         .catch(function () { row.textContent = "The body did not answer."; });
-      lc.appendChild(h("p", "mwc-note", "The request inspector now lives in Prompt Studio."));
       // The command guard, offered to other agents on the local network.
       var gc = card(w, "Command guard for other agents"), gRow = h("div", "mwc-row"), gBody = h("div"); gc.id = "guardMcp";
       gc.appendChild(h("p", "mwc-note", "Lets an agent on your local network ask this body to judge a shell command before running it. It judges; it runs nothing."));
@@ -485,6 +493,7 @@
 
     function openDoor(door) {
       setDoorActive(door);
+      document.body.setAttribute("data-door", door);   // lets a phone drop header rows a door does not use
       // A note's address belongs to Mission only: leaving Mission drops it.
       if (door !== "mission" && window.location.hash.indexOf("#mission/") === 0 && window.history.replaceState) {
         window.history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -522,10 +531,8 @@
       } else if (door === "palace") {
         showCanvas('<div class="mwc-wrap" id="mayaViewPalace"><iframe class="maya-embed-frame" src="/palace?embed=1" title="Memory Palace"></iframe></div>');
       } else if (door === "memory") {
-        showChat();
-        var aspMem = document.getElementById("aspMemory");
-        if (aspMem) aspMem.click();
-        if (memOvl) memOvl.classList.add("open");
+        showCanvas('<div class="mwc-wrap" id="mayaViewMemory"><h2 class="mwc-title">Timeline &amp; Recall</h2></div>');
+        if (memBox) { memBox.classList.add("mem-page"); document.getElementById("mayaViewMemory").appendChild(memBox); }
       } else if (door === "backup") {
         showCanvas('<div class="mwc-wrap" id="mayaViewBackup"><iframe class="maya-embed-frame" src="/backup?embed=1" title="Vault &amp; Backups"></iframe></div>');
       } else if (door === "skills") {
@@ -649,63 +656,14 @@
     });
   }
 
-  // COPY SELECTION, on every Tower page (was chat-only, docs/SPEC_convoy3.md S3):
-  // select words anywhere and a small "Copy" sits just under them. It copies
-  // exactly the selection through the browser's own copy (formatting kept),
-  // which also works on a plain-HTTP LAN address where navigator.clipboard is
-  // absent. Text fields keep their own copy and get no button.
+  // COPY SELECTION, on every Tower page (was chat-only, docs/SPEC_convoy3.md S3).
+  // It lives in copy-selection.js so the secret pages (key, setup), which do
+  // not load this file, offer the same Copy.
   function initCopySelection() {
-    if (!document.body || document.getElementById("copySel")) return;
-    const btn = document.createElement("button");
-    btn.id = "copySel";
-    btn.type = "button";
-    btn.textContent = "Copy";
-    btn.setAttribute("aria-label", "Copy selection");
-    btn.style.cssText = "position:fixed;display:none;z-index:2147483000;padding:3px 10px;" +
-      "font:600 12px/1.4 system-ui,sans-serif;border-radius:6px;cursor:pointer;" +
-      "background:var(--surface-3,#14110d);color:var(--amber,#e8b878);" +
-      "border:1px solid var(--amber,#e8b878);box-shadow:0 6px 18px -6px rgba(0,0,0,.6)";
-    document.body.appendChild(btn);
-    function current() {
-      const sel = window.getSelection();
-      if (!sel || !sel.rangeCount || sel.isCollapsed || !sel.toString().trim()) return null;
-      let node = sel.getRangeAt(0).commonAncestorContainer;
-      if (node && node.nodeType === 3) node = node.parentNode;
-      if (!node || node === btn || (node.closest && node.closest("input,textarea,[contenteditable=true]"))) return null;
-      return sel;
-    }
-    function hide() { btn.style.display = "none"; btn.textContent = "Copy"; }
-    function place() {
-      const sel = current();
-      if (!sel) { hide(); return; }
-      const rects = sel.getRangeAt(0).getClientRects();
-      let r = rects.length ? rects[rects.length - 1] : sel.getRangeAt(0).getBoundingClientRect();
-      if (!r.width && !r.height) {
-        let n = sel.getRangeAt(0).commonAncestorContainer;
-        if (n && n.nodeType === 3) n = n.parentNode;
-        if (n && n.getBoundingClientRect) r = n.getBoundingClientRect();
-      }
-      btn.textContent = "Copy";
-      btn.style.display = "block";
-      const top = r.bottom + 6 + btn.offsetHeight > window.innerHeight ? r.top - btn.offsetHeight - 6 : r.bottom + 6;
-      btn.style.left = Math.max(4, Math.min(r.left, window.innerWidth - btn.offsetWidth - 4)) + "px";
-      btn.style.top = Math.max(4, top) + "px";
-    }
-    btn.addEventListener("mousedown", function (e) { e.preventDefault(); }); // keep the selection
-    btn.addEventListener("click", function () {
-      const sel = current();
-      if (!sel) { hide(); return; }
-      const text = sel.toString();
-      let ok = false;
-      try { ok = document.execCommand("copy"); } catch (_) {}
-      const done = function () { btn.textContent = "Copied"; setTimeout(hide, 900); };
-      if (ok) done();
-      else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, hide);
-      else hide();
-    });
-    document.addEventListener("selectionchange", place);
-    document.addEventListener("mouseup", place);
-    window.addEventListener("scroll", hide, true);
+    if (document.getElementById("copySel") || document.querySelector('script[src="/static/copy-selection.js"]')) return;
+    const s = document.createElement("script");
+    s.src = "/static/copy-selection.js";
+    (document.head || document.body).appendChild(s);
   }
 
   function init() {

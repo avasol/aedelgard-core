@@ -201,7 +201,7 @@ def test_a_signed_delivery_is_on_the_board_at_once_without_a_token(root, monkeyp
         raw = json.dumps({"repository": {"full_name": "Octo/Alpha"}, **payload}).encode()
         sig = "sha256=" + hmac.new(secret, raw, hashlib.sha256).hexdigest()
         return client.post("/api/github/webhook", data=raw, headers={"X-GitHub-Event": event, "X-Hub-Signature-256": sig}).status_code
-    assert client.get("/api/github/life").get_json()["prs"] == [{"key": KEY, "state": "", "entries": [], "total": 0, "broken": 0}]
+    assert client.get("/api/github/life").get_json()["prs"] == [{"key": KEY, "source": "github", "state": "", "entries": [], "total": 0, "broken": 0}]
     opened = {"action": "synchronize", "pull_request": _pull()}
     assert send("pull_request", opened, secret=b"forged") == 401 and pr_life.read(KEY) is None
     assert send("pull_request", opened) == 202

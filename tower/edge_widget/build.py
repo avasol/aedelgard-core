@@ -317,7 +317,7 @@ def skin_data(skin):
     if portrait:
         portrait_ref = "resources/portrait" + Path(portrait).suffix.lower()
     payload = json.dumps(
-        {"strings": skin.get("strings", {}), "portrait": portrait_ref},
+        {"id": skin.get("id"), "strings": skin.get("strings", {}), "portrait": portrait_ref},
         ensure_ascii=False,
     )
     return payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")

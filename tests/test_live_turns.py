@@ -50,8 +50,10 @@ def test_a_drone_review_turn_is_live_while_it_runs_and_ends_after():
     assert ended and events == [{"type": "tool_start", "name": "run_shell", "input": "{}"}]
 
 
-def test_background_and_claimed_turns_are_left_out():
+def test_background_heartbeat_and_claimed_turns_are_left_out():
     assert _turn("t-s", "steward", [{"type": "text", "text": "x"}]) == []
+    assert _turn("t-h", "heartbeat", [{"type": "tool_start", "name": "run_shell", "input": "{}"}]) == []
+    assert live_turns.events_since("t-h", 0) == (None, True)
     live_turns.claim("t-tower")
     assert _turn("t-tower", "tower", [{"type": "text", "text": "x"}]) == []
 
