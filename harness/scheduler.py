@@ -601,6 +601,8 @@ class Scheduler:
             log.warning(f"Kin watch could not be started: {e}")
         from . import github_wake  # GITHUB WAKE: watched PRs wake the mind; off unless set
         github_wake.start(self)
+        from . import azure_wake  # AZURE WAKE: watched Azure DevOps items wake the mind; off unless set
+        azure_wake.start(self)
 
         # THE BELL (docs/SPEC_drone.md §5): ring the mind when a background
         # drone job ends. Dormant without a configured drone.
@@ -654,6 +656,7 @@ class Scheduler:
             getattr(self, "_kin_drop_task", None),
             getattr(self, "_drone_bell_task", None),
             getattr(self, "_github_task", None),
+            getattr(self, "_azure_task", None),
             getattr(self, "_presence_task", None),
             getattr(self, "_unmined_sweeper_task", None),
             getattr(self, "_job_task", None),

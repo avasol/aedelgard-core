@@ -347,7 +347,7 @@
   }
 
   // how each wake ended: one row per source, the heartbeat's in its own row
-  var WAKE_NAME = { github: "GitHub", dead_drop: "Kin letter", wake: "Self-wake", morning: "Morning", goodnight: "Goodnight", job: "Job", drone: "Drone report" };
+  var WAKE_NAME = { github: "GitHub", azure: "Azure DevOps", dead_drop: "Kin letter", wake: "Self-wake", morning: "Morning", goodnight: "Goodnight", job: "Job", drone: "Drone report" };
   var WAKE_STATE = { acted: "ok", reported: "ok", silent: "idle", failed: "bad", capped: "warn", logged: "idle" };
   var WAKE_SAY = { acted: "acted", reported: "reported", silent: "stayed silent", failed: "failed", capped: "stopped by the cap", logged: "only logged" };
   var WAKE_KEEP_MS = 2 * 60 * 60 * 1000;   // a source's row stays this long after its last wake
@@ -375,7 +375,7 @@
       set(r, WAKE_STATE[top.outcome] || "idle", name, hm(at), short(top.reason || wakeWhat(top), 120),
           (wakeWhat(top) ? "Woke on: " + wakeWhat(top) + "\n" : "") + "Ended: " + wakeLine(top));
       paintHist(r, hist);
-      if (ch === "github") act(r, "open", "Open rules", "Open the rules in Routines", function () { openDoor("memory", "routines"); });
+      if (ch === "github" || ch === "azure") act(r, "open", "Open rules", "Open the rules in Routines", function () { openDoor("memory", "routines"); });
     });
     Object.keys(rows).forEach(function (k) {
       if (k.indexOf("wk:") === 0 && !by[k.slice(3)]) drop(k);

@@ -3,19 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <link rel="icon" type="image/svg+xml" href="/static/logo-tile.svg">
+  <link rel="stylesheet" href="/static/fonts.css">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Aedelgard — Awaken Your Mind</title>
   <style>
     :root {
-      --bg: #0b0d12; --panel: #141823; --panel-hover: #191e2b; --ink: #e8ecf4; --muted: #8b94a7;
-      --line: #232a39; --gold: #d8b46a; --gold-dim: #9c834b; --gold-glow: rgba(216,180,106,.15);
+      --bg: #0a0908; --panel: #14110d; --panel-hover: #1b1711; --ink: #e9e2d2; --muted: #a79c88;
+      --line: #2c261c; --gold: #d8b46a; --gold-dim: #9c834b; --gold-glow: rgba(216,180,106,.15);
       --ok: #4ec9a0; --err: #e0686a; --accent: #6f8fd6;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0; min-height: 100vh;
-      background: radial-gradient(1200px 600px at 50% -10%, #1a2030 0%, var(--bg) 60%);
-      color: var(--ink); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(1200px 600px at 50% -10%, #1c170f 0%, var(--bg) 60%);
+      color: var(--ink); font: 15px/1.55 'Schibsted Grotesk', system-ui, -apple-system, "Segoe UI", sans-serif;
       display: flex; align-items: center; justify-content: center; padding: 2rem 1rem;
     }
     .wizard-card {
@@ -27,7 +28,7 @@
     .step-node { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 600; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
     .step-node.active { color: var(--gold); }
     .step-node.completed { color: var(--ok); }
-    .step-num { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; border: 1px solid var(--line); background: #0e1119; }
+    .step-num { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; border: 1px solid var(--line); background: #0e0c09; }
     .step-node.active .step-num { border-color: var(--gold); color: var(--gold); background: var(--gold-glow); }
     .step-node.completed .step-num { border-color: var(--ok); color: var(--ok); background: rgba(78,201,160,.12); }
     .step-divider { flex: 1; height: 1px; background: var(--line); margin: 0 14px; }
@@ -36,7 +37,7 @@
     .sub { color: var(--muted); margin: 0 0 1.6rem; font-size: 0.95rem; line-height: 1.5; }
     label { display: block; font-size: 0.82rem; font-weight: 500; color: var(--muted); margin: 1.2rem 0 .4rem; }
     input[type=text], input[type=password], select {
-      width: 100%; padding: .75rem .9rem; background: #0e1119; color: var(--ink);
+      width: 100%; padding: .75rem .9rem; background: #0e0c09; color: var(--ink);
       border: 1px solid var(--line); border-radius: 10px; font-size: 0.95rem; outline: none;
       font-family: inherit; transition: border-color .15s ease;
     }
@@ -56,8 +57,8 @@
     .btn-sm { padding: .5rem 1rem; font-size: 0.82rem; font-weight: 500; border-radius: 8px; cursor: pointer; background: transparent; border: 1px solid var(--line); color: var(--ink); margin-top: .6rem; }
     .btn-sm:hover { border-color: var(--gold); color: var(--gold); }
     .provider-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 1.2rem 0; }
-    .provider-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #0e1119; cursor: pointer; transition: all .18s ease; text-align: left; }
-    .provider-card:hover { border-color: #3b455b; background: var(--panel-hover); }
+    .provider-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #0e0c09; cursor: pointer; transition: all .18s ease; text-align: left; }
+    .provider-card:hover { border-color: #4a3f2c; background: var(--panel-hover); }
     .provider-card.selected { border-color: var(--gold); background: rgba(216,180,106,.05); box-shadow: 0 0 14px rgba(216,180,106,.12); }
     .prov-title { font-weight: 600; font-size: 0.95rem; color: var(--ink); display: flex; align-items: center; justify-content: space-between; }
     .prov-badge { font-size: 0.68rem; font-family: 'JetBrains Mono', monospace; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); }
@@ -72,7 +73,7 @@
     .capability-row:last-child { border-bottom: none; }
     .cap-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
     .cap-dot.available { background: var(--ok); box-shadow: 0 0 6px rgba(78,201,160,.4); }
-    .cap-dot.unavailable { background: #3a3d45; }
+    .cap-dot.unavailable { background: #463d30; }
     .cap-toggle { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--muted); cursor: pointer; }
     .cap-toggle input[type=checkbox] { accent-color: var(--gold); width: 16px; height: 16px; cursor: pointer; }
     .key-verify-row { display: flex; gap: 10px; align-items: center; }
@@ -82,7 +83,7 @@
     .msg { margin-top: 1rem; font-size: 0.9rem; min-height: 1.2em; }
     .model-meta { margin-top: 8px; font-size: 0.78rem; color: var(--muted); line-height: 1.5; }
     .modality-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 22px; }
-    .chip { font-size: 0.72rem; font-family: 'JetBrains Mono', monospace; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: #0e1119; }
+    .chip { font-size: 0.72rem; font-family: 'JetBrains Mono', monospace; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: #0e0c09; }
     .chip.on { border-color: rgba(216,180,106,.45); color: var(--gold); background: var(--gold-glow); }
     .chip.detect { border-color: rgba(78,201,160,.4); color: var(--ok); background: rgba(78,201,160,.08); }
     .msg.err { color: var(--err); }
@@ -91,6 +92,13 @@
     a:hover { text-decoration: underline; }
     .movement { display: none; }
     .movement.active { display: block; }
+    /* a phone: the card hugs the screen and only the current step keeps its name */
+    @media (max-width: 520px) {
+      body { padding: 1rem .6rem; }
+      .wizard-card { padding: 1.4rem 1.1rem; }
+      .step-node:not(.active) > span:not(.step-num) { display: none; }
+      .step-divider { margin: 0 8px; }
+    }
   </style>
 </head>
 <body>
@@ -681,5 +689,6 @@
     loadAedelsten();
   </script>
   <script src="/static/setup-models.js"></script>
+  <script src="/static/copy-selection.js"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <link rel="icon" type="image/svg+xml" href="/static/logo-tile.svg">
+<link rel="stylesheet" href="/static/fonts.css">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Media — Aedelgard</title>
 <style>
@@ -13,6 +14,8 @@ html,body{height:100%}
 body{background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;height:100vh;overflow:hidden}
 a{color:var(--amber)}
 .top{display:flex;align-items:center;gap:14px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel);flex-shrink:0}
+/* framed as the Media door, the shell is the header: no second one */
+body.ae-embedded header.top{display:none}
 .wordmark{font-size:17px;font-weight:600;color:var(--ink-strong);letter-spacing:-.02em}
 .wordmark small{display:block;font-family:var(--mono);font-size:9.5px;color:#6b6353;letter-spacing:.04em}
 .top .spacer{flex:1}

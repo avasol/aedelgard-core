@@ -111,3 +111,30 @@ def test_pills_can_be_edited():
     assert composer == "Show me the diff"
     assert labels == ["Show me the diff", "Ship it tonight"]
     assert ("POST", "/api/chat/send") not in calls
+
+
+def test_pill_edits_survive_a_reload():
+    kept = {}
+    api = _api([])
+    api["/api/pill-edits"] = lambda args, method="GET": {"ok": True, "edits": kept}
+
+    def run(page):
+        def on_request(req):
+            if req.url.endswith("/api/pill-edits") and req.method == "POST":
+                body = json.loads(req.post_data)
+                kept[body["key"]] = {"removed": body["removed"], "added": body["added"]}
+        page.on("request", on_request)
+        page.wait_for_selector(".pills .pe-toggle")
+        page.locator(".pills .pe-toggle").click()
+        page.locator(".pills .pill").nth(1).locator(".pe-x").click()
+        page.locator(".pills .pe-add").fill("Ship it tonight")
+        page.locator(".pills .pe-add").press("Enter")
+        page.wait_for_timeout(200)
+        page.reload()
+        page.wait_for_selector(".pills .pe-own")
+        return page.evaluate("Array.from(document.querySelectorAll('.pills .pill')).map(b => b.title)")
+
+    labels, errors, _ = open_page(run, ctx={"signal_scripts": SCRIPTS}, api=api)
+    assert not errors, errors
+    assert labels == ["Show me the diff", "Ship it tonight"]
+    assert len(kept) == 1 and next(iter(kept)).startswith("h:")

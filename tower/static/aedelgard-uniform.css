@@ -103,6 +103,9 @@ body.maya-shell .mem-ovl {
   left: 220px !important;
   z-index: 2500 !important;
 }
+/* the Memory door: the same panel, drawn as a page in the canvas */
+body.maya-shell .mem-box.mem-page{max-width:none;max-height:none;box-shadow:none;border-radius:var(--radius-md);background:var(--panel)}
+body.maya-shell .mem-box.mem-page .mem-x{display:none}
 .ws-mode-tabs {
   display: inline-flex;
   align-items: center;
@@ -219,6 +222,8 @@ body.maya-shell #mayaSidebar .ae-logo{width:32px !important;height:32px !importa
   body.maya-shell #headingField{min-width:0;max-width:100%}
   body.maya-shell #headingField select{max-width:100%}
   body.maya-shell #statusLine{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* the heading steers the chat, Mission and memory; other doors give its row back to the page */
+  body.maya-shell[data-door]:not([data-door="workspace"]):not([data-door="mission"]):not([data-door="memory"]) #headingField{display:none}
 }
 @media (max-width:640px){
   /* shared page grids collapse to one column */

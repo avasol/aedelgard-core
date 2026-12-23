@@ -21,6 +21,11 @@ seals live on this disk beside the entries: they catch a quiet edit, not someone
 who rewrites the whole file. Each entry links to GitHub, which is the authority.
 
 State: <data_root>/github/life/<owner>__<repo>__<number>.json, one file per PR.
+
+Azure DevOps pull requests the mind watches (harness/azure_wake.py) are kept
+the same way, sealed the same way, and shown beside GitHub's: harness/azure_life.py
+translates what Azure says into these shapes. Their keys start with "azure:"
+and their records live in <data_root>/azure/life/.
 """
 from __future__ import annotations
 
@@ -53,8 +58,12 @@ _asked = float("-inf")    # time.monotonic() when a page last asked for the boar
 
 # ── the file and its seals ──────────────────────────────────────────────────
 
+AZURE = "azure:"
+
+
 def _path(key: str, root=None) -> Path:
-    return Path(root or gw._DATA_ROOT) / "github" / "life" / (key.replace("/", "__").replace("#", "__") + ".json")
+    source, name = ("azure", key[len(AZURE):]) if key.startswith(AZURE) else ("github", key)
+    return Path(root or gw._DATA_ROOT) / source / "life" / (name.replace("/", "__").replace("#", "__") + ".json")
 
 
 def read(key: str, root=None) -> dict | None:
@@ -264,7 +273,7 @@ def look(get=_get, root=None) -> None:
     """Ask GitHub about every watched PR, and once more about one that just left
     the watch because it ended."""
     watched = gw.read_state(root)["prs"]
-    rows = {r["key"]: r for r in _rows(root)}
+    rows = {r["key"]: r for r in _rows(root) if not r["key"].startswith(AZURE)}
     leaving = {k for k, r in rows.items() if r["state"] not in ENDED and not r.get("dropped")}
     for key in sorted(set(watched) | leaving):
         repo, num = key.split("#")
@@ -308,9 +317,14 @@ async def loop(max_ticks=None):
             ticks += 1
             try:
                 open_page = time.monotonic() - _asked < LOOKED_FOR
-                if (open_page or since >= gw.POLL_SEC) and gw.ready() and gw.token():
-                    since = 0.0
-                    await asyncio.get_running_loop().run_in_executor(None, look)
+                if open_page or since >= gw.POLL_SEC:
+                    from . import azure_life, azure_wake as aw
+                    looks = [f for f, on in ((look, gw.ready() and gw.token()),
+                                             (azure_life.look, aw.ready() and aw.token())) if on]
+                    if looks:
+                        since = 0.0
+                    for fn in looks:
+                        await asyncio.get_running_loop().run_in_executor(None, fn)
             except Exception as e:  # noqa: BLE001
                 log.warning(f"PR life tick failed: {e}")
             await asyncio.sleep(LOOK_SEC)
@@ -322,9 +336,9 @@ async def loop(max_ticks=None):
 # ── what the page shows ─────────────────────────────────────────────────────
 
 def _rows(root=None) -> list:
-    folder = Path(root or gw._DATA_ROOT) / "github" / "life"
+    base = Path(root or gw._DATA_ROOT)
     rows = []
-    for path in sorted(folder.glob("*.json")):
+    for path in sorted(base.glob("github/life/*.json")) + sorted(base.glob("azure/life/*.json")):
         try:
             row = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -339,19 +353,27 @@ def board(root=None) -> dict:
     Asking marks the page as open, which is what makes ``loop`` look often."""
     global _asked
     _asked = time.monotonic()
-    if not gw.ready():
+    from . import azure_life, azure_wake as aw
+    on = {"github": gw.ready(), "azure": aw.ready()}
+    if not any(on.values()):
         return {"prs": []}
-    watched = gw.read_state(root)["prs"]
+    watched = (set(gw.read_state(root)["prs"]) if on["github"] else set()) | (
+        azure_life.watched(root) if on["azure"] else set())
     recent = (datetime.now(timezone.utc) - timedelta(hours=KEEP_ENDED_H)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    shown = {r["key"]: r for r in _rows(root)
-             if r["key"] in watched or (not r.get("dropped") and str(r.get("ended") or "") > recent)}
+    shown = {r["key"]: r for r in _rows(root) if on[_source(r["key"])] and (
+             r["key"] in watched or (not r.get("dropped") and str(r.get("ended") or "") > recent))}
     prs = []
-    for key in sorted(set(watched) | set(shown)):
+    for key in sorted(set(watched) | set(shown), key=lambda k: (_source(k) != "github", k)):   # GitHub's first
         row = shown.get(key)
-        if row is None:                              # watched, and GitHub has not spoken of it yet
-            prs.append({"key": key, "state": "", "entries": [], "total": 0, "broken": 0})
+        if row is None:                              # watched, and its host has not spoken of it yet
+            prs.append({"key": key, "source": _source(key), "state": "", "entries": [], "total": 0, "broken": 0})
             continue
         prs.append({**{k: row.get(k) for k in ("key", "title", "url", "author", "state", "checked", "error", "ended")},
+                    "source": _source(key),
                     "checks": tally(row["runs"]), "entries": row["entries"][-SHOWN_ENTRIES:],
                     "total": len(row["entries"]), "broken": broken_at(row["entries"])})
     return {"prs": prs}
+
+
+def _source(key: str) -> str:
+    return "azure" if key.startswith(AZURE) else "github"

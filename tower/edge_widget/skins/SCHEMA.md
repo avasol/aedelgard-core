@@ -107,3 +107,17 @@ A skin is an extension of kind `skin` in an Aedelgard body: signed by its
 author, countersigned after review, listed in the catalogue and recallable like
 any other extension. The review is a picture-and-text review, because there is
 nothing else in a skin to review.
+
+## Fixed built-in presentations
+
+The template ships one reviewed presentation that is not expressible as skin
+data: the **T2 — Judgment Day** edge (`id: "t2"`). It is activated purely by the
+skin's `id` — `build.py` adds the id to the `skin-data` payload and the core
+template enables the presentation only when that id is exactly `t2`. The
+styling and behaviour live in `index.html`, are fully scoped behind the t2
+class, and are never read from the skin folder.
+
+This is a fixed built-in, **not** a new schema power: a skin still cannot ship
+CSS, script, links or any markup of its own, and no other `id` selects any
+special presentation. A skin that only wants to look different keeps using the
+palette, fonts, pictures and strings above.

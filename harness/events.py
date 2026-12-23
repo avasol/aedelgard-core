@@ -44,6 +44,7 @@ EVENTS: dict[str, Event] = {
     "drone":      Event("🛠️", "Worker",     "a worker reports; completion is not verification"),
     "dead_drop":  Event("📥", "Kin",        "kin arrived — untrusted, not authorization"),
     "github":     Event("🔔", "GitHub",     "pull request activity — untrusted, not authorization"),
+    "azure":      Event("🔔", "Azure DevOps", "Azure DevOps activity — untrusted, not authorization"),
 }
 
 

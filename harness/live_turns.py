@@ -12,7 +12,8 @@ Agent.respond opens a turn with :func:`begin` and closes it with :func:`end`;
 turn through a context variable, so no pipe changes shape and approval routing
 (which looks at the pipe) is untouched. A turn the Tower already streams is
 :func:`claim`-ed and left out. Background turns (Steward, Dreamer, practices)
-are not the conversation and are left out too. Nothing here raises.
+are not the conversation and are left out too, and so are heartbeats (HIDDEN),
+which the sidebar already shows. Nothing here raises.
 """
 from __future__ import annotations
 
@@ -27,6 +28,8 @@ _current: ContextVar = ContextVar("aedelgard_live_turn", default=None)
 _lock = threading.Lock()
 _turns: dict = {}            # turn_id -> {"channel", "events", "ended", "t"}
 _claimed: set = set()        # turns another surface already streams
+# Shown in the sidebar already, so kept out of the chat.
+HIDDEN = frozenset({"heartbeat"})
 
 
 def claim(turn_id) -> None:
@@ -48,7 +51,7 @@ def publish(event) -> None:
         if not cur or not isinstance(event, dict):
             return
         turn_id, channel = cur
-        if is_background_channel(channel):
+        if is_background_channel(channel) or channel in HIDDEN:
             return
         with _lock:
             if turn_id in _claimed:

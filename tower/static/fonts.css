@@ -1,0 +1,11 @@
+/* Tower's two typefaces, served from this machine. chat.html used to load them
+   from fonts.googleapis.com, which the Tower's own CSP (font-src/style-src
+   'self') blocks, so every page fell back to system fonts. Serving them here
+   keeps the CSP whole and sends nothing to an outside server.
+   Latin subsets from Fontsource 5.3.1, SIL Open Font License 1.1 (see the
+   OFL-*.txt files beside them). */
+@font-face{font-family:'Schibsted Grotesk';font-style:normal;font-weight:400;font-display:swap;src:url(/static/fonts/schibsted-grotesk-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Schibsted Grotesk';font-style:normal;font-weight:500;font-display:swap;src:url(/static/fonts/schibsted-grotesk-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Schibsted Grotesk';font-style:normal;font-weight:600;font-display:swap;src:url(/static/fonts/schibsted-grotesk-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400;font-display:swap;src:url(/static/fonts/jetbrains-mono-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:500;font-display:swap;src:url(/static/fonts/jetbrains-mono-latin-500-normal.woff2) format('woff2')}
