@@ -135,7 +135,9 @@ def _is_pooled_browser_file(path: _ConftestPath) -> bool:
     uses_pool = any(
         m in src for m in ("_browser_pool", "_tower_page", "_fidelity", "_palace")
     )
-    conflicts = ("asyncio.run(" in src) or ("sync_playwright()" in src)
+    conflicts = any(
+        m in src for m in ("asyncio.run(", "run_until_complete(", "sync_playwright()")
+    )
     res = uses_pool and not conflicts
     _POOLED_BROWSER_CACHE[path] = res
     return res

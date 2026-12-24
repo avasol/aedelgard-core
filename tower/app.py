@@ -740,6 +740,14 @@ def create_tower(agent, scheduler=None) -> Flask:
                     pending_wake = bool(getattr(scheduler, "pending_wake", None)) and not bool(getattr(scheduler, "_wake_firing", False))
             except Exception:
                 pending_wake = False
+        pr_watch = 0
+        try:
+            from harness import pr_life as _prl
+            _src = getattr(scheduler, "_pr_watch", None) if scheduler is not None else getattr(_prl, "in_flight_count", None)
+            _val = _src() if callable(_src) else 0
+            pr_watch = 0 if isinstance(_val, bool) else max(0, int(_val))
+        except Exception:
+            pr_watch = 0
         return jsonify({"brain_busy": brain_busy,
                         "background": background,
                         "active_channels": active_channels,
@@ -747,7 +755,8 @@ def create_tower(agent, scheduler=None) -> Flask:
                         "drone_waiting": drone_waiting,
                         "next_action": next_action,
                         "heartbeat": heartbeat,
-                        "pending_wake": pending_wake})
+                        "pending_wake": pending_wake,
+                        "pr_watch": pr_watch})
 
 
     @app.route("/api/readiness")

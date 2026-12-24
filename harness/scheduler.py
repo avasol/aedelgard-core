@@ -621,6 +621,7 @@ class Scheduler:
             whose_move.set_live_turns(getattr(self.agent, "live_channels", None))
             whose_move.set_pending_work(self._wake_pending)
             whose_move.set_heartbeat_watch(self._heartbeat_watch)
+            whose_move.set_pr_watch(self._pr_watch)
             self.hub.whose_move = whose_move.chip
         except Exception as e:
             log.warning(f"Whose-move wiring failed: {e}")
@@ -1140,6 +1141,24 @@ class Scheduler:
             return {"enabled": False, "interval": 0, "topic": None}
         return {"enabled": True, "interval": getattr(self, "heartbeat_interval", 0) or 0,
                 "topic": status_board.topic(getattr(self, "heartbeat_prompt", None))}
+
+    def _pr_watch(self) -> int:
+        """Watched PRs with checks in flight (the whose-move PR-watch source).
+
+        Best-effort: a missing ``pr_life.in_flight_count``, a raising call, a
+        bool, or a non-positive value all read as 0, so a bare
+        ``object.__new__(Scheduler)`` never raises.
+        """
+        try:
+            from . import pr_life
+            fn = getattr(pr_life, "in_flight_count", None)
+            val = fn() if callable(fn) else 0
+            if isinstance(val, bool):
+                return 0
+            count = int(val)
+            return count if count > 0 else 0
+        except Exception:
+            return 0
 
     async def _wake_loop(self):
         """Fire the armed one-shot wake exactly once, then clear it."""
