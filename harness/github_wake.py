@@ -297,6 +297,7 @@ def watch(pr, root=None) -> str:
         return f"Watching {key}: new pull requests and releases there follow your rules."
     from . import pr_life
     pr_life.drop(key, root, dropped=False)
+    pr_life.nudge()
     return f"Watching {key}: comments, reviews, checks and its merge follow your rules."
 
 
@@ -490,6 +491,7 @@ def poll_once(get=_get, root=None) -> tuple[list, list]:
     """(events, closed PR keys) for every watched PR and repo, newer than its watch."""
     events, closed = [], []
     state = read_state(root)
+    sync = root is not None or _DATA_ROOT is not None
     for key, meta in state["prs"].items():
         since = str((meta or {}).get("since") or "")
         repo, num = key.split("#")
@@ -500,6 +502,12 @@ def poll_once(get=_get, root=None) -> tuple[list, list]:
                 closed.append(key)
                 if pull.get("merged"):
                     events.append(_merged(key, pull))
+                if sync:              # the record learns of the end now, not at the next look
+                    try:
+                        from . import pr_life
+                        pr_life.fold(key, pull=pull, root=root)
+                    except Exception:  # noqa: BLE001 - the record is a side note, never the poll
+                        pass
                 continue
             for kind, path in (("comment", "issues"), ("line comment", "pulls")):
                 for c in get(f"{api}/{path}/{num}/comments?since={since}&per_page=100"):
@@ -510,6 +518,12 @@ def poll_once(get=_get, root=None) -> tuple[list, list]:
                     events.append(_review(key, r))
             sha = (pull.get("head") or {}).get("sha")
             runs = get(f"{api}/commits/{sha}/check-runs?per_page=100").get("check_runs") or []
+            if sync:                  # the record learns of the checks now, not at the next look
+                try:
+                    from . import pr_life
+                    pr_life.fold(key, pull=pull, sha=sha or "", runs=runs, whole=True, root=root)
+                except Exception:  # noqa: BLE001 - the record is a side note, never the poll
+                    pass
             events += [_check(key, r) for r in runs if str(r.get("completed_at") or "") > since]
             if any(str(r.get("completed_at") or "") > since for r in runs):
                 events.append(_green(key, sha, lambda _u: {"check_runs": runs}, pull.get("html_url") or ""))

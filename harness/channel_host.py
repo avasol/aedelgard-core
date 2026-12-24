@@ -25,7 +25,7 @@ from . import ui_approval
 from . import ask_grid, pills
 from . import livery_deliver
 from .channel_owners import InboundRouter
-from .channel_migration import DISCORD_EXT, owner_journal_key
+from .channel_migration import DISCORD_EXT, OWNER_CHANNEL, owner_journal_key
 
 log = logging.getLogger("aedelgard.channels")
 
@@ -210,8 +210,28 @@ class ProcessChannel:
             **router_kwargs)
 
     def _conv_from_journal_key(self, key):
-        if not isinstance(key, str):
+        """The live conversation id a journal key stands for, or None.
+
+        A unified owner DM turn is journalled under ``OWNER_CHANNEL``
+        (``'tower'``), which is a thread name, not a conversation any channel
+        process can address (the Discord worker's ``parse_conv`` raises
+        ``ValueError: bad conversation id: 'tower'``). Inside
+        ``channel_models.owner_surface_scope`` the real surface conv is on the
+        scope, so the activity lease names that conversation instead. When no
+        scope is active we return ``None`` and let ``activity()`` fall back to
+        ``owners.conv_for(name)`` — never ``'tower'``.
+        """
+        if not isinstance(key, str) or not key:
             return None
+        if key == OWNER_CHANNEL:
+            from . import channel_models
+            scoped = channel_models.active_surface_conv()
+            if not isinstance(scoped, str) or not scoped or scoped == OWNER_CHANNEL:
+                return None
+            prefix = f"{self.name}:"
+            if self.name != DISCORD_EXT and scoped.startswith(prefix):
+                return scoped[len(prefix):]
+            return scoped
         if self.name == DISCORD_EXT:
             return key
         prefix = f"{self.name}:"

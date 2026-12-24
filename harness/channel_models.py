@@ -56,6 +56,29 @@ def owner_surface_scope(*legacy_keys):
             pass
 
 
+def active_surface_conv() -> str | None:
+    """The conversation id of the surface this turn is running on, if known.
+
+    Inside :func:`owner_surface_scope` the first legacy key is the real conv of
+    the surface that carried the turn (a Discord DM channel id, say). A caller
+    that only has the unified journal key ``'tower'`` can use this to name the
+    conversation the user is actually watching — never ``'tower'`` itself.
+
+    Outside a scope, or when the scope is empty (or unreadable), returns
+    ``None``. Never raises.
+    """
+    try:
+        scope = tuple(_SCOPE_KEYS.get() or ())
+    except Exception:  # pragma: no cover - a hostile context var
+        return None
+    if not scope:
+        return None
+    first = scope[0]
+    if isinstance(first, str) and first:
+        return first
+    return None
+
+
 def _scope_chain(key: str) -> tuple:
     """The keys consulted, in order, for ``key`` inside an owner-DM scope."""
     scope = tuple(_SCOPE_KEYS.get() or ())

@@ -41,6 +41,43 @@ _PENDING_WORK = None
 # raising callable counts as no active heartbeat watch; never raises out.
 _HEARTBEAT_WATCH = None
 
+# The PR-watch source: fn() -> int, the number of watched pull requests with
+# checks still in flight. Unset (None), raising, a bool, or a non-positive value
+# all count as "no PRs in flight"; never raises out.
+_PR_WATCH = None
+
+
+def set_pr_watch(fn) -> None:
+    """Register the PR-watch source (``fn() -> int``).
+
+    Unset (``None``) or a raising callable means no watched PRs in flight.
+    Registering a source never raises and never blocks a caller.
+    """
+    global _PR_WATCH
+    _PR_WATCH = fn
+
+
+def _pr_watch() -> int:
+    """How many watched PRs still have checks in flight (0 when unknown).
+
+    Returns ``0`` when no source is registered, the call raises, the value is a
+    bool, or the value is not a positive integer. Never raises.
+    """
+    fn = _PR_WATCH
+    if fn is None:
+        return 0
+    try:
+        value = fn()
+    except Exception:
+        return 0
+    if isinstance(value, bool):
+        return 0
+    try:
+        count = int(value)
+    except Exception:
+        return 0
+    return count if count > 0 else 0
+
 
 def set_heartbeat_watch(fn) -> None:
     """Register the heartbeat-watch source (``fn() -> dict | None``).
@@ -150,11 +187,23 @@ def current() -> dict | None:
             watching["state"] = "watching"
             watching["heartbeat"] = heartbeat
             return watching
+        pr_count = _pr_watch()
+        if pr_count > 0:
+            pr_watching = dict(next_action)
+            pr_watching["state"] = "watching"
+            pr_watching["pr_watch"] = pr_count
+            return pr_watching
     return next_action
 
 
 def _watching_label(next_action: dict) -> dict:
-    """The ``watching`` label: blue, key ``mine``, topic/interval aware."""
+    """The ``watching`` label: blue, key ``mine``, topic/interval/PR aware."""
+    if not next_action.get("heartbeat"):
+        pr_count = next_action.get("pr_watch")
+        if (isinstance(pr_count, int) and not isinstance(pr_count, bool)
+                and pr_count > 0):
+            text = "Watching 1 PR" if pr_count == 1 else f"Watching {pr_count} PRs"
+            return {"key": "mine", "emoji": "\U0001f535", "text": text}
     heartbeat = next_action.get("heartbeat")
     if not isinstance(heartbeat, dict):
         heartbeat = {}

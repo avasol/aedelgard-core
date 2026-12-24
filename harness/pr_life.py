@@ -47,6 +47,7 @@ log = logging.getLogger("aedelgard.pr_life")
 
 LOOK_SEC = 20.0           # while a page is open
 LOOKED_FOR = 60.0         # a page counts as open this long after it last asked
+FRESH_WATCH_SEC = 600     # a PR watched this recently may have checks we have not seen yet
 KEEP_ENDED_H = 24         # a merged or closed PR stays on the page this long
 SHOWN_ENTRIES = 60        # newest entries sent to the page; the file keeps them all
 ENDED = ("merged", "closed")
@@ -331,6 +332,53 @@ async def loop(max_ticks=None):
             since += LOOK_SEC
     except asyncio.CancelledError:
         pass      # Scheduler.stop(): the body is going down, not an error
+
+
+# ── how much is in flight right now ─────────────────────────────────────────
+
+def nudge() -> None:
+    """A pull request was just watched: look soon, as an open page would."""
+    global _asked
+    _asked = time.monotonic()
+
+
+def in_flight_count(root=None, *, now: float | None = None) -> int:
+    """How many watched pull requests have checks in flight, from disk alone.
+
+    A record says so when it has running checks and has not ended; a watched
+    pull request with no record yet counts while its watch is fresh, because
+    the first snapshot may still be on its way. No network, never raises."""
+    try:
+        from . import azure_wake as aw
+        if root is None:
+            on = {"github": gw.ready(), "azure": aw.ready()}
+            if not any(on.values()):
+                return 0
+        else:
+            on = {"github": True, "azure": True}
+        watched: dict = {}
+        if on["github"]:
+            watched.update(gw.read_state(root)["prs"])
+        if on["azure"]:
+            watched.update({AZURE + k: v for k, v in aw.read_state(root)["prs"].items()})
+        now_ts = time.time() if now is None else float(now)
+        count = 0
+        for key, meta in watched.items():
+            row = read(key, root)
+            if row is not None:
+                if row.get("state") not in ENDED and tally(row.get("runs") or {}).get("running", 0) > 0:
+                    count += 1
+                continue
+            try:
+                since = str((meta or {}).get("since") or "").replace("Z", "+00:00")
+                since_ts = datetime.fromisoformat(since).timestamp()
+            except (TypeError, ValueError):
+                continue
+            if -60 <= now_ts - since_ts <= FRESH_WATCH_SEC:
+                count += 1
+        return count
+    except Exception:  # noqa: BLE001 - a count for the page never breaks the page
+        return 0
 
 
 # ── what the page shows ─────────────────────────────────────────────────────

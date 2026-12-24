@@ -299,6 +299,7 @@ def watch(item, root=None) -> str:
     if kind == "prs":
         from . import pr_life
         pr_life.drop(pr_life.AZURE + key, root or _DATA_ROOT, dropped=False)
+        pr_life.nudge()
     return f"Watching {key}: {SAID[kind]}."
 
 
@@ -574,6 +575,7 @@ def poll_once(get=_get, root=None) -> tuple[list, list]:
     events, closed = [], []
     state = read_state(root)
     q = urllib.parse.quote
+    sync = root is not None or _DATA_ROOT is not None
     for key, meta in state["prs"].items():
         since = str((meta or {}).get("since") or "")
         org, project, rest = key.split("/", 2)
@@ -585,6 +587,12 @@ def poll_once(get=_get, root=None) -> tuple[list, list]:
                 closed.append(key)
                 if pull.get("status") == "completed":
                     events.append(_merged(key, pull))
+                if sync:              # the record learns of the end now, not at the next look
+                    try:
+                        from . import azure_life, pr_life
+                        pr_life.fold(pr_life.AZURE + key, pull=azure_life._pull(key, pull), root=root)
+                    except Exception:  # noqa: BLE001 - the record is a side note, never the poll
+                        pass
                 continue
             for t in (get(f"{api}/threads?{API}") or {}).get("value") or []:
                 path = str(((t.get("threadContext") or {}).get("filePath")) or "")
@@ -593,6 +601,16 @@ def poll_once(get=_get, root=None) -> tuple[list, list]:
                         events.append(_comment(key, t.get("id"), c, path))
             events += _votes(key, pull.get("reviewers"), prime=not (meta or {}).get("primed"))
             builds = pr_builds(key, get)
+            if sync:                  # the record learns of the builds now, not at the next look
+                try:
+                    from . import azure_life, pr_life
+                    shaped = azure_life._pull(key, pull)
+                    on = azure_life.current_builds(
+                        key, builds, (pull.get("lastMergeCommit") or {}).get("commitId") or "")
+                    pr_life.fold(pr_life.AZURE + key, pull=shaped, sha=shaped["head"]["sha"],
+                                 runs=[azure_life._run(key, b) for b in on], whole=True, root=root)
+                except Exception:  # noqa: BLE001 - the record is a side note, never the poll
+                    pass
             fresh = [b for b in builds if _after(b.get("finishTime"), since)]
             events += [_check(key, b) for b in _latest_per_pipeline(fresh)]
             if fresh:
