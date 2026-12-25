@@ -204,7 +204,7 @@ body::after {
 }
 #status-dot.online  { background: var(--pri); box-shadow: 0 0 8px var(--pri), 0 0 20px rgba(var(--pri-rgb),0.4); }
 #status-dot.offline { background: var(--status-offline); box-shadow: 0 0 6px var(--status-offline); }
-#status-dot.sending { background: var(--sec); box-shadow: 0 0 8px var(--sec); animation: pulse-sec 0.8s infinite; }
+#status-dot.sending { background: var(--sec); box-shadow: 0 0 8px var(--sec); }
 
 #status-text { font-size: 18px; color: var(--pri); letter-spacing: 0.15em; }
 
@@ -238,7 +238,6 @@ body::after {
                 text-align: right;
                 transform: translateZ(0); }
 
-@keyframes pulse-sec { 0%,100%{opacity:1} 50%{opacity:0.3} }
 @keyframes pulse-teal { 0%,100%{opacity:1} 50%{opacity:0.3} }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -331,16 +330,13 @@ body::after {
    forever, while thinking. iCUE streams this webview to the Edge over the
    shared GPU, so any contention from other monitors showed up here as
    dropped/doubled frames = flicker. Breathe now rides opacity + transform
-   only (compositor-side, no repaint); the glow comes from the pulse rings. */
+   only (compositor-side, no repaint); the glow comes from the pulse rings.
+   STILL WHILE WORKING (v1.4.15, 2026-12-24): even compositor-only loops are
+   frames iCUE has to stream, and a turn ran a dozen of them at once, so the
+   whole panel blinked for as long as the turn ran. A turn now SHOWS, it does
+   not LOOP: the portrait brightens once and holds. */
 #mirror-wrap.thinking #mirror-img {
   filter: brightness(1.05) saturate(1.2);
-  animation: mirror-breathe 1.4s ease-in-out infinite;
-  will-change: opacity, transform;
-}
-
-@keyframes mirror-breathe {
-  0%, 100% { opacity: 0.88; transform: scale(1); }
-  50%       { opacity: 1;    transform: scale(1.012); }
 }
 
 /* Outer ring — teal scanner line */
@@ -348,12 +344,12 @@ body::after {
   position: absolute; inset: -11px;
   border-radius: 50%;
   border: 1px solid rgba(var(--pri-rgb),0.30);
-  /* STILL WATER: rings rest at idle; they turn only while she thinks.
+  /* STILL WATER: the rings never spin (v1.4.15: not even while she thinks).
      Two infinite spins meant the widget was never still — a per-frame
-     composite for hours, for decoration. */
-  will-change: transform;
+     composite for hours, for decoration. While she thinks they light up. */
+  transition: border-color 0.4s;
 }
-#mirror-wrap.thinking #mirror-ring-outer { animation: spin-slow 32s linear infinite; }
+#mirror-wrap.thinking #mirror-ring-outer { border-color: rgba(var(--pri-rgb),0.60); }
 #mirror-ring-outer::before, #mirror-ring-outer::after {
   content: '';
   position: absolute;
@@ -368,9 +364,9 @@ body::after {
   position: absolute; inset: -19px;
   border-radius: 50%;
   border: 1px solid rgba(var(--sec-rgb),0.20);
-  will-change: transform;
+  transition: border-color 0.4s;
 }
-#mirror-wrap.thinking #mirror-ring-gold { animation: spin-rev-slow 48s linear infinite; }
+#mirror-wrap.thinking #mirror-ring-gold { border-color: rgba(var(--sec-rgb),0.45); }
 #mirror-ring-gold::before {
   content: '◆';
   position: absolute;
@@ -388,7 +384,8 @@ body::after {
   pointer-events: none;
 }
 
-/* Thinking pulse ring — radiates outward when active */
+/* Thinking pulse ring — lit while active. It used to radiate outward forever;
+   since v1.4.15 it fades in once and holds (STILL WHILE WORKING). */
 #mirror-pulse {
   position: absolute; inset: -8px;
   border-radius: 50%;
@@ -396,17 +393,7 @@ body::after {
   opacity: 0;
   transition: opacity 0.3s;
 }
-#mirror-pulse.active {
-  opacity: 1;
-  animation: mirror-pulse-ring 1.4s ease-out infinite;
-}
-
-@keyframes mirror-pulse-ring {
-  0%   { transform: scale(1);    opacity: 0.9; }
-  50%  { transform: scale(1.06); opacity: 0.5; }
-  100% { transform: scale(1.15); opacity: 0;   }
-}
-#mirror-pulse, #mirror-pulse2 { will-change: transform, opacity; }
+#mirror-pulse.active { opacity: 0.85; }
 
 /* Secondary pulse — staggered */
 #mirror-pulse2 {
@@ -414,14 +401,9 @@ body::after {
   border-radius: 50%;
   border: 1px solid rgba(var(--pri-rgb),0.4);
   opacity: 0;
+  transition: opacity 0.3s;
 }
-#mirror-pulse2.active {
-  opacity: 1;
-  animation: mirror-pulse-ring 1.4s 0.5s ease-out infinite;
-}
-
-@keyframes spin-slow     { to { transform: rotate(360deg); } }
-@keyframes spin-rev-slow { to { transform: rotate(-360deg); } }
+#mirror-pulse2.active { opacity: 0.5; }
 
 /* STILL WATER: honour the OS "reduce motion" setting — everything decorative
    goes still; state is still legible through colour and text. */
@@ -516,12 +498,8 @@ body::after {
   background: var(--sec);
   box-shadow: 0 0 8px var(--sec), 0 0 2px rgba(0,0,0,0.8);
 }
-#typing-dots.visible span {
-  animation: dot-bounce 1.2s ease-in-out infinite;
-}
 #typing-dots span:nth-child(2) { animation-delay: 0.2s; background: var(--pri); box-shadow: 0 0 8px var(--pri), 0 0 2px rgba(0,0,0,0.8); }
 #typing-dots span:nth-child(3) { animation-delay: 0.4s; background: var(--sec); box-shadow: 0 0 8px var(--sec), 0 0 2px rgba(0,0,0,0.8); }
-@keyframes dot-bounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-9px)} }
 
 /* ═══════════════════════════════════════════════════════════════
    RIGHT — CHAT PANEL
@@ -1266,11 +1244,9 @@ body.overlay-open #mirror-img {
   font-size: 16px;
   line-height: 1;
   vertical-align: middle;
-  animation: blink 0.7s step-end infinite;
   color: var(--pri);
   margin-left: 2px;
 }
-@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
 
 /* ═══════════════════════════════════════════════════════════════
    FOOTER — INPUT BAR
@@ -1349,13 +1325,6 @@ body.overlay-open #mirror-img {
 #waveform.active span {
   background: var(--pri);
   opacity: 0.8;
-  animation: wave-bar 0.8s ease-in-out infinite alternate;
-}
-#waveform.active span:nth-child(even)  { animation-delay: 0.15s; }
-#waveform.active span:nth-child(3n)    { animation-delay: 0.30s; }
-@keyframes wave-bar {
-  from { transform: scaleY(0.4); }
-  to   { transform: scaleY(1.0); }
 }
 
 /* ── Right footer ── */
@@ -1621,14 +1590,14 @@ body.t2-mode #t2-scan {
 }
 body.t2-mode #mirror-wrap.thinking #t2-scan {
   opacity: 1;
-  animation: t2-scan 3.8s linear infinite;
+  animation: t2-scan 3.8s linear 1 forwards;
 }
 @keyframes t2-scan {
   0%   { transform: translateY(-120%); }
   100% { transform: translateY(420%); }
 }
 
-/* Restrained liquid-metal highlight — startup ignition + active/thinking only (Still Water: zero infinite animations while idle). */
+/* Restrained liquid-metal highlight — startup ignition + active/thinking only (Still Water: zero infinite animations, idle or working). */
 body.t2-mode #t2-chrome {
   position: absolute; inset: -45%;
   background: linear-gradient(112deg,
@@ -1645,7 +1614,7 @@ body.t2-mode.t2-boot #t2-chrome {
   animation: t2-chrome 2.4s ease-in-out 1;
 }
 body.t2-mode #mirror-wrap.thinking #t2-chrome {
-  animation: t2-chrome 7.6s ease-in-out infinite;
+  animation: t2-chrome 7.6s ease-in-out 1;
 }
 @keyframes t2-chrome {
   0%, 52%  { transform: translateX(-70%); opacity: 0; }
@@ -3910,7 +3879,7 @@ function restartPolling() {
   pollTimer = setInterval(poll, CFG.poll * 1000);
 }
 
-const WIDGET_VERSION = '1.4.14';
+const WIDGET_VERSION = '1.4.15';
 
 /* ── Input event wiring ── */
 $input.addEventListener('keydown', e => {

@@ -388,8 +388,8 @@ def test_edge_history_preserves_same_timestamp_rows_and_flattens_ask_grid(
 
 def test_edge_widget_version_1_4_14_bumped_in_manifest_and_html():
     man = json.loads(EDGE_MANIFEST.read_text(encoding="utf-8"))
-    assert man["version"] == "1.4.14"
-    assert "const WIDGET_VERSION = '1.4.14';" in EDGE_HTML.read_text(encoding="utf-8")
+    assert tuple(map(int, man["version"].split("."))) >= (1, 4, 14)
+    assert f"const WIDGET_VERSION = '{man['version']}';" in EDGE_HTML.read_text(encoding="utf-8")
 
 
 # ── 3. Discord Multi-Backtick Inline Code & Retired-Pill Escape ───────────

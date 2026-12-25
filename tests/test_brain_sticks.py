@@ -101,6 +101,35 @@ def test_audit_failure_never_blocks_the_save(tmp_path, monkeypatch):
     assert lk.load(dotenv)["local"]["model"] == "m2"
 
 
+# ── (2b) an inherited AGENT_MODEL is not authority either ────────────────────
+# Field wound (2026-12-24): `if selected:` set AGENT_MODEL from the ring but
+# never cleared it first, so a slot with no model left the OS environment's
+# value in place — the one boot path that did not fail closed.
+
+def test_inherited_agent_model_does_not_survive_a_slot_without_a_model(tmp_path):
+    from harness import local_keyring as lk
+    dotenv = tmp_path / ".env"
+    lk.save(dotenv, {"anthropic": {"key": SECRET}, "_active": "anthropic"})
+    env = {"AGENT_MODEL": "claude-opus-5-5", "AGENT_PROVIDER": "anthropic"}
+    assert lk.hydrate_startup(dotenv, env) is True
+    assert "AGENT_MODEL" not in env, (
+        "a slot with no model must not inherit a model from the process "
+        "environment: %r" % env.get("AGENT_MODEL"))
+
+
+def test_inherited_agent_model_is_named_when_the_ring_disagrees(tmp_path, caplog):
+    from harness import local_keyring as lk
+    dotenv = tmp_path / ".env"
+    lk.save(dotenv, {"anthropic": {"key": SECRET, "model": "claude-opus-5-6"},
+                     "_active": "anthropic"})
+    env = {"AGENT_MODEL": "claude-opus-5-5"}
+    with caplog.at_level(logging.WARNING):
+        assert lk.hydrate_startup(dotenv, env) is True
+    assert env["AGENT_MODEL"] == "claude-opus-5-6", "the ring stays the boot authority"
+    warned = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert any("inherited" in m and "claude-opus-5-5" in m for m in warned), warned
+
+
 # ── (3) boot names a divergence ──────────────────────────────────────────────
 
 def test_boot_warns_when_ring_and_dotenv_disagree(tmp_path, caplog):

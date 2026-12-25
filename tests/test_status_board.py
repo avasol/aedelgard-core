@@ -123,6 +123,61 @@ def test_next_routine_skips_the_weekend_morning():
     assert sb.rhythm_lines(_sched(), tue_dawn, time(8, 0))[2] == "**🌅 Next routine:** `morning` at 08:00 (in 0h 30m)"
 
 
+def test_next_routine_respects_routine_switches():
+    wed_eve = datetime(2026, 10, 14, 19, 34, tzinfo=CET)
+    no_goodnight = _sched(routines={"morning": True, "goodnight": False})
+    assert sb.rhythm_lines(no_goodnight, wed_eve, time(8, 0))[2] == (
+        "**🌅 Next routine:** `morning` at 08:00 (in 12h 26m)"
+    )
+
+    fri_aft = datetime(2026, 10, 16, 16, 30, tzinfo=CET)       # Friday after morning
+    assert sb.rhythm_lines(no_goodnight, fri_aft, time(8, 0))[2] == (
+        "**🌅 Next routine:** `morning` at 08:00 (in 63h 30m)"
+    )
+
+    tue_dawn = datetime(2026, 10, 13, 7, 30, tzinfo=CET)
+    no_morning = _sched(routines={"morning": False, "goodnight": True})
+    assert sb.rhythm_lines(no_morning, tue_dawn, time(8, 0))[2] == (
+        "**🌅 Next routine:** `goodnight` at 21:00 (in 13h 30m)"
+    )
+
+    both_off = _sched(routines={"morning": False, "goodnight": False})
+    assert sb.rhythm_lines(both_off, wed_eve, time(8, 0))[2] == "**🌅 Next routine:** off"
+
+
+def test_api_status_honours_real_scheduler_routine_switch(tmp_path, monkeypatch):
+    from harness import drone_service, routine_switches as rs, scheduler as sch
+    from tower.app import create_tower
+
+    (tmp_path / "config").mkdir()
+    (tmp_path / "memory").mkdir()
+    s = sch.Scheduler(agent=MagicMock(), config_dir=str(tmp_path / "config"),
+                      memory_dir=str(tmp_path / "memory"))
+    a = MagicMock()
+    a.model = "claude-opus-5-5"
+    a.provider = SimpleNamespace(name="anthropic", _last_used=None, _rungs=[], _active=0)
+    a.last_usage, a.usage_totals = {}, {}
+    monkeypatch.setattr(drone_service, "state", lambda: _st(selected=None))
+    app = create_tower(agent=a, scheduler=s)
+    app.config["TESTING"] = True
+    c = app.test_client()
+
+    rs.save(tmp_path, "goodnight", False)
+    rep_no_gn = c.get("/api/status").get_json()["report"]
+    assert "**🌅 Next routine:** `goodnight`" not in rep_no_gn
+    assert "**🌅 Next routine:** `morning`" in rep_no_gn
+
+    rs.save(tmp_path, "goodnight", True)
+    rs.save(tmp_path, "morning", False)
+    rep_no_am = c.get("/api/status").get_json()["report"]
+    assert "**🌅 Next routine:** `morning`" not in rep_no_am
+    assert "**🌅 Next routine:** `goodnight`" in rep_no_am
+
+    rs.save(tmp_path, "goodnight", False)
+    rep_both_off = c.get("/api/status").get_json()["report"]
+    assert "**🌅 Next routine:** off" in rep_both_off
+
+
 # ── supporting changes ─────────────────────────────────────────────────────
 
 def test_scheduler_status_carries_topics(tmp_path, monkeypatch):

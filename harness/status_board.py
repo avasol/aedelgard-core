@@ -75,13 +75,35 @@ def _next_tick(started_at, interval_min: int, now: datetime):
     return datetime.fromtimestamp(float(started_at) + k * interval, now.tzinfo)
 
 
-def _next_routine(now: datetime, morning: time):
-    """The sooner of morning (Mon-Fri) and goodnight (21:00 daily) after now."""
+def _routine_enabled(routines, name: str) -> bool:
+    """True unless ``routines[name]`` is an explicit bool False.
+
+    Mirrors harness/routine_switches.py: a missing file, a non-dict, a missing
+    key or a non-bool value all mean the routine is on.
+    """
+    if not isinstance(routines, dict):
+        return True
+    value = routines.get(name, True)
+    return value if isinstance(value, bool) else True
+
+
+def _next_routine(now: datetime, morning: time, routines=None):
+    """The sooner enabled routine — morning (Mon-Fri) or goodnight (21:00) — after now.
+
+    ``routines`` is the switch map from routine_switches.load(); routines whose
+    switch is off are not candidates, and both off renders as "off".
+    """
     goodnight = time(21, 0)
+    enabled = {label: _routine_enabled(routines, label)
+               for label in ("morning", "goodnight")}
+    if not any(enabled.values()):
+        return "**🌅 Next routine:** off"
     best = None
     for offset in range(0, 8):
         day = now.date() + timedelta(days=offset)
         for label, when in (("morning", morning), ("goodnight", goodnight)):
+            if not enabled[label]:
+                continue
             if label == "morning" and day.weekday() >= _WEEKDAYS:
                 continue
             target = datetime.combine(day, when).replace(tzinfo=now.tzinfo)
@@ -119,7 +141,7 @@ def rhythm_lines(sched, now: datetime, morning: time) -> list[str]:
     else:
         hb = "**💓 Heartbeat:** off"
 
-    routine = _next_routine(now, morning)
+    routine = _next_routine(now, morning, sched.get("routines"))
     lines = [wake, hb]
     if routine is not None:
         lines.append(routine)
