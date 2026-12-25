@@ -1,12 +1,13 @@
 {
- "version": "1.30.16-mind",
- "name": "Discord DM typing reliability & omnichannel PR-watch status",
- "codename": "Discord DM typing reliability & omnichannel PR-watch status",
- "date": "2026-12-24",
- "summary": "Discord owner-DM turns now keep their live typing indicator without dropping on unified 'tower' journal keys, and watched GitHub or Azure DevOps pull requests with running checks surface as 'Watching 1 PR' / 'Watching N PRs' across Discord presence, reply chips, and Tower Chat.",
+ "version": "1.30.17-mind",
+ "name": "Boot model truth, honest routine lines, and a steady Edge panel",
+ "codename": "Boot model truth, honest routine lines, and a steady Edge panel",
+ "date": "2026-12-25",
+ "summary": "A model set only in the environment no longer survives startup when the active provider has no model chosen, the Next routine line stops naming routines you have switched off, and the Edge widget panel no longer blinks while a turn runs.",
  "lines": [
-  "Discord owner-DM typing lease resolution: unified owner-DM turns keyed under 'tower' now resolve to the active owner surface DM conversation id (falling back to the bound DM channel) before reaching Discord's worker lease (#140).",
-  "Zero-network in-flight PR watch counter: pr_life tracks watched GitHub and Azure DevOps pull requests with running checks or newly watched snapshots while dormant or ended PRs count as zero, folding check completions immediately inside wake polls (#140).",
-  "Omnichannel PR-watch status parity: whose_move, Discord bot presence (repo-slug-free), reply chips, /api/activity, and Tower Chat's status bar and hover pills now display 'Watching 1 PR' / 'Watching N PRs' while checks are in flight (#140)."
+  "Boot model selection: hydrate_startup now clears any inherited AGENT_MODEL before reading the keyring, so a value left in the environment or .env can no longer take effect when the active provider's slot holds no model; a disagreement between the two is named in a warning (#143).",
+  "Note for operators: a model set ONLY in .env is therefore ignored when the provider's slot has no model — the provider's default is used instead, with a log line as the only notice (#143).",
+  "Next routine line: switched-off routines are no longer advertised in the status board's Next line, so a routine you have disabled does not appear as if it were scheduled (#142).",
+  "Edge widget 1.4.15: the panel no longer blinks while a turn is running (#141)."
  ]
 }

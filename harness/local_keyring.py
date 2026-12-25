@@ -149,12 +149,22 @@ def hydrate_startup(dotenv_path, env) -> bool:
     from harness.keyring import hydrate_process_env, active_brain, env_get
     for name in ('ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'OPENAI_API_KEY'):
         env.pop(name, None)
+    # A copy of the brain in the process environment is the same contamination
+    # as one on disk: pop it before the ring speaks, so a slot with no model
+    # leaves nothing behind to inherit.
+    inherited_model = env.pop('AGENT_MODEL', None)
     env['AGENT_PROVIDER'] = 'unconfigured'
     try:
         data = load(dotenv_path)
         if active_brain(data):
             hydrate_process_env(data, env)
             slot = active_brain(data)
+            ring_model = data.get(slot, {}).get("model")
+            if inherited_model and inherited_model.strip() \
+                    and inherited_model.strip() != ring_model:
+                log.warning(
+                    "AGENT_MODEL inherited from the environment: %r; the ring "
+                    "says %r. The ring wins at boot", inherited_model, ring_model)
             dotenv_provider = env_get(dotenv_path, "AGENT_PROVIDER")
             if dotenv_provider and dotenv_provider.strip().lower() != slot.strip().lower():
                 log.warning(
