@@ -777,7 +777,14 @@ async def mine_batch_dir(
     refused = mine_guard.preflight(Path(batch_dir))
     if refused is not None:
         LAST_MINE_DIAGNOSIS = refused
-        log.error(f"Palace mine REFUSED for {Path(batch_dir)}: {refused.human()}")
+        # A refusal was forgotten here: never queued (the sweeper only retries
+        # queued batches), never mined. Queue QUARANTINED — visible in `doctor`,
+        # never auto-retried, because a refused batch stays refused.
+        mine_guard.enqueue_failure(_archive_root(), Path(batch_dir), refused,
+                                   agent=agent, wing=wing or "",
+                                   mode=mode, extract=extract, quarantined=True)
+        log.error(f"Palace mine REFUSED for {Path(batch_dir)}: {refused.human()} "
+                  f"— queued QUARANTINED so it stays visible (never auto-retried)")
         return False
     resolved_wing = _resolve_wing(wing, batch_dir=Path(batch_dir))
     args = ["mine", str(batch_dir), "--wing", resolved_wing, "--agent", agent]
@@ -1505,6 +1512,14 @@ async def add_drawer(
 
     if not fast_ok and not await mine_batch_dir(batch_dir, agent="agent-add", wing=wing):
         depth = len(mine_guard.load_queue(_archive_root()))
+        queued = any(str(batch_dir) == e.get("batch_dir")
+                     for e in mine_guard.load_queue(_archive_root()))
+        if not queued:
+            # Nothing queued: "queued for automatic retry" would be a lie here.
+            return (f"[palace add] NOT FILED and NOT queued — {batch_dir} is on disk, "
+                    f"invisible to search, and no retry will pick it up. Cause: "
+                    f"{LAST_MINE_DIAGNOSIS.human() if LAST_MINE_DIAGNOSIS else 'unknown'}. "
+                    f"This needs a human decision, not patience.")
         return mine_guard.deferred_drawer_message(LAST_MINE_DIAGNOSIS, batch_dir, depth)
     # Verify by substance: exit codes lie — confirm the drawer is actually
     # visible to THIS process before claiming immediate recall.

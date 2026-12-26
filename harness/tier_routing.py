@@ -138,6 +138,7 @@ _BEDROCK_PREFIXES = (
 
 _FAMILY_PREFIXES = (
     ("anthropic", ("claude", "anthropic")),
+    ("deepseek", ("deepseek",)),
     ("gemini", ("gemini", "gemma")),
     ("openai", ("gpt", "chatgpt", "codex", "o1", "o3", "o4", "o5", "davinci")),
     ("mistral", ("mistral", "mixtral", "codestral", "magistral", "pixtral")),
@@ -183,6 +184,12 @@ _PROVIDER_FAMILY_ALIASES = {
     "bedrock-nova": "bedrock",
     "aws": "bedrock",
     "mistral": "mistral",
+    # DeepSeek ships its own weights and is served by its own API as well as by
+    # multi-vendor doors (Nebius, Berget). Naming the family lets a
+    # `deepseek`-labelled provider be pinned to a DeepSeek model instead of
+    # falling through the permissive "unknown family" branch.
+    "deepseek": "deepseek",
+    "deepseek-ai": "deepseek",
 }
 
 # Providers that may legitimately serve any vendor: a routing/registry brain, a

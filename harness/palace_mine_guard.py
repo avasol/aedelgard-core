@@ -588,7 +588,8 @@ def queue_path(archive_root: Path) -> Path:
 
 
 def enqueue_failure(archive_root: Path, batch_dir: Path, diag: MineDiagnosis,
-                    *, agent: str, wing: str, mode: Optional[str], extract: Optional[str]) -> int:
+                    *, agent: str, wing: str, mode: Optional[str], extract: Optional[str],
+                    quarantined: bool = False) -> int:
     """Append an unrecovered failure. Returns the queue depth after the append.
     Idempotent per batch_dir: a re-failure updates the existing entry."""
     qp = queue_path(archive_root)
@@ -596,7 +597,9 @@ def enqueue_failure(archive_root: Path, batch_dir: Path, diag: MineDiagnosis,
     entries = [e for e in existing if e.get("batch_dir") != str(batch_dir)]
     failures = 1 + next((e.get("failures", 0) for e in existing
                          if e.get("batch_dir") == str(batch_dir)), 0)
-    quarantined = failures >= QUEUE_MAX_FAILURES
+    # A caller may force quarantine for a batch that must never be auto-retried
+    # (a pre-flight REFUSAL: retrying it would be refused identically).
+    quarantined = quarantined or failures >= QUEUE_MAX_FAILURES
     # First failure: due at the very next sweep (a lock collision usually
     # clears in seconds). From the second on: 10m, 20m, 40m, ... capped.
     backoff = 0 if failures == 1 else min(SWEEP_INTERVAL_SEC * (2 ** (failures - 2)), QUEUE_BACKOFF_CAP_SEC)
