@@ -171,6 +171,11 @@ def brain_vendor(agent) -> str | None:
         label = str(getattr(rungs[0], "label", "") or "")
         return label.split(":", 1)[0].strip().lower() or None
     name = getattr(provider, "name", None)
+    if not name and isinstance(provider, str):
+        # A plain provider name is a supported shape everywhere else in the
+        # router (`provider_accepts_model` takes one), so it must not read as
+        # "no vendor" here — that silently emptied the offered model list.
+        name = provider
     return str(name).strip().lower() if name else None
 
 
@@ -183,6 +188,12 @@ def model_options(agent, data_root) -> tuple[list, str | None]:
     if not isinstance(raw, dict):
         return [], None
     family = tier_routing._provider_family(brain_vendor(agent))
+    # A multi-vendor door (Nebius, Berget, an aggregator) has no model family:
+    # its catalogue rows name it in `provider` and nothing else can tell which
+    # models it serves. Treating "no family" as "no models" offered an empty
+    # list for the primary brain, so no channel could ever be pointed at a
+    # model the brain demonstrably runs.
+    vendor = brain_vendor(agent)
     provider = getattr(agent, "provider", None)
     seen, out = set(), []
     for m in raw.get("models") if isinstance(raw.get("models"), list) else []:
@@ -190,9 +201,12 @@ def model_options(agent, data_root) -> tuple[list, str | None]:
         cost = m.get("cost") if isinstance(m, dict) else None
         if not isinstance(mid, str) or not isinstance(cost, dict) or mid in seen:
             continue
-        if m.get("chat", True) is False or family is None:
+        if m.get("chat", True) is False:
             continue
-        if tier_routing._provider_family(m.get("provider")) != family:
+        if family is None:
+            if not vendor or str(m.get("provider") or "").strip().lower() != vendor:
+                continue
+        elif tier_routing._provider_family(m.get("provider")) != family:
             continue
         if not tier_routing.primary_accepts_model(provider, mid):
             continue

@@ -1,13 +1,13 @@
 {
- "version": "1.30.17-mind",
- "name": "Boot model truth, honest routine lines, and a steady Edge panel",
- "codename": "Boot model truth, honest routine lines, and a steady Edge panel",
- "date": "2026-12-25",
- "summary": "A model set only in the environment no longer survives startup when the active provider has no model chosen, the Next routine line stops naming routines you have switched off, and the Edge widget panel no longer blinks while a turn runs.",
+ "version": "1.30.18-mind",
+ "name": "Nebius family routing and a refused batch that never vanishes",
+ "codename": "Nebius family routing and a refused batch that never vanishes",
+ "date": "2026-12-26",
+ "summary": "The brain's own family is now a known family, so the model picker can offer the models the mind actually runs on, and a batch the palace refuses is queued and reported instead of disappearing.",
  "lines": [
-  "Boot model selection: hydrate_startup now clears any inherited AGENT_MODEL before reading the keyring, so a value left in the environment or .env can no longer take effect when the active provider's slot holds no model; a disagreement between the two is named in a warning (#143).",
-  "Note for operators: a model set ONLY in .env is therefore ignored when the provider's slot has no model — the provider's default is used instead, with a log line as the only notice (#143).",
-  "Next routine line: switched-off routines are no longer advertised in the status board's Next line, so a routine you have disabled does not appear as if it were scheduled (#142).",
-  "Edge widget 1.4.15: the panel no longer blinks while a turn is running (#141)."
+  "Model routing: DeepSeek is now a known model family, with nebius and deepseek-ai mapped to it; a multi-vendor door offers rows for the brain's own provider instead of none (#145).",
+  "Model routing: a provider given as a plain string no longer reads as 'no vendor', so its models are matched instead of silently accepted or silently dropped (#145).",
+  "Unchanged by design: custom and ollama endpoints stay permissive and may be pointed at any catalogue model (#145).",
+  "Memory palace: a batch refused before it was enqueued is now queued quarantined and reported, so a refused write is visible rather than lost (#144)."
  ]
 }
