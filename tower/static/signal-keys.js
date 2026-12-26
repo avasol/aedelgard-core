@@ -457,7 +457,7 @@
       var note = h("div", "kc-note"); wrap.appendChild(note);
       function labelled(text, input) { var l = h("label", "", text); l.appendChild(input); form.appendChild(l); return input; }
       var door = labelled("How GitHub reaches the mind", h("select"));
-      [["off", "Off"], ["poll", "Ask GitHub every 5 minutes (works behind a home router)"],
+      [["off", "Off"], ["poll", "Ask GitHub every minute (works behind a home router)"],
        ["webhook", "GitHub calls this Tower (needs a public address)"]].forEach(function (o) {
         var op = h("option", "", o[1]); op.value = o[0]; door.appendChild(op);
       });
@@ -487,7 +487,7 @@
         var spent = "$" + Number(st.spent_usd || 0).toFixed(2) + " of $" + Number(st.cap_usd || 0).toFixed(2) + " spent this month";
         var w = st.watching || { prs: [], repos: [] }, n = w.prs.length + w.repos.length;
         state.textContent = st.ready
-          ? "On, " + (st.door === "poll" ? "asking GitHub every 5 minutes" : "GitHub calls this Tower") + ". " + spent +
+          ? "On, " + (st.door === "poll" ? "asking GitHub every minute" : "GitHub calls this Tower") + ". " + spent +
             ". Watching " + (n ? n + (n === 1 ? " thing" : " things") : "nothing yet") + ". What wakes the mind is set in Routines."
           : (st.door === "off" ? "Off. Comments, reviews, checks, merges and releases on what the mind watches can wake it, inside a monthly cap. Merging stays yours unless you allow it in Routines."
              : "Not on yet: " + (st.cap_usd == null ? "it needs a monthly cap." : st.door === "poll" ? "it needs a GitHub account above." : "it needs a webhook secret."));
@@ -526,7 +526,7 @@
       var note = h("div", "kc-note"); wrap.appendChild(note);
       function labelled(text, input) { var l = h("label", "", text); l.appendChild(input); form.appendChild(l); return input; }
       var door = labelled("How Azure DevOps reaches the mind", h("select"));
-      [["off", "Off"], ["poll", "Ask Azure DevOps every 5 minutes (works behind a home router)"],
+      [["off", "Off"], ["poll", "Ask Azure DevOps every minute (works behind a home router)"],
        ["webhook", "Azure DevOps calls this Tower (needs a public HTTPS address)"]].forEach(function (o) {
         var op = h("option", "", o[1]); op.value = o[0]; door.appendChild(op);
       });
@@ -557,7 +557,7 @@
         var spent = "$" + Number(st.spent_usd || 0).toFixed(2) + " of $" + Number(st.cap_usd || 0).toFixed(2) + " spent this month";
         var w = st.watching || { prs: [], repos: [], pipelines: [] }, n = w.prs.length + w.repos.length + w.pipelines.length;
         state.textContent = st.ready
-          ? "On, " + (st.door === "poll" ? "asking Azure DevOps every 5 minutes" : "Azure DevOps calls this Tower") + ". " + spent +
+          ? "On, " + (st.door === "poll" ? "asking Azure DevOps every minute" : "Azure DevOps calls this Tower") + ". " + spent +
             ". Watching " + (n ? n + (n === 1 ? " thing" : " things") : "nothing yet") + ". What wakes the mind is set in Routines."
           : (st.door === "off" ? "Off. Comments, votes, builds and completions on pull requests the mind watches, new pull requests in its repositories and finished pipeline runs can wake it, inside a monthly cap. Completing a pull request stays yours unless you allow it in Routines."
              : "Not on yet: " + (st.cap_usd == null ? "it needs a monthly cap." : st.door === "poll" ? "it needs a personal access token." : "it needs a webhook password."));

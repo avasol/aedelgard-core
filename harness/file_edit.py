@@ -182,7 +182,7 @@ def _write_file_sync(path: str, content: str) -> str:
         if threat_msg:
             return f"[BLOCKED] Skill write refused: {threat_msg}"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(content, encoding="utf-8")
+    p.write_text(content, encoding="utf-8", newline="\n")
     if _su.is_tracked_skill_file(p):
         try:
             _su.record_skill_patch(p.parent, p.stem)

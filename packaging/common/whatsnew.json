@@ -1,13 +1,13 @@
 {
- "version": "1.30.18-mind",
- "name": "Nebius family routing and a refused batch that never vanishes",
- "codename": "Nebius family routing and a refused batch that never vanishes",
+ "version": "1.30.19-mind",
+ "name": "Scar integrity, guided review, and Windows backslash protection",
+ "codename": "Scar integrity, guided review, and Windows backslash protection",
  "date": "2026-12-26",
- "summary": "The brain's own family is now a known family, so the model picker can offer the models the mind actually runs on, and a batch the palace refuses is queued and reported instead of disappearing.",
+ "summary": "Scars can no longer be lost, truncated, or duplicated in the prompt, wait cleanly for guided review with command-aware predicates, PR wakes poll politely every minute, write_file preserves line endings, and Windows backslash paths are protected.",
  "lines": [
-  "Model routing: DeepSeek is now a known model family, with nebius and deepseek-ai mapped to it; a multi-vendor door offers rows for the brain's own provider instead of none (#145).",
-  "Model routing: a provider given as a plain string no longer reads as 'no vendor', so its models are matched instead of silently accepted or silently dropped (#145).",
-  "Unchanged by design: custom and ollama endpoints stay permissive and may be pointed at any catalogue model (#145).",
-  "Memory palace: a batch refused before it was enqueued is now queued quarantined and reported, so a refused write is visible rather than lost (#144)."
+  "Scars: atomic writes and integrity checks prevent scars from being lost, truncated, or misattributed (#148), and scars ride the stable prompt once instead of twice (#154).",
+  "Scars: pending scars wait for review with a guided path to a remedy (#150), scar predicates can inspect the command text (#149), and auto-graft failure names the real command (#147).",
+  "PR & wake watches: finished PRs leave the strip after an hour, and wake checks poll every minute politely with conditional requests (#153).",
+  "Tools & Windows safety: write_file preserves the line endings it is given (#152), and keys, config, and imported media are protected behind Windows backslash paths (#151)."
  ]
 }

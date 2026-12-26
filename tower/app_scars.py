@@ -12,7 +12,11 @@ log = logging.getLogger("aedelgard.tower")
 
 
 def register_scars(app, _data_root=None):
-    """Scars: list, ladder, moments, actions and the page."""
+    """Scars: list, ladder, moments, review, actions and the page."""
+    if _data_root is not None:
+        from tower.scar_review_routes import register_scar_review
+        register_scar_review(app, _data_root)
+
     @app.route("/api/scars")
     def api_scars():
         """THE BLESSING: scars (gates earned by failure) + the skill drafts
@@ -100,6 +104,17 @@ def register_scars(app, _data_root=None):
             return jsonify({"error": "the ladder is read-only: GET only"}), 405
         return jsonify(_scar_ladder())
 
+    def _judged_by_blessing(scar):
+        """Blessing a scar's skill is a verdict on the scar, when a person gave it."""
+        from tower.keychain_routes import approval_token_valid
+        if _data_root is None or not approval_token_valid(app):
+            return
+        try:
+            from harness import scar_review
+            scar_review.record(_data_root(), scar["id"], "skill", scar["text"], by="the human, via Tower > Scars")
+        except Exception as e:
+            log.debug("verdict after a blessing not kept: %s", e)
+
     @app.route("/api/scars/<action>", methods=["POST"])
     def api_scars_action(action):
         """Bless (DRAFT_x.md -> x.md) or dismiss (-> skills/_dismissed/) a
@@ -110,7 +125,10 @@ def register_scars(app, _data_root=None):
         data = request.get_json(force=True, silent=True) or {}
         slug = (data.get("slug") or "").strip()
         if action == "bless":
+            judged = next((d["scar"] for d in graft.list_drafts() if d["slug"] == slug and d["scar"]), None)
             msg = graft.bless(slug, by="the human, via Tower > Scars")
+            if judged and not msg.startswith("FAILED"):
+                _judged_by_blessing(judged)
         else:
             msg = graft.dismiss(slug, by="the human, via Tower > Scars",
                                 reason=(data.get("reason") or "").strip()[:200])

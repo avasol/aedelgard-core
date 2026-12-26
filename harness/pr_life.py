@@ -10,8 +10,8 @@ folded by ``fold``:
 
     hear   a signed webhook delivery, the moment GitHub sends it
     look   the REST API, when there is a token: every LOOK_SEC while a page is
-           open, every POLL_SEC otherwise. Requests carry the last ETag, and an
-           answer of "not modified" does not count against GitHub's rate limit.
+           open, every IDLE_LOOK_SEC otherwise, never while the host has asked
+           us to wait (harness/polite_get.py).
 
 Looking here never wakes the mind: github_wake keeps its own pace and rules.
 
@@ -36,24 +36,23 @@ import logging
 import threading
 import time
 import urllib.error
-import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import github_wake as gw
+from . import github_wake as gw, polite_get
 from .atomic_write import write_text_atomic
 
 log = logging.getLogger("aedelgard.pr_life")
 
 LOOK_SEC = 20.0           # while a page is open
+IDLE_LOOK_SEC = 300.0     # while none is
 LOOKED_FOR = 60.0         # a page counts as open this long after it last asked
 FRESH_WATCH_SEC = 600     # a PR watched this recently may have checks we have not seen yet
-KEEP_ENDED_H = 24         # a merged or closed PR stays on the page this long
+KEEP_ENDED_MIN = 60       # a merged or closed PR stays on the page this long
 SHOWN_ENTRIES = 60        # newest entries sent to the page; the file keeps them all
 ENDED = ("merged", "closed")
 
 _LOCK = threading.Lock()
-_ETAGS: dict = {}         # url -> (etag, answer)
 _asked = float("-inf")    # time.monotonic() when a page last asked for the board
 
 
@@ -245,32 +244,13 @@ def hear(event: str, payload: dict, root=None) -> None:
         fold(key, comments=[("comment", payload.get("comment") or {})], root=root)
 
 
-def _get(url: str):
-    """GET with the last ETag; "not modified" gives back the answer we have."""
-    etag, answer = _ETAGS.get(url, ("", None))
-    headers = {"Authorization": f"Bearer {gw.token()}", "Accept": "application/vnd.github+json",
-               "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "aedelgard-body"}
-    if etag:
-        headers["If-None-Match"] = etag
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as resp:
-            answer = json.loads(resp.read().decode("utf-8"))
-            if len(_ETAGS) > 500:
-                _ETAGS.clear()
-            _ETAGS[url] = (resp.headers.get("ETag") or "", answer)
-    except urllib.error.HTTPError as e:
-        if e.code != 304:
-            raise
-    return answer
-
-
 def _newest(row, prefix: str) -> str:
     """When the newest comment we hold was written, so the next look starts there."""
     at = [e.get("at") or "" for e in (row or {}).get("entries", []) if str(e.get("id")).startswith(prefix + ":")]
     return f"&since={max(at)}" if at else ""
 
 
-def look(get=_get, root=None) -> None:
+def look(get=gw._get, root=None) -> None:
     """Ask GitHub about every watched PR, and once more about one that just left
     the watch because it ended."""
     watched = gw.read_state(root)["prs"]
@@ -290,6 +270,7 @@ def look(get=_get, root=None) -> None:
         except Exception as e:  # noqa: BLE001 - one PR's failure never stops the rest
             log.warning(f"PR life: look at {key} failed: {e}")
             _say_error(key, f"GitHub answered {e.code}" if isinstance(e, urllib.error.HTTPError)
+                       else "GitHub asked us to slow down" if isinstance(e, polite_get.Paused)
                        else "GitHub could not be reached", root)
 
 
@@ -311,17 +292,18 @@ def drop(key: str, root=None, dropped=True) -> None:
 
 
 async def loop(max_ticks=None):
-    """Look every LOOK_SEC while a page is open, every POLL_SEC otherwise."""
-    ticks, since = 0, gw.POLL_SEC
+    """Look every LOOK_SEC while a page is open, every IDLE_LOOK_SEC otherwise."""
+    ticks, since = 0, IDLE_LOOK_SEC
     try:
         while max_ticks is None or ticks < max_ticks:
             ticks += 1
             try:
                 open_page = time.monotonic() - _asked < LOOKED_FOR
-                if open_page or since >= gw.POLL_SEC:
+                if open_page or since >= IDLE_LOOK_SEC:
                     from . import azure_life, azure_wake as aw
-                    looks = [f for f, on in ((look, gw.ready() and gw.token()),
-                                             (azure_life.look, aw.ready() and aw.token())) if on]
+                    looks = [f for f, on in ((look, gw.ready() and gw.token() and not polite_get.paused(polite_get.GITHUB)),
+                                             (azure_life.look, aw.ready() and aw.token()
+                                              and not polite_get.paused(polite_get.AZURE))) if on]
                     if looks:
                         since = 0.0
                     for fn in looks:
@@ -397,7 +379,7 @@ def _rows(root=None) -> list:
 
 
 def board(root=None) -> dict:
-    """Every watched PR and those that ended in the last day, for the chat page.
+    """Every watched PR and those that ended in the last hour, for the chat page.
     Asking marks the page as open, which is what makes ``loop`` look often."""
     global _asked
     _asked = time.monotonic()
@@ -407,9 +389,12 @@ def board(root=None) -> dict:
         return {"prs": []}
     watched = (set(gw.read_state(root)["prs"]) if on["github"] else set()) | (
         azure_life.watched(root) if on["azure"] else set())
-    recent = (datetime.now(timezone.utc) - timedelta(hours=KEEP_ENDED_H)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    shown = {r["key"]: r for r in _rows(root) if on[_source(r["key"])] and (
-             r["key"] in watched or (not r.get("dropped") and str(r.get("ended") or "") > recent))}
+    recent = (datetime.now(timezone.utc) - timedelta(minutes=KEEP_ENDED_MIN)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    rows = {r["key"]: r for r in _rows(root) if on[_source(r["key"])]}
+    # ended long ago leaves the page, even if the watch never let go of it
+    watched -= {k for k, r in rows.items() if r["state"] in ENDED and str(r.get("ended") or "") <= recent}
+    shown = {k: r for k, r in rows.items()
+             if k in watched or (not r.get("dropped") and str(r.get("ended") or "") > recent)}
     prs = []
     for key in sorted(set(watched) | set(shown), key=lambda k: (_source(k) != "github", k)):   # GitHub's first
         row = shown.get(key)

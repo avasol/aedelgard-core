@@ -120,7 +120,7 @@ def test_connect_on_keys_then_rule_it_in_routines(body):
     (off, on, rules), errors, _ = _open(client, fn)
     assert errors == []
     assert off.startswith("Off.") and "Merging stays yours" in off
-    assert on.startswith("On, asking GitHub every 5 minutes") and "$0.42 of $5.00" in on
+    assert on.startswith("On, asking GitHub every minute") and "$0.42 of $5.00" in on
     assert "When every check passes on a pull request you watch," in rules
     assert "workflow file" in rules
     saved = gw.settings(root)

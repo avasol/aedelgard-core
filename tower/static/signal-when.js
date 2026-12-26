@@ -64,7 +64,7 @@
     var w = st.watching || {};
     var watched = (w.prs || []).concat(w.repos || [], w.pipelines || []);
     src.appendChild(h("div", "wh-tag",
-      (st.door === "poll" ? "asked every 5 minutes" : S.name + " calls this Tower") + " · $" +
+      (st.door === "poll" ? "asked every minute" : S.name + " calls this Tower") + " · $" +
       Number(st.spent_usd || 0).toFixed(2) + " of $" + Number(st.cap_usd || 0).toFixed(2) + " this month · " +
       (watched.length ? "watching " + watched.join(", ") : "watching nothing yet: the mind watches a pull request after it opens one")));
     (st.rules || []).forEach(function (r) {

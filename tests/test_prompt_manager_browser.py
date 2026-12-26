@@ -245,7 +245,11 @@ def test_the_tool_definitions_are_shown_as_part_of_the_primary_prompt_and_explai
 def test_the_page_stays_still_while_nothing_changes():
     # Timers run twenty times faster, so 1.5 s here is half a minute of the page's polling.
     fast = "const _si=window.setInterval;window.setInterval=(f,ms,...a)=>_si(f,Math.max(1,ms/20),...a);"
+    # The page draws once more when its first inspector answer arrives; count from after that.
+    fast += ("const _j=Response.prototype.json;Response.prototype.json=function(){return _j.call(this).then(v=>{"
+             "if(this.url.endsWith('/api/next-ui/inspector'))setTimeout(()=>{window.__opened=true;});return v;});};")
     def fn(page):
+        page.wait_for_function("window.__opened")
         page.evaluate("window.__redraws=0;new MutationObserver(()=>window.__redraws++)"
                       ".observe(document.getElementById('promptManager'),{childList:true})")
         page.wait_for_timeout(1500)

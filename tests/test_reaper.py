@@ -117,7 +117,12 @@ def test_symlinked_venv_is_never_followed(tmp_path):
     root = _root(tmp_path)
     target = _venv(tmp_path / "elsewhere", "ffffffffffffffff", tmp_path / "gone")
     (root / "venvs").mkdir(parents=True)
-    os.symlink(target, root / "venvs" / "ffffffffffffffff")
+    link = root / "venvs" / "ffffffffffffffff"
+    if os.name == "nt":                      # a symlink needs a privilege there; a junction does not
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        os.symlink(target, link)
     assert reaper.plan(root, now=NOW) == []
 
 

@@ -56,7 +56,7 @@ def plan(data_root: Path, now: float | None = None, job_age_days: int = JOB_AGE_
     venvs_dir = data_root / "venvs"
     if venvs_dir.is_dir():
         for child in venvs_dir.iterdir():
-            if child.is_symlink():
+            if child.is_symlink() or os.path.isjunction(child):
                 continue
             if not _VENV_DIGEST_RE.match(child.name):
                 continue
@@ -87,7 +87,7 @@ def plan(data_root: Path, now: float | None = None, job_age_days: int = JOB_AGE_
     running_dir = data_root / "drone" / "running"
     if jobs_dir.is_dir():
         for child in jobs_dir.iterdir():
-            if child.is_symlink():
+            if child.is_symlink() or os.path.isjunction(child):
                 continue
             if not _JOB_ID_RE.match(child.name):
                 continue

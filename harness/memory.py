@@ -134,8 +134,9 @@ class MemoryManager:
         # CODING_PRINCIPLES.md: the retired principle schools' legacy file
         # (schools removed 2026-12-18) — never woven.
         # BODY.md rides in Body truths (its own layer), never here as well.
+        # SCARS.md rides in Scar Tissue (its own layer), never here as well.
         excluded = set(CORE_IDENTITY_FILES) | {LONG_TERM_MEMORY_FILE, CORE_FILE, "BODY.md",
-                                               "CODING_PRINCIPLES.md"}
+                                               "CODING_PRINCIPLES.md", "SCARS.md"}
 
         manifest = self._context_scope_manifest()
         active = self._active_compass_slug()

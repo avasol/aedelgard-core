@@ -93,7 +93,7 @@ class _FallbackMissionStore:
 # Prompt Studio fallback — 11 layers (SPEC D1, less the root line)
 PROMPT_LAYERS = [
     {"order": 1, "id": "constitution", "title": "Constitution", "required": True, "locked": True, "cache_block": "stable", "source": "harness/constitution.py"},
-    {"order": 2, "id": "scars", "title": "Scars", "required": False, "locked": False, "cache_block": "stable", "source": "config/scars.json"},
+    {"order": 2, "id": "scars", "title": "Scars", "required": False, "locked": False, "cache_block": "stable", "source": "config/SCARS.md"},
     {"order": 3, "id": "soul", "title": "Persona", "required": False, "locked": False, "cache_block": "stable", "source": "config/SOUL.md"},
     {"order": 4, "id": "extensions", "title": "Extensions", "required": False, "locked": False, "cache_block": "stable", "source": "extensions/"},
     {"order": 5, "id": "memory", "title": "Long-term memory", "required": False, "locked": False, "cache_block": "stable", "source": "config/MEMORY.md"},

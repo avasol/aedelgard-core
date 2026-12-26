@@ -24,7 +24,7 @@ Two doors bring events in; pick one (AEDELGARD_GITHUB_WAKE or the Keys page):
              X-Hub-Signature-256 made with the webhook secret
              (GITHUB_WEBHOOK_SECRET, or the ring's github_webhook). Needs a Tower
              GitHub can reach (a body on a public host, such as an EC2 box).
-    poll     For a body behind NAT (a laptop): every few minutes the body asks
+    poll     For a body behind NAT (a laptop): every minute the body asks
              the GitHub REST API about each watched PR and repo with
              GITHUB_TOKEN (or GH_TOKEN, or the ring's GitHub account). No model
              call, no public port.
@@ -57,16 +57,17 @@ import os
 import re
 import threading
 import time
-import urllib.request
 from datetime import date, datetime, timezone
 from pathlib import Path
+
+from . import polite_get
 
 log = logging.getLogger("aedelgard.github_wake")
 
 CHANNEL = "github"
 OWN_MARK = "<!-- aedelgard -->"
 DRAIN_SEC = 20.0          # events that land within this window become one wake
-POLL_SEC = 300.0          # poll door: how often each watched PR is asked about
+POLL_SEC = 60.0           # poll door: how often each watched PR is asked about
 EXCERPT = 1500            # characters of a comment or review shown to the mind
 SEEN_MAX = 2000
 FAILED = frozenset({"failure", "timed_out", "cancelled", "action_required", "startup_failure"})
@@ -480,11 +481,9 @@ def verify(body: bytes, signature: str) -> bool:
 # ── the poll door ───────────────────────────────────────────────────────────
 
 def _get(url: str):
-    req = urllib.request.Request(url, headers={
+    return polite_get.get_json(url, {
         "Authorization": f"Bearer {token()}", "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "aedelgard-body"})
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        return json.loads(resp.read().decode("utf-8"))
 
 
 def poll_once(get=_get, root=None) -> tuple[list, list]:
@@ -617,13 +616,14 @@ async def drain(scheduler, root=None) -> str:
 
 
 async def loop(scheduler, max_ticks=None):
-    """Drain the queue every DRAIN_SEC; on the poll door, ask GitHub every POLL_SEC."""
+    """Drain the queue every DRAIN_SEC; on the poll door, ask GitHub every POLL_SEC,
+    unless it asked us to wait (harness/polite_get.py)."""
     ticks, since_poll = 0, POLL_SEC
     try:
         while max_ticks is None or ticks < max_ticks:
             ticks += 1
             try:
-                if ready() and mode() == "poll" and since_poll >= POLL_SEC:
+                if ready() and mode() == "poll" and since_poll >= POLL_SEC and not polite_get.paused(polite_get.GITHUB):
                     since_poll = 0.0
                     events, closed = await asyncio.get_running_loop().run_in_executor(None, poll_once)
                     offer(events, closed)

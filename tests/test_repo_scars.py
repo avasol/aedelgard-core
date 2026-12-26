@@ -131,6 +131,9 @@ def test_scars_for_drone_merges_mind_and_repo_scars_deduped(tmp_path):
 
 
 def test_drone_dispatch_inherits_repo_scars_into_brief_avoid(setup, tmp_path, monkeypatch):
+    if sys.platform == "win32":     # the shared fixture's stand-in runtime is a shell script
+        from harness import runtime
+        monkeypatch.setattr(runtime, "interpreter", lambda *a, **k: sys.executable)
     data, _ = setup()
     ds.qualify(trial=False)
     monkeypatch.delenv("AEDELGARD_DRONE_SCARS", raising=False)

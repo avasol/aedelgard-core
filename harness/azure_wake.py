@@ -29,7 +29,7 @@ Two doors; pick one (AEDELGARD_AZURE_WAKE or the Keys page):
              secret instead (any user name, the secret as the password):
              AZURE_DEVOPS_WEBHOOK_SECRET, or the ring's azure_webhook. Needs a
              Tower Azure can reach, over HTTPS.
-    poll     For a body behind NAT: every few minutes the body asks the Azure
+    poll     For a body behind NAT: every minute the body asks the Azure
              DevOps REST API about each watched item with a personal access
              token (AZURE_DEVOPS_PAT, AZURE_DEVOPS_EXT_PAT, or the ring's
              azure_devops). No model call, no public port.
@@ -60,10 +60,10 @@ import re
 import threading
 import time
 import urllib.parse
-import urllib.request
 from datetime import date
 from pathlib import Path
 
+from . import polite_get
 from .github_wake import OWN_MARK, DRAIN_SEC, POLL_SEC, EXCERPT, SEEN_MAX, _money, _now, _ring, dotenv_path
 
 log = logging.getLogger("aedelgard.azure_wake")
@@ -560,10 +560,8 @@ def verify(authorization: str) -> bool:
 
 def _get(url: str):
     auth = base64.b64encode(f":{token()}".encode("utf-8")).decode("ascii")
-    req = urllib.request.Request(url, headers={
+    return polite_get.get_json(url, {
         "Authorization": f"Basic {auth}", "Accept": "application/json", "User-Agent": "aedelgard-body"})
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        return json.loads(resp.read().decode("utf-8"))
 
 
 def _after(stamp, since: str) -> bool:
@@ -730,13 +728,14 @@ async def drain(scheduler, root=None) -> str:
 
 
 async def loop(scheduler, max_ticks=None):
-    """Drain the queue every DRAIN_SEC; on the poll door, ask Azure every POLL_SEC."""
+    """Drain the queue every DRAIN_SEC; on the poll door, ask Azure every POLL_SEC,
+    unless it asked us to wait (harness/polite_get.py)."""
     ticks, since_poll = 0, POLL_SEC
     try:
         while max_ticks is None or ticks < max_ticks:
             ticks += 1
             try:
-                if ready() and mode() == "poll" and since_poll >= POLL_SEC:
+                if ready() and mode() == "poll" and since_poll >= POLL_SEC and not polite_get.paused(polite_get.AZURE):
                     since_poll = 0.0
                     await asyncio.get_running_loop().run_in_executor(None, poll_and_offer)
                 if ready():

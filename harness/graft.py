@@ -167,6 +167,12 @@ def graft(scar_id: str, *, _draft_fn=None) -> str:
                 "(Tower > Scars, or `python -m harness.graft --audit`). "
                 "Waive with AEDELGARD_DRAFT_MAX_AGE_DAYS=0 if you mean to.")
 
+    d = _skills_dir()
+    path = d / f"DRAFT_{_slug(scar['text'])}.md"
+    if path.exists():
+        return (f"REFUSED: {path.stem} already awaits review and may carry edits. "
+                "Bless or dismiss it first (Tower > Scars).")
+
     evidence = _gather_evidence(scar["text"])
     user = _naked_user_prompt(scar, evidence)
 
@@ -177,9 +183,7 @@ def graft(scar_id: str, *, _draft_fn=None) -> str:
     if not body or not body.lstrip().startswith("#"):
         return "FAILED: naked draft came back empty or malformed — nothing written."
 
-    d = _skills_dir()
     d.mkdir(parents=True, exist_ok=True)
-    path = d / f"DRAFT_{_slug(scar['text'])}.md"
     header = (
         f"<!-- GRAFT provenance: scar {scar['id']} ({scar['date']}"
         + (f", corridor: {scar['corridor']}" if scar.get("corridor") else "")

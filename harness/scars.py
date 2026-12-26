@@ -38,6 +38,8 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
+from .atomic_write import write_text_atomic
+
 MAX_SCARS = 12
 BEGIN = "<!-- scars:begin -->"
 END = "<!-- scars:end -->"
@@ -455,9 +457,18 @@ def _collapse_ws(text: str) -> str:
     return _WS_RE.sub(" ", text or "").strip()
 
 
+# "[", "]" and "|" delimit a scar's stamp: left in a corridor name, they would
+# make the line unreadable and the scar invisible.
+_STAMP_SAFE = str.maketrans("[]|", "()/")
+
+
+def _stamp_corridor(name: str | None) -> str:
+    return _collapse_ws(name).translate(_STAMP_SAFE)
+
+
 def _normalize_corridor(name: str | None) -> str:
     """Corridors are navigational names: case-insensitive, '_' == '-'."""
-    return (name or "").strip().lower().replace("_", "-")
+    return _stamp_corridor(name).lower().replace("_", "-")
 
 
 def sanitize_for_drone(scar: dict, *, max_len: int = 220) -> str:
@@ -783,14 +794,50 @@ _FLAG_TEXT = ("REFUSED: scar text starts with '--'. The CLI takes ONE quoted lin
               "not flags: promote \"Before <trigger> -> <check>. (<incidents>)\"")
 
 
-def promote(text: str) -> str:
-    """Append a scar, stamped with the open corridor. Refuses at cap."""
-    text = (text or "").strip()
+# The highest id ever retired, kept after END. An id names one wound for ever:
+# drafts, skills and predicate fires point at it long after the scar is gone.
+_LAST_ID_RE = re.compile(r"<!-- scars:last S(\d{3}) -->\n?")
+
+
+def _last_id(content: str) -> int:
+    """The highest id in the file, active or retired. 0 when there is none."""
+    nums = [int(s["id"][1:]) for s in _parse_telemetry_scars(content)]
+    nums += [int(n) for n in _LAST_ID_RE.findall(content)]
+    return max(nums, default=0)
+
+
+def _refuse_text(text: str) -> str | None:
+    """Why this (already one-line) text cannot be a scar, or None."""
     if not text:
         return "REFUSED: empty scar text."
     if text.startswith("--"):
         return _FLAG_TEXT
-    scars = list_scars()
+    if BEGIN in text or END in text:
+        return "REFUSED: scar text contains a scars:begin/end marker."
+    return None
+
+
+def _file_has_content() -> bool:
+    """True unless SCARS.md is known to be missing or empty: `_read` answers ''
+    for an unreadable file too, and that one must never be written over."""
+    try:
+        return _scars_path().stat().st_size > 0
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def promote(text: str) -> str:
+    """Append a scar, stamped with the open corridor. Refuses at cap."""
+    text = _collapse_ws(text)
+    refusal = _refuse_text(text)
+    if refusal:
+        return refusal
+    content = _read()
+    if not content and _file_has_content():
+        return f"FAILED: {_scars_path()} could not be read. Nothing written; try again."
+    scars = _parse_scar_text(content)
     if len(scars) >= MAX_SCARS:
         return (
             f"REFUSED: at cap ({MAX_SCARS}/{MAX_SCARS}). The equilibrium law: "
@@ -798,22 +845,20 @@ def promote(text: str) -> str:
             "scarcity is the discipline that keeps the tissue from becoming a "
             "bureaucracy."
         )
-    content = _read()
     if not content:
         _scars_path().parent.mkdir(parents=True, exist_ok=True)
         content = _SEED
     if BEGIN not in content or END not in content:
         return f"FAILED: {_scars_path()} missing scar markers ({BEGIN} / {END})."
-    nums = [int(s["id"][1:]) for s in scars]
-    sid = f"S{(max(nums) + 1 if nums else 1):03d}"
-    corridor = _current_corridor()
+    sid = f"S{_last_id(content) + 1:03d}"
+    corridor = _stamp_corridor(_current_corridor())
     stamp = f"{sid} | promoted {datetime.now().strftime('%Y-%m-%d')}"
     if corridor:
         stamp += f" | corridor: {corridor}"
     line = f"- [{stamp}] {text}"
     head, tail = content.split(END, 1)
     new = head + line + "\n" + END + tail
-    _scars_path().write_text(new, encoding="utf-8")
+    write_text_atomic(_scars_path(), new)
     _append_daily_log(f"SCAR PROMOTED [{sid}]: {text}")
     return (
         f"Promoted {sid} ({len(scars) + 1}/{MAX_SCARS}). It rides the stable "
@@ -829,22 +874,24 @@ def retire(scar_id: str, reason: str = "") -> str:
     """Remove a scar by exact id. The retired text is returned so the mind
     can file it to the palace with history kept (forgetting with a trace)."""
     scar_id = (scar_id or "").strip()
-    scars = list_scars()
+    content = _read()
+    scars = _parse_scar_text(content)
     match = next((s for s in scars if s["id"] == scar_id), None)
     if not match:
         have = ", ".join(s["id"] for s in scars) or "none"
         return f"FAILED: no scar {scar_id!r}. Present: {have}."
-    content = _read()
+    last = _last_id(content)
     kept = []
     for line in content.splitlines():
         m = _LINE_RE.match(line.strip())
         if m and m.group(1) == scar_id:
             continue
         kept.append(line)
-    _scars_path().write_text(
-        "\n".join(kept) + ("\n" if content.endswith("\n") else ""),
-        encoding="utf-8",
-    )
+    new = "\n".join(kept) + ("\n" if content.endswith("\n") else "")
+    head, tail = _LAST_ID_RE.sub("", new).split(END, 1)
+    tail = tail.removeprefix("\n")
+    write_text_atomic(
+        _scars_path(), f"{head}{END}\n<!-- scars:last S{last:03d} -->\n{tail}")
     _append_daily_log(
         f"SCAR RETIRED [{scar_id}] ({reason or 'no reason given'}): {match['text']}"
     )
@@ -858,24 +905,24 @@ def retire(scar_id: str, reason: str = "") -> str:
 def amend(scar_id: str, text: str) -> str:
     """Rewrite a scar's text in place: same id, promoted date and corridor, so
     grafts that point at it stay true. The old text goes to the daily log."""
-    scar_id, text = (scar_id or "").strip(), (text or "").strip()
-    if not text:
-        return "REFUSED: empty scar text."
-    if text.startswith("--"):
-        return _FLAG_TEXT
-    match = next((s for s in list_scars() if s["id"] == scar_id), None)
-    if not match:
-        have = ", ".join(s["id"] for s in list_scars()) or "none"
-        return f"FAILED: no scar {scar_id!r}. Present: {have}."
+    scar_id, text = (scar_id or "").strip(), _collapse_ws(text)
+    refusal = _refuse_text(text)
+    if refusal:
+        return refusal
     content = _read()
+    scars = _parse_scar_text(content)
+    match = next((s for s in scars if s["id"] == scar_id), None)
+    if not match:
+        have = ", ".join(s["id"] for s in scars) or "none"
+        return f"FAILED: no scar {scar_id!r}. Present: {have}."
     lines = []
     for line in content.splitlines():
         m = _LINE_RE.match(line.strip())
         if m and m.group(1) == scar_id:
             line = line[: line.index("] ") + 2] + text
         lines.append(line)
-    _scars_path().write_text(
-        "\n".join(lines) + ("\n" if content.endswith("\n") else ""), encoding="utf-8")
+    write_text_atomic(
+        _scars_path(), "\n".join(lines) + ("\n" if content.endswith("\n") else ""))
     _append_daily_log(f"SCAR AMENDED [{scar_id}]: {match['text']} -> {text}")
     return (f"Amended {scar_id} (id, date and corridor kept). Old text: "
             f"{match['text']!r}. It rides the stable block from the next call.")
@@ -952,7 +999,7 @@ def main(argv: list[str]) -> int:
                 print(_graft.graft(sid))
             except Exception as e:
                 print(f"GRAFT DEFERRED (auto-graft failed: {e}) — "
-                      f"run bin/graft {sid} manually.")
+                      f"run python -m harness.graft {sid} manually.")
         return 0
     if cmd == "retire" and len(argv) >= 2:
         out = retire(argv[1], " ".join(argv[2:]))

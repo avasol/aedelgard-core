@@ -34,7 +34,7 @@ PROMPT_LAYERS = (
         "required": False,
         "locked": False,
         "cache_block": "stable",
-        "source": "config/scars.json",
+        "source": "config/SCARS.md",
     },
     {
         "order": 3,

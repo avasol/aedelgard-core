@@ -7,14 +7,19 @@ zero external browser dependencies.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "tower" / "static" / "signal-economy.js"
 
 
 def _run_economy_js(payload: dict) -> str:
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
     harness = r"""
 const fs = require("fs");
 const scriptPath = process.argv[1];
