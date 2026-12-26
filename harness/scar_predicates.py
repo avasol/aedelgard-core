@@ -15,6 +15,7 @@ Contract (see ``<data_root>/config/scar_predicates.json``)::
          "check_cmd": ["{python}", "-c", "..."],         # exit 0 == pass
          "timeout_s": 5.0,                               # clamped 0.5..60
          "on_error": "allow",                            # timeout/OSError policy
+         "pass_command": false,                          # true: command on stdin
          "enabled": true}
     ]}
 
@@ -29,7 +30,11 @@ Design rules
     ``returncode=None`` — an unverifiable gate is not a passed gate.
   * Every reason goes through ``harness.redact.redact_text``: a check whose
     stderr quotes a key must never echo that key back into the conversation.
-  * ``shell=True`` is never used; the command list is executed verbatim.
+  * ``shell=True`` is never used; the command list is executed verbatim, with
+    ``{python}`` and ``{harness}`` (this package's folder) filled in.
+  * A check sees the command only if it asks (``pass_command: true``), on stdin:
+    an environment variable has a size limit, and a check that cannot start is
+    skipped, so a long command would have passed unseen.
 """
 
 from __future__ import annotations
@@ -251,7 +256,8 @@ def _on_error(row: dict) -> str:
 
 def _build_check_cmd(value: Any) -> list[str]:
     """`check_cmd` as an argv list, with ``{python}`` expanded to this
-    interpreter. A row with no usable command yields ``[]`` (skipped)."""
+    interpreter and ``{harness}`` to this package's folder. A row with no
+    usable command yields ``[]`` (skipped)."""
     if isinstance(value, str):
         value = [value]
     if not isinstance(value, (list, tuple)) or not value:
@@ -260,7 +266,8 @@ def _build_check_cmd(value: Any) -> list[str]:
     for part in value:
         if not isinstance(part, str):
             return []
-        argv.append(part.replace("{python}", sys.executable))
+        argv.append(part.replace("{python}", sys.executable)
+                    .replace("{harness}", str(Path(__file__).resolve().parent)))
     if not argv or not argv[0]:
         return []
     return argv
@@ -332,6 +339,9 @@ def _run_check(row: dict, argv: list[str], command: str,
     label = _label(scar_id, name)
     timeout = _clamp_timeout(row.get("timeout_s", DEFAULT_TIMEOUT_S))
     cwd = _target_dir(command, working_dir, data_root)
+    feed: dict[str, Any] = {}
+    if row.get("pass_command") is True:
+        feed = {"input": command, "encoding": "utf-8", "errors": "replace"}
     started = time.monotonic()
 
     try:
@@ -342,6 +352,7 @@ def _run_check(row: dict, argv: list[str], command: str,
             text=True,
             timeout=timeout,
             check=False,
+            **feed,
         )
     except subprocess.TimeoutExpired:
         elapsed = _elapsed_ms(started)

@@ -27,7 +27,7 @@ import urllib.error
 import urllib.parse
 
 from . import azure_wake as aw
-from . import pr_life
+from . import polite_get, pr_life
 
 log = logging.getLogger("aedelgard.azure_life")
 
@@ -160,4 +160,5 @@ def look(get=None, root=None) -> None:
         except Exception as e:  # noqa: BLE001 - one PR's failure never stops the rest
             log.warning(f"Azure PR life: look at {pr} failed: {e}")
             pr_life._say_error(key, f"Azure DevOps answered {e.code}" if isinstance(e, urllib.error.HTTPError)
+                               else "Azure DevOps asked us to slow down" if isinstance(e, polite_get.Paused)
                                else "Azure DevOps could not be reached", root)

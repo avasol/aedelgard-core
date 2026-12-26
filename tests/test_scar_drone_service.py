@@ -4,12 +4,23 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from harness import drone_service as ds  # noqa: E402
 from harness import scars  # noqa: E402
 from tests.test_drone_service import setup, _proj  # noqa: F401, E402
+
+
+@pytest.fixture(autouse=True)
+def _a_python_on_windows(monkeypatch):
+    """The shared fixture's stand-in runtime is a shell script, so Windows gets
+    the test interpreter itself."""
+    if sys.platform == "win32":
+        from harness import runtime
+        monkeypatch.setattr(runtime, "interpreter", lambda *a, **k: sys.executable)
 
 
 def _latest_brief(data: Path) -> dict:

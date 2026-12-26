@@ -62,7 +62,7 @@ def board(tmp_path, monkeypatch):
     pr_life.fold(b, pull=_pull(42, "Quieter shuttle on long rows", 24, 22), sha="a1b2c3d4", runs=_runs(CHECKS, 21, base=300), whole=True)
     pr_life.fold(b, sha="a1b2c3d4", runs=_runs(CHECKS[:3], 21, 9, base=300))
     pr_life.fold(c, pull=_pull(43, "Mend the selvedge", 130, 118), sha="a1b2c3d4", runs=_runs(CHECKS, 128, 118, base=400), whole=True)
-    pr_life.fold(c, pull=_pull(43, "Mend the selvedge", 130, 60, state="closed", merged_at=_t(60), merged_by={"login": "octo"}))
+    pr_life.fold(c, pull=_pull(43, "Mend the selvedge", 130, 50, state="closed", merged_at=_t(50), merged_by={"login": "octo"}))
     yield tmp_path
     gw.configure(None)
 
@@ -193,3 +193,15 @@ def test_a_title_from_github_is_text_and_a_phone_fits(board):
                              "document.querySelector('.pr-panel').scrollWidth - document.querySelector('.pr-panel').clientWidth]")
     (pwned, images, over), errors, _ = _open(fn, viewport=(390, 844))
     assert errors == [] and pwned is None and images == 0 and over <= 0
+
+
+def test_a_finished_pr_leaves_the_strip_on_its_own(board, monkeypatch):
+    def fn(page):
+        _pulse(page)
+        before = page.locator(".pr-seg b").all_inner_texts()
+        monkeypatch.setattr(pr_life, "KEEP_ENDED_MIN", 45)      # #43 was merged 50 minutes ago
+        _pulse(page)
+        return before, page.locator(".pr-seg b").all_inner_texts()
+    (before, after), errors, _ = _open(fn)
+    assert errors == []
+    assert before == ["loom #41", "loom #42", "loom #43"] and after == ["loom #41", "loom #42"]

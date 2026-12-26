@@ -133,6 +133,7 @@ _RING0_WRAPPERS = frozenset({"eval", "exec", "source", ".", "xargs", "env", "sud
 _RING0_INTERPRETERS = frozenset({"python", "python3", "node", "perl", "ruby", "php"})
 _RING0_INLINE_FLAGS = frozenset({"-c", "-e", "-r", "--eval", "-command", "-encodedcommand", "/c"})
 _BODY_ROOT = Path(__file__).resolve().parent.parent
+_WINDOWS = os.name == "nt"
 
 
 def _ring0_parts(tokens: list[str]) -> list:
@@ -169,13 +170,14 @@ def ring0_reason(command: str, working_dir: Optional[str] = None,
         tokens = shlex.split(cleaned)
     except ValueError:
         return "unverifiable_command"
-    parts = _ring0_parts(tokens)
+    # The split above eats a Windows path's backslashes: read it again with them kept.
+    parts = _ring0_parts(tokens) + (_ring0_parts(_segment_tokens(cleaned)) if _WINDOWS and "\\" in cleaned else [])
     base = Path(working_dir) if working_dir else Path.cwd()
     inner_roots = [_BODY_ROOT / "harness", _BODY_ROOT / "config"]
     outer_roots = [Path.home() / ".ssh"]
     if data_root is not None:
         outer_roots += [Path(data_root) / "config", Path(data_root) / "local-keyring.enc"]
-    unverifiable = False
+    unverifiable = _WINDOWS and bool(re.search(r"%[^%\s]+%", cleaned))
     for i, (part, head) in enumerate(parts):
         low = part.lower()
         leaf = low.replace("\\", "/").rsplit("/", 1)[-1]
@@ -186,7 +188,7 @@ def ring0_reason(command: str, working_dir: Optional[str] = None,
             unverifiable = unverifiable or bool(tail & _RING0_INLINE_FLAGS)
         if any(tok in part for tok in RING0_PROTECTED_TOKENS):
             return "ring0_protected"
-        comps = [c for c in re.split(r"[\\/]+", part) if c]
+        comps = [c for c in re.split(r"[\\/]+", low if _WINDOWS else part) if c]
         if any(c in ("harness", ".ssh") for c in comps):
             return "ring0_protected"
         if part.startswith("-"):

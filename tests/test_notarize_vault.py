@@ -433,7 +433,7 @@ def test_agent_immediately_compacts_notarized_tool_use_body_at_conversation_tip(
         if isinstance(blk, dict) and blk.get("id") == "toolu_wf_svg_1"
     ]
     assert len(wf_blks) == 1
-    assert len(wf_blks[0]["input"]["content"]) < 240
+    assert len(wf_blks[0]["input"]["content"]) < 240 + len(str(svg_path))    # it names the file, however deep
     assert "[SCHEMATIC WRITTEN ->" in wf_blks[0]["input"]["content"]
     assert "thought_signature" not in wf_blks[0]
 

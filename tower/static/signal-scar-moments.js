@@ -1,6 +1,6 @@
 /* SCAR MOMENTS: when a scar happens, the chat shows it.
  *
- * Two moments, both drawn by the harness, never by the mind:
+ * Its life, drawn by the harness, never by the mind:
  *   - A REMEMBRANCE. When a scar's predicate fires on a command (harness/
  *     scar_predicates.py, written to the adjudicator trail), a card tinted
  *     with the livery's red joins the turn's steps: the scar's own words, what
@@ -9,6 +9,9 @@
  *     "scar earned" moment rises in the corner and a card joins the turn. Its
  *     link opens Knowledge > Scars & Grafts on that scar, where the person
  *     blesses or dismisses the skill drafted from it, or asks the mind to retire it.
+ *
+ *   - AMENDED, RETIRED, SKILL DRAFTED. A card in the turn, and no corner moment:
+ *     new words are not a new scar.
  *
  * Fed by GET /api/scars/moments?since= (tower/app_scars.py). It asks after each
  * finished tool in a turn, when the page comes back into view, and every two
@@ -120,7 +123,7 @@
   // ── a remembrance: a scar's check fired on a command ──
   function remembrance(f) {
     var s = known[f.scar_id] || null, id = f.scar_id || "scar";
-    var card = h("div", "scm-mem"); card.dataset.scar = id; card.setAttribute("role", "note");
+    var card = h("div", "scm-mem"); card.dataset.scar = id; card.dataset.event = "fired"; card.setAttribute("role", "note");
     card.setAttribute("aria-label", "Remembered scar " + id);
     card.appendChild(eyebrow("Remembered", s, id));
     card.appendChild(h("div", "scm-text", s ? s.text : (f.name || "A scar's check failed.")));
@@ -135,7 +138,7 @@
 
   // ── a new scar: the moment, and its card in the turn ──
   function earned(s) {
-    var card = h("div", "scm-mem earned"); card.dataset.scar = s.id; card.setAttribute("role", "note");
+    var card = h("div", "scm-mem earned"); card.dataset.scar = s.id; card.dataset.event = "earned"; card.setAttribute("role", "note");
     card.setAttribute("aria-label", "New scar " + s.id);
     card.appendChild(eyebrow("Scar earned", s, s.id));
     card.appendChild(h("div", "scm-text", s.text));
@@ -145,6 +148,17 @@
     addToTurn(card);
     queue.push(s);
     nextToast();
+  }
+
+  // ── what else happens to a scar: its words change, it is retired, a skill is drafted ──
+  function changed(event, label, s, foot, link) {
+    var card = h("div", "scm-mem"); card.dataset.scar = s.id; card.dataset.event = event; card.setAttribute("role", "note");
+    card.setAttribute("aria-label", label + " " + s.id);
+    card.appendChild(eyebrow(label, s, s.id));
+    card.appendChild(h("div", "scm-text", s.text));
+    card.appendChild(h("div", "scm-foot", foot));
+    if (link) card.appendChild(goLink(s.id, link));
+    addToTurn(card);
   }
 
   function nextToast() {
@@ -181,6 +195,7 @@
     var tab = document.querySelector("#triadTabs [data-pillar='knowledge']");
     var door = document.querySelector("#mayaSidebar [data-door='scars']");
     if (!tab || !door) { window.location.href = "/scars"; return; }
+    if (window.AeScars && window.AeScars.want) window.AeScars.want(id);   // the review opens on it too
     tab.click(); door.click();
     var s = known[id], tries = 0;
     (function look() {
@@ -218,19 +233,31 @@
         // key and is trusted, as before.
         if (d.scars_ok === false) return;
         var first = since === null;
+        var before = known, news = false;
         since = d.now || since;
         known = {};
         (d.scars || []).forEach(function (s) { known[s.id] = s; });
         if (seen === null) seen = loadSeen();
         if (seen === null) { seen = (d.scars || []).map(key); saveSeen(); }   // a first visit greets nothing
         else {
+          var words = {};                        // the words this page last knew, by id
+          seen.forEach(function (k) { var i = k.indexOf("|"); words[k.slice(0, i)] = k.slice(i + 1); });
           (d.scars || []).forEach(function (s) {
+            var was = before[s.id];
+            if (was && !was.draft && s.draft) { news = true; changed("drafted", "Skill drafted", s, "It does nothing until you bless it.", "Read the draft"); }
             if (seen.indexOf(key(s)) >= 0) return;
-            seen.push(key(s)); earned(s);
+            seen.push(key(s)); news = true;
+            if (words[s.id] === undefined) earned(s);
+            else changed("amended", "Scar amended", s, "Before: " + words[s.id], "Judge it here");
+          });
+          Object.keys(words).forEach(function (id) {
+            if (known[id]) return;
+            news = true; changed("retired", "Scar retired", { id: id, text: words[id] }, "It no longer rides the replies.");
           });
           seen = seen.filter(function (k) { return (d.scars || []).some(function (s) { return key(s) === k; }); });
           saveSeen();   // a retired scar is forgotten here, so its slot earned again is greeted again
         }
+        if (news && window.AeScars) window.AeScars.refresh();   // the count waiting
         if (first) return;   // fires before this page opened are not this page's turn
         (d.fires || []).forEach(function (f) {
           var k = f.ts + "|" + f.scar_id;

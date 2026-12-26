@@ -239,7 +239,7 @@ def scan_target_repo(target: Path, hashes: set[str]) -> tuple[int, list[str]]:
         scanned += 1
         hit = _has_forbidden(txt, hashes)
         if hit:
-            hits.append(f"{rel} ({hit})")
+            hits.append(f"{rel.as_posix()} ({hit})")
     return scanned, hits
 
 

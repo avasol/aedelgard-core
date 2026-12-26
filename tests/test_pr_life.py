@@ -14,11 +14,10 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from flask import Flask
 
-from harness import github_wake as gw, pr_life
+from harness import github_wake as gw, polite_get, pr_life
 from tower.github_routes import register_github
 
 KEY = "octo/alpha#7"
-API = "https://api.github.com/repos/octo/alpha"
 
 
 def _t(minutes_ago):
@@ -45,7 +44,7 @@ def root(tmp_path, monkeypatch):
     gw.configure(tmp_path)
     gw.save_settings({"door": "poll", "cap_usd": 5})
     gw.watch(KEY)
-    pr_life._ETAGS.clear()
+    polite_get.forget()
     yield tmp_path
     gw.configure(None)
 
@@ -98,6 +97,22 @@ def test_a_life_from_opened_to_merged_is_written_once_and_in_order(root):
     assert len(hub.urls) == asked                               # an ended PR is asked about no more
 
 
+@pytest.mark.parametrize("ending", ["merged", "closed"])
+@pytest.mark.parametrize("still_watched", [False, True])
+def test_an_ended_pr_leaves_the_page_after_an_hour_and_keeps_its_record(root, ending, still_watched):
+    def end(ago):
+        over = {"merged_at": _t(ago)} if ending == "merged" else {}
+        pr_life._path(KEY).unlink(missing_ok=True)
+        pr_life.fold(KEY, pull=_pull(updated=ago, state="closed", closed_at=_t(ago), **over))
+    if not still_watched:
+        gw.offer([], [KEY])
+    end(58)
+    assert [p["key"] for p in pr_life.board()["prs"]] == [KEY]
+    end(62)
+    assert pr_life.board() == {"prs": []}
+    assert pr_life.read(KEY)["state"] in pr_life.ENDED
+
+
 def test_what_arrives_late_never_rewinds_the_state(root):
     pr_life.fold(KEY, pull=_pull(updated=5, sha="bbbbbbb2"))
     pr_life.fold(KEY, pull=_pull(updated=9, sha="aaaaaaa1", draft=True))
@@ -141,25 +156,6 @@ def test_the_next_look_asks_only_for_newer_comments(root):
     assert _kinds() == ["opened", "commented"]
     assert any(f"since={hub.comments[0]['created_at']}" in u for u in hub.urls)
     assert "why?" not in pr_life._path(KEY).read_text(encoding="utf-8")      # the words stay on GitHub
-
-
-def test_not_modified_gives_back_the_answer_we_hold(root, monkeypatch):
-    seen = []
-
-    class Resp:
-        headers = {"ETag": '"v1"'}
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def read(self): return b'{"n": 1}'
-
-    def urlopen(req, timeout):
-        seen.append(req.get_header("If-none-match"))
-        if seen[-1]:
-            raise urllib.error.HTTPError(req.full_url, 304, "Not Modified", {}, None)
-        return Resp()
-    monkeypatch.setattr(pr_life.urllib.request, "urlopen", urlopen)
-    assert pr_life._get(API) == pr_life._get(API) == {"n": 1}
-    assert seen == [None, '"v1"']
 
 
 def test_a_failed_look_says_so_and_keeps_what_was_known(root):
@@ -223,7 +219,7 @@ def test_it_looks_often_only_while_a_page_is_open(root, monkeypatch):
     async def no_wait(_s):
         return None
     monkeypatch.setattr(pr_life.asyncio, "sleep", no_wait)
-    ticks = int(gw.POLL_SEC / pr_life.LOOK_SEC)
+    ticks = int(pr_life.IDLE_LOOK_SEC / pr_life.LOOK_SEC)
     monkeypatch.setattr(pr_life, "_asked", float("-inf"))
     asyncio.run(pr_life.loop(max_ticks=ticks))
     assert len(looks) == 1

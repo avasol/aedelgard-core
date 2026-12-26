@@ -71,7 +71,7 @@ def test_service_hook_deliveries_build_the_record(on):
     assert [e["kind"] for e in row["entries"]] == ["opened", "check failed", "commented", "approved"]
     assert row["checks"] == {"passed": 0, "failed": 1, "running": 0} and row["broken"] == 0
     azure_life.hear(dict(BASE, eventType="git.pullrequest.updated",
-                         resource=_pull("completed", closedDate="2026-12-23T11:00:00Z", closedBy={"displayName": "Cy"})))
+                         resource=_pull("completed", closedDate=pr_life.gw._now(), closedBy={"displayName": "Cy"})))
     row = _row(on)
     assert row["state"] == "merged" and row["entries"][-1]["by"] == "Cy"
 

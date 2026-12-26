@@ -194,7 +194,7 @@ def _check_media_registry(files) -> None:
     Only records whose file is present in the export are checked; a record for
     an absent file is fine. Tombstones and malformed lines are skipped.
     """
-    by_rel = {str(rel): data for rel, data in files}
+    by_rel = {rel.as_posix(): data for rel, data in files}
     blob = by_rel.get("memory/media/registry.jsonl")
     if blob is None:
         return

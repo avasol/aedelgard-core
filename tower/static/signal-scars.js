@@ -7,9 +7,16 @@
  * twice), and every standing scar. Only the mind promotes or retires a scar, by
  * doctrine; "Ask the mind" puts the question in the chat for it to judge.
  *
+ * THE REVIEW stands first: what waits on the person (GET /api/scars/review), one
+ * at a time, with why it waits, what the body suggests, and the ways to answer.
+ * Keep is recorded; Draft a skill asks the model once and puts the draft up for
+ * a blessing right there; a check, a sharper rule or a retirement is the mind's
+ * to do, so the request joins the chat box and the review goes on.
+ *
  * A count of drafts waiting rides the Knowledge tab and the Scars door, so a
- * blessing is never missed. Fed by GET /api/scars and /api/scars/ladder; acts
- * through POST /api/scars/bless|dismiss. A signal script: one IIFE, no
+ * blessing is never missed; the bar's chip (signal-scar-review.js) counts the
+ * whole review. Fed by GET /api/scars, /ladder and /review; acts through POST
+ * /api/scars/bless|dismiss|draft|review. A signal script: one IIFE, no
  * dependencies, its own CSS on the livery tokens.
  */
 (function () {
@@ -56,6 +63,13 @@
     ".sc details pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono,ui-monospace,monospace);font-size:12px;color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px;margin:6px 0 0;max-height:320px;overflow:auto}",
     ".sc-note{color:var(--ink-strong);font-size:12px}.sc-note:empty{display:none}",
     ".sc-badge{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--amber);color:#1a1610;font:600 10.5px/1 var(--sans,system-ui);vertical-align:1px}",
+    ".sc-review{border-color:rgba(var(--amber-rgb),.45)}",
+    ".sc-review .sc-eyebrow{display:flex;justify-content:space-between;gap:8px}",
+    ".sc-step{display:flex;flex-direction:column;gap:9px;min-width:0}.sc-step:focus{outline:none}",
+    ".sc-step .sc-item{padding:0;border:0}",
+    ".sc-why{color:var(--ink-strong);font-weight:600}",
+    ".sc-remedy{background:rgba(var(--amber-rgb),.07);border:1px solid rgba(var(--amber-rgb),.3);border-radius:8px;padding:8px 11px;line-height:1.45}",
+    ".sc-remedy b{color:var(--amber);font-weight:600}",
     "@media (max-width:760px){.sc-ladder{grid-template-columns:minmax(0,1fr)}.sc-rung:not(:last-child)::after{display:none}.sc-acts{justify-content:flex-start}}"
   ].join("");
 
@@ -78,8 +92,13 @@
     return fetch(url, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
   }
   function post(url, body) {
-    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || "HTTP " + r.status); return d; }); });
+    var headers = { "Content-Type": "application/json" }, m = document.querySelector('meta[name="ae-approval-token"]');
+    if (m && m.content) headers["X-Aedelgard-Approval-Token"] = m.content;   // a verdict is the person's own
+    return fetch(url, { method: "POST", headers: headers, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (r.ok) return d;
+        // a page older than the last Tower restart carries an old token
+        throw new Error((d.error || "HTTP " + r.status) + (r.status === 403 ? " Reload this page and try again." : ""));
+      }); });
   }
   function style() {
     if (document.getElementById("scStyle")) return;
@@ -106,8 +125,13 @@
     });
   }
   function refresh() {
-    return getJSON("/api/scars").then(function (d) { badge(((d && d.drafts) || []).length); return d; })
-      .catch(function () { return null; });
+    return Promise.all([getJSON("/api/scars"), getJSON("/api/scars/review").catch(function () { return null; })]).then(function (r) {
+      var d = r[0] || {};
+      badge((d.drafts || []).length);
+      d.review = r[1] && Array.isArray(r[1].items) ? r[1].items : null;   // an older body keeps no review
+      if (d.review) window.dispatchEvent(new CustomEvent("ae:scar-review", { detail: { items: d.review } }));
+      return d;
+    }).catch(function () { return null; });
   }
 
   function armed(label, cls, run) {
@@ -123,15 +147,43 @@
     return b;
   }
 
-  // Back to the conversation, with the question already written for the mind.
-  function ask(text) {
-    var mind = document.querySelector("#triadTabs [data-pillar='mind']");
-    if (mind) mind.click();
+  // The question joins whatever is already in the chat box; nothing is sent.
+  function write(text) {
     var input = document.getElementById("input");
     if (!input) return;
-    input.value = text;
+    var held = input.value.replace(/\s+$/, "");
+    input.value = (held ? held + "\n" : "") + text;
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.focus();
+  }
+  function toChat() {
+    var mind = document.querySelector("#triadTabs [data-pillar='mind']"), input = document.getElementById("input");
+    if (mind) mind.click();
+    if (input) input.focus();
+  }
+  function ask(text) { write(text); toChat(); }
+
+  // ── the review: one at a time ──
+  var want = null, written = 0;
+  var KIND = { draft: "skill draft", orphan: "draft without a scar", returning: "mistake came back", firing: "fires often",
+    idle: "nothing caught", asked: "asked before", amended: "wording changed", "new": "not judged yet" };
+  var DO = {
+    keep: ["Keep it", "It goes on riding every reply. You are asked again only if something changes."],
+    draft: ["Draft a skill", "Asks the model once. You read the draft here, and it does nothing until you bless it."],
+    check: ["Ask for a check", "Writes the request into the chat box. Nothing is sent until you send it."],
+    sharpen: ["Ask for a sharper rule", "Writes the request into the chat box. Nothing is sent until you send it."],
+    retire: ["Ask to retire it", "Writes the request into the chat box. Only the mind retires a scar."]
+  };
+  var REQUEST = {
+    check: "Please write a check for it (config/scar_predicates.json) and show it to me before you install it.",
+    sharpen: "Please propose a sharper wording and show it to me before you amend it.",
+    retire: "Please retire it, or tell me why it should stay."
+  };
+  // Open the review from anywhere; with an id, on that scar.
+  function review(id) {
+    want = id || null;
+    var tab = document.querySelector("#triadTabs [data-pillar='knowledge']"), door = document.querySelector("#mayaSidebar [data-door='scars']");
+    if (!tab || !door) { window.location.href = "/scars"; return; }
+    tab.click(); door.click();
   }
 
   function mount(host) {
@@ -146,6 +198,7 @@
     var cap = h("div", "sc-cap"); head.appendChild(cap);
     var note = h("p", "sc-note"); note.id = "scNote"; head.appendChild(note);
     var body = h("div", "sc"); root.appendChild(body);
+    var at = 0, acted = false;
     function say(t) { note.textContent = t || ""; }
 
     function load() {
@@ -186,7 +239,8 @@
       function act(action) {
         return function (b) {
           post("/api/scars/" + action, { slug: dr.slug }).then(function (d) {
-            say((d.message || (action === "bless" ? "Blessed." : "Dismissed.")) + " The mind has been told."); load();
+            say((d.message || (action === "bless" ? "Blessed." : "Dismissed.")) + " The mind has been told.");
+            acted = true; want = action === "dismiss" && dr.scar ? dr.scar.id : null; load();
           }).catch(function (e) { b.disabled = false; n.textContent = e.message; });
         };
       }
@@ -195,6 +249,80 @@
       if (dr.orphan) { bless.disabled = true; bless.title = "Its scar was retired: dismiss instead"; }
       else bless.title = "Make it an active skill. Its index line rides the prompt from the next reply.";
       acts.appendChild(bless);
+    }
+
+    // What waits, why, what is suggested, and the ways to answer.
+    function step(box, item, n) {
+      var it = h("div", "sc-step"); it.dataset.key = item.key; it.dataset.kind = item.kind; it.tabIndex = -1; box.appendChild(it);
+      var top = h("div", "sc-row"); it.appendChild(top);
+      if (item.scar_id) top.appendChild(h("span", "sc-id", item.scar_id));
+      top.appendChild(h("span", "sc-chip wait", KIND[item.kind] || item.kind));
+      if (item.scar) top.appendChild(h("span", "sc-meta", "promoted " + item.scar.date + (item.scar.corridor ? " · " + item.scar.corridor : "")));
+      it.appendChild(h("div", "sc-why", item.why));
+      if (item.draft) draftItem(it, item.draft);
+      else if (item.scar) it.appendChild(h("div", "sc-text", item.scar.text));
+      if (item.was) it.appendChild(h("div", "sc-meta", "It read: " + item.was));
+      if (item.evidence) it.appendChild(h("div", "sc-meta", item.evidence));
+      var rem = item.remedy, note = null, acts = null;
+      if (rem && DO[rem.do]) {
+        var r = h("div", "sc-remedy"); it.appendChild(r);
+        r.appendChild(h("b", "", "Suggested: " + DO[rem.do][0].toLowerCase() + ". ")); r.appendChild(document.createTextNode(rem.why));
+      }
+      if (!item.draft) {
+        acts = h("div", "sc-acts"); note = h("div", "sc-note"); note.setAttribute("role", "status"); it.appendChild(acts); it.appendChild(note);
+        item.choices.slice().sort(function (a, b) { return (a === rem.do) - (b === rem.do); }).forEach(function (what) {
+          if (!DO[what]) return;
+          var cls = "sc-do" + (what === rem.do ? " primary" : ""), b;
+          var run = function () { answer(item, what, acts, note); };
+          if (what === "draft") b = armed(DO[what][0], cls, run);
+          else { b = btn("sc-btn " + cls, DO[what][0]); b.addEventListener("click", run); }
+          b.dataset.do = what; b.title = DO[what][1]; acts.appendChild(b);
+        });
+      }
+      if (n > 1) {
+        var skip = btn("sc-btn sc-next", "Skip for now"); acts = acts || it.querySelector(".sc-acts");
+        skip.addEventListener("click", function () { at += 1; want = null; acted = true; load(); });
+        if (acts) acts.insertBefore(skip, acts.firstChild);
+      }
+      return it;
+    }
+    function answer(item, what, acts, note) {
+      var all = [].slice.call(acts.querySelectorAll("button"));
+      all.forEach(function (b) { b.disabled = true; });
+      note.textContent = what === "draft" ? "Drafting a skill. This can take a minute…" : "";
+      var done = what === "draft"
+        ? post("/api/scars/draft", { id: item.scar_id }).then(function () { want = item.scar_id; })
+        : post("/api/scars/review", { id: item.scar_id, decision: what, text: item.scar.text }).then(function () {
+          want = null;
+          if (!REQUEST[what]) return;
+          write("About scar " + item.scar_id + " (\"" + item.scar.text + "\"): " + (item.evidence ? "The evidence: " + item.evidence : item.why) + " " + REQUEST[what]);
+          written += 1;
+        });
+      done.then(function () { acted = true; load(); }).catch(function (e) {
+        all.forEach(function (b) { b.disabled = false; if (b.dataset.do === "draft") { b.removeAttribute("data-armed"); b.textContent = DO.draft[0]; } });
+        note.textContent = e.message;
+      });
+    }
+    function drawReview(items) {
+      var box = h("div", "sc-box sc-review"), eye = h("div", "sc-eyebrow"), it = null; body.appendChild(box); box.appendChild(eye);
+      eye.appendChild(h("span", "", "Waiting for your review"));
+      if (items.length) {
+        if (want) items.forEach(function (i, n) { if (i.scar_id === want) at = n; });
+        want = null; at = at % items.length;
+        eye.appendChild(h("span", "", (at + 1) + " of " + items.length));
+        it = step(box, items[at], items.length);
+      } else {
+        box.dataset.done = "";
+        box.appendChild(h("p", "", "Nothing waits on you. A scar comes back here when its words change or the mistake returns."));
+      }
+      if (written) {
+        var row = h("div", "sc-acts"); box.appendChild(row);
+        var go = btn("sc-btn sc-tochat", written === 1 ? "1 request is in your chat box" : written + " requests are in your chat box", "Nothing is sent until you send it.");
+        go.addEventListener("click", function () { written = 0; toChat(); });
+        row.appendChild(go);
+      }
+      if (acted && it) it.focus({ preventScroll: true });   // the keyboard follows to the next one
+      acted = false;
     }
 
     function scarItem(box, s, ev) {
@@ -229,6 +357,7 @@
     function draw(ladder, data) {
       body.textContent = "";
       drawCap(ladder.cap || { used: (data.scars || []).length, max: data.max || 12 });
+      if (data.review && (data.scars || data.review).length) drawReview(data.review);
       var held = {};
       (ladder.scars || []).forEach(function (s) { held[s.rung] = (held[s.rung] || 0) + 1; });
 
@@ -245,7 +374,7 @@
         li.appendChild(h("small", "", RUNG_NOTE[r.key] || ""));
       });
 
-      var drafts = data.drafts || [];
+      var drafts = data.review ? [] : data.drafts || [];   // the review holds them
       if (drafts.length) {
         var db = h("div", "sc-box"); body.appendChild(db);
         db.appendChild(h("div", "sc-eyebrow", "Awaiting your blessing"));
@@ -279,7 +408,7 @@
     load();
   }
 
-  window.AeScars = { mount: mount, refresh: refresh };
+  window.AeScars = { mount: mount, refresh: refresh, review: review, want: function (id) { want = id; } };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", refresh);
   else refresh();
 })();

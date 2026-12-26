@@ -61,7 +61,7 @@ def test_connect_azure_on_keys_then_rule_it_in_routines(body):
     (off, on, rules), errors, _ = _open(client, fn)
     assert errors == []
     assert off.startswith("Off.") and "stays yours" in off
-    assert on.startswith("On, asking Azure DevOps every 5 minutes") and "$0.17 of $4.00" in on
+    assert on.startswith("On, asking Azure DevOps every minute") and "$0.17 of $4.00" in on
     assert "When a run of a pipeline you watch succeeds," in rules
     saved = aw.settings(root)
     assert saved["door"] == "poll" and saved["cap_usd"] == 4.0 and saved["rules"] == {"checks_green": "merge"}
