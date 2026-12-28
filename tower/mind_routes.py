@@ -3,9 +3,8 @@
     POST /api/lodge/remove   {"slug"}          set one of the mind's own skills
                                                aside into skills/_removed/
                                                (Knowledge > Skills, signal-skills.js)
-    POST /api/scars/retire   {"id", "reason"}  retire one lesson (no page calls it
-                                               since the Mind page left; Scars &
-                                               Grafts asks the mind instead)
+    POST /api/scars/retire   {"id", "reason"}  retire one lesson (Knowledge > Scars &
+                                               Grafts, signal-scars.js, asked twice)
 
 Both are the human's hand, spoken into the daily log, and both answer with the
 list the page redraws from. A removed skill is moved, never erased.

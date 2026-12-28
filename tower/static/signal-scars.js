@@ -4,19 +4,23 @@
  * into one standing rule riding every reply (harness/scars.py, SCARS.md). This
  * view shows the cap that keeps them scarce, the escalation ladder, the skill
  * drafts grafted from scars that wait for a blessing (Bless and Dismiss ask
- * twice), and every standing scar. Only the mind promotes or retires a scar, by
- * doctrine; "Ask the mind" puts the question in the chat for it to judge.
+ * twice), and every standing scar. Only the mind promotes a scar; the person
+ * may retire one here (asked twice, logged as their hand, POST
+ * /api/scars/retire), and "Ask the mind" puts the question in the chat.
  *
  * THE REVIEW stands first: what waits on the person (GET /api/scars/review), one
  * at a time, with why it waits, what the body suggests, and the ways to answer.
  * Keep is recorded; Draft a skill asks the model once and puts the draft up for
- * a blessing right there; a check, a sharper rule or a retirement is the mind's
- * to do, so the request joins the chat box and the review goes on.
+ * a blessing right there; Retire retires it at once; a check or a sharper rule
+ * is the mind's to do, so the request joins the chat box and the review goes on. Previous,
+ * Next and a row of the waiting scars' ids move through it in any order. Every
+ * standing scar carries the same answers (and Bless/Dismiss for its draft), so
+ * none has to wait its turn in the review.
  *
  * A count of drafts waiting rides the Knowledge tab and the Scars door, so a
  * blessing is never missed; the bar's chip (signal-scar-review.js) counts the
  * whole review. Fed by GET /api/scars, /ladder and /review; acts through POST
- * /api/scars/bless|dismiss|draft|review. A signal script: one IIFE, no
+ * /api/scars/bless|dismiss|draft|review|retire. A signal script: one IIFE, no
  * dependencies, its own CSS on the livery tokens.
  */
 (function () {
@@ -56,6 +60,10 @@
     ".sc-btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2)}",
     ".sc-btn:hover{border-color:rgba(var(--amber-rgb),.6)}",
     ".sc-btn.primary{border-color:rgba(var(--amber-rgb),.6);color:var(--amber)}",
+    ".sc-nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px}",
+    ".sc-jumps{display:flex;gap:4px;flex-wrap:wrap;flex:1 1 auto;min-width:0}",
+    ".sc-jump{height:26px;padding:0 9px;font-family:var(--mono,ui-monospace,monospace);font-size:11.5px;color:var(--muted)}",
+    ".sc-jump[aria-current]{border-color:var(--amber);color:var(--amber)}",
     ".sc-btn[data-armed]{border-color:#e0917f;color:#e0917f}",
     ".sc-btn.primary[data-armed]{background:var(--amber);border-color:var(--amber);color:#1a1610}",
     ".sc-btn[disabled]{opacity:.4;cursor:default}",
@@ -171,12 +179,11 @@
     draft: ["Draft a skill", "Asks the model once. You read the draft here, and it does nothing until you bless it."],
     check: ["Ask for a check", "Writes the request into the chat box. Nothing is sent until you send it."],
     sharpen: ["Ask for a sharper rule", "Writes the request into the chat box. Nothing is sent until you send it."],
-    retire: ["Ask to retire it", "Writes the request into the chat box. Only the mind retires a scar."]
+    retire: ["Retire", "Retires the scar now. Its words stay in today's log, and the mind reads that it was you."]
   };
   var REQUEST = {
     check: "Please write a check for it (config/scar_predicates.json) and show it to me before you install it.",
-    sharpen: "Please propose a sharper wording and show it to me before you amend it.",
-    retire: "Please retire it, or tell me why it should stay."
+    sharpen: "Please propose a sharper wording and show it to me before you amend it."
   };
   // Open the review from anywhere; with an id, on that scar.
   function review(id) {
@@ -194,7 +201,7 @@
     head.appendChild(h("h2", "", "Lessons earned by failure"));
     head.appendChild(h("p", "", "When the same correction is filed three times, the mind promotes it into a scar: one standing rule " +
       "that rides every reply. A scar can grow into a skill, and a skill into a check in the code. Scars are kept with the soul " +
-      "and travel with the mind; only the mind promotes or retires one."));
+      "and travel with the mind; only the mind promotes one, and you can retire one here."));
     var cap = h("div", "sc-cap"); head.appendChild(cap);
     var note = h("p", "sc-note"); note.id = "scNote"; head.appendChild(note);
     var body = h("div", "sc"); root.appendChild(body);
@@ -252,7 +259,7 @@
     }
 
     // What waits, why, what is suggested, and the ways to answer.
-    function step(box, item, n) {
+    function step(box, item) {
       var it = h("div", "sc-step"); it.dataset.key = item.key; it.dataset.kind = item.kind; it.tabIndex = -1; box.appendChild(it);
       var top = h("div", "sc-row"); it.appendChild(top);
       if (item.scar_id) top.appendChild(h("span", "sc-id", item.scar_id));
@@ -270,21 +277,33 @@
       }
       if (!item.draft) {
         acts = h("div", "sc-acts"); note = h("div", "sc-note"); note.setAttribute("role", "status"); it.appendChild(acts); it.appendChild(note);
-        item.choices.slice().sort(function (a, b) { return (a === rem.do) - (b === rem.do); }).forEach(function (what) {
-          if (!DO[what]) return;
-          var cls = "sc-do" + (what === rem.do ? " primary" : ""), b;
-          var run = function () { answer(item, what, acts, note); };
-          if (what === "draft") b = armed(DO[what][0], cls, run);
-          else { b = btn("sc-btn " + cls, DO[what][0]); b.addEventListener("click", run); }
-          b.dataset.do = what; b.title = DO[what][1]; acts.appendChild(b);
-        });
-      }
-      if (n > 1) {
-        var skip = btn("sc-btn sc-next", "Skip for now"); acts = acts || it.querySelector(".sc-acts");
-        skip.addEventListener("click", function () { at += 1; want = null; acted = true; load(); });
-        if (acts) acts.insertBefore(skip, acts.firstChild);
+        buttons(item, item.choices, rem && rem.do, acts, note);
       }
       return it;
+    }
+    // The ways to answer one scar, the suggested one last and lit.
+    function buttons(item, choices, lit, acts, note) {
+      choices.slice().sort(function (a, b) { return (a === lit) - (b === lit); }).forEach(function (what) {
+        if (!DO[what]) return;
+        var cls = "sc-do" + (what === lit ? " primary" : ""), b;
+        var run = function () { answer(item, what, acts, note); };
+        if (what === "draft" || what === "retire") b = armed(DO[what][0], cls + (what === "retire" ? " sc-retire" : ""), run);
+        else { b = btn("sc-btn " + cls, DO[what][0]); b.addEventListener("click", run); }
+        b.dataset.do = what; b.title = DO[what][1]; acts.appendChild(b);
+      });
+    }
+    // Previous, next, and every waiting scar by name: go to any of them.
+    function nav(box, items) {
+      var row = h("div", "sc-nav"); row.setAttribute("aria-label", "Scars waiting for your review"); box.appendChild(row);
+      function go(n) { return function () { at = (n + items.length) % items.length; want = null; acted = true; load(); }; }
+      var prev = btn("sc-btn sc-prev", "‹ Previous"); prev.addEventListener("click", go(at - 1)); row.appendChild(prev);
+      var ids = h("span", "sc-jumps"); row.appendChild(ids);
+      items.forEach(function (i, n) {
+        var j = btn("sc-btn sc-jump", i.scar_id || "draft", i.why); j.dataset.key = i.key;
+        if (n === at) j.setAttribute("aria-current", "true");
+        j.addEventListener("click", go(n)); ids.appendChild(j);
+      });
+      var next = btn("sc-btn sc-next", "Next ›"); next.addEventListener("click", go(at + 1)); row.appendChild(next);
     }
     function answer(item, what, acts, note) {
       var all = [].slice.call(acts.querySelectorAll("button"));
@@ -292,14 +311,18 @@
       note.textContent = what === "draft" ? "Drafting a skill. This can take a minute…" : "";
       var done = what === "draft"
         ? post("/api/scars/draft", { id: item.scar_id }).then(function () { want = item.scar_id; })
+        : what === "retire"
+        ? post("/api/scars/retire", { id: item.scar_id, reason: "retired from Scars & Grafts" }).then(function () {
+          want = null; say("Retired " + item.scar_id + ". Its words stay in today's log, and the mind will read that you retired it.");
+        })
         : post("/api/scars/review", { id: item.scar_id, decision: what, text: item.scar.text }).then(function () {
           want = null;
           if (!REQUEST[what]) return;
-          write("About scar " + item.scar_id + " (\"" + item.scar.text + "\"): " + (item.evidence ? "The evidence: " + item.evidence : item.why) + " " + REQUEST[what]);
+          write("About scar " + item.scar_id + " (\"" + item.scar.text + "\"): " + (item.evidence ? "The evidence: " + item.evidence + " " : item.why ? item.why + " " : "") + REQUEST[what]);
           written += 1;
         });
       done.then(function () { acted = true; load(); }).catch(function (e) {
-        all.forEach(function (b) { b.disabled = false; if (b.dataset.do === "draft") { b.removeAttribute("data-armed"); b.textContent = DO.draft[0]; } });
+        all.forEach(function (b) { b.disabled = false; if (DO[b.dataset.do] && b.hasAttribute("data-armed")) { b.removeAttribute("data-armed"); b.textContent = DO[b.dataset.do][0]; } });
         note.textContent = e.message;
       });
     }
@@ -310,7 +333,8 @@
         if (want) items.forEach(function (i, n) { if (i.scar_id === want) at = n; });
         want = null; at = at % items.length;
         eye.appendChild(h("span", "", (at + 1) + " of " + items.length));
-        it = step(box, items[at], items.length);
+        if (items.length > 1) nav(box, items);
+        it = step(box, items[at]);
       } else {
         box.dataset.done = "";
         box.appendChild(h("p", "", "Nothing waits on you. A scar comes back here when its words change or the mistake returns."));
@@ -345,13 +369,32 @@
         if (ev.corrections_as_of) line.title = "Your corrections were last counted on " + ev.corrections_as_of + ".";
         it.appendChild(line);
       }
-      var acts = h("div", "sc-acts"); it.appendChild(acts);
+      var acts = h("div", "sc-acts"), note = h("div", "sc-note"); note.setAttribute("role", "status");
+      it.appendChild(acts); it.appendChild(note);
       var a = btn("sc-btn sc-ask", "Ask the mind about it", "Writes the question into the chat. The mind judges; nothing is sent until you send it.");
       a.addEventListener("click", function () {
         ask("Let's look at scar " + s.id + " (\"" + s.text + "\")." + (ev ? " The evidence: " + ev.line : "") +
           " Is it still earning its place, or should it be retired?");
       });
       acts.appendChild(a);
+      // The review's own answers, on every scar: no need to wait for it to come round.
+      if (s.skill && s.skill.state !== "blessed") {
+        var bless = function (action) {
+          return function (b) {
+            post("/api/scars/" + action, { slug: s.skill.slug }).then(function (d) {
+              say((d.message || (action === "bless" ? "Blessed." : "Dismissed.")) + " The mind has been told.");
+              load();
+            }).catch(function (e) { b.disabled = false; note.textContent = e.message; });
+          };
+        };
+        acts.appendChild(armed("Dismiss the draft", "sc-dismiss", bless("dismiss")));
+        var bl = armed("Bless the skill", "primary sc-bless", bless("bless"));
+        bl.title = "Make it an active skill. Its index line rides the prompt from the next reply.";
+        acts.appendChild(bl);
+        return;
+      }
+      var choices = (s.skill ? [] : ["draft"]).concat(ev && ev.checked ? [] : ["check"], ["sharpen", "retire"]);
+      buttons({ scar_id: s.id, scar: s, why: "", evidence: ev ? ev.line : "" }, choices, null, acts, note);
     }
 
     function draw(ladder, data) {
@@ -387,7 +430,7 @@
       var list = ladder.scars || [];
       if (!list.length) sb.appendChild(h("p", "", "No scars. The tissue is clean."));
       else sb.appendChild(h("p", "", "Each one rides every reply as a single line. Under each: whether your corrections of that kind stopped " +
-        "after it was promoted, and what its check caught. When one no longer earns its place, ask the mind to retire it."));
+        "after it was promoted, and what its check caught. When one no longer earns its place, retire it."));
       var ev = data.evidence || {};
       list.forEach(function (s) { scarItem(sb, s, ev[s.id]); });
 

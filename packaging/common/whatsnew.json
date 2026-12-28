@@ -1,13 +1,11 @@
 {
- "version": "1.30.19-mind",
- "name": "Scar integrity, guided review, and Windows backslash protection",
- "codename": "Scar integrity, guided review, and Windows backslash protection",
- "date": "2026-12-26",
- "summary": "Scars can no longer be lost, truncated, or duplicated in the prompt, wait cleanly for guided review with command-aware predicates, PR wakes poll politely every minute, write_file preserves line endings, and Windows backslash paths are protected.",
+ "version": "1.30.20-mind",
+ "name": "Scars & Grafts review navigation and per-row actions",
+ "codename": "Scars & Grafts review navigation and per-row actions",
+ "date": "2026-12-28",
+ "summary": "Move through waiting scars in any order with Previous, Next, and scar ID buttons, and draft skills, request checks or sharper rules, or retire any scar directly from its row.",
  "lines": [
-  "Scars: atomic writes and integrity checks prevent scars from being lost, truncated, or misattributed (#148), and scars ride the stable prompt once instead of twice (#154).",
-  "Scars: pending scars wait for review with a guided path to a remedy (#150), scar predicates can inspect the command text (#149), and auto-graft failure names the real command (#147).",
-  "PR & wake watches: finished PRs leave the strip after an hour, and wake checks poll every minute politely with conditional requests (#153).",
-  "Tools & Windows safety: write_file preserves the line endings it is given (#152), and keys, config, and imported media are protected behind Windows backslash paths (#151)."
+  "Scars & Grafts review: replaced Skip for now with Previous, Next, and clickable waiting-scar ID buttons so you can move through pending scars in any order (#155).",
+  "Per-row scar actions: every standing scar row now offers Draft a skill, Ask for a check, Ask for a sharper rule, Bless/Dismiss for pending drafts, and two-click Retire (#155)."
  ]
 }
