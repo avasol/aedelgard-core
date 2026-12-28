@@ -8,7 +8,7 @@
  *   - A NEW SCAR. When the mind promotes a scar this page has not seen, a short
  *     "scar earned" moment rises in the corner and a card joins the turn. Its
  *     link opens Knowledge > Scars & Grafts on that scar, where the person
- *     blesses or dismisses the skill drafted from it, or asks the mind to retire it.
+ *     blesses or dismisses the skill drafted from it, or retires it.
  *
  *   - AMENDED, RETIRED, SKILL DRAFTED. A card in the turn, and no corner moment:
  *     new words are not a new scar.

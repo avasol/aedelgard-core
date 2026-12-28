@@ -18,7 +18,7 @@ is the check, read from what the body already keeps:
     (harness/skill_usage.py).
 
 What has gone unused past its threshold is *offered*: the mind puts it to the
-person in a line at goodnight, the person decides, and only the mind retires.
+person in a line at goodnight, the person decides, and the mind or the person retires.
 Nothing here retires, moves or edits a scar or a skill. The writes are the two
 small files above and memory/evidence_offers.json, so an offer is not repeated
 every night.

@@ -178,7 +178,7 @@ def test_a_request_to_the_mind_joins_the_chat_box_and_the_review_goes_on(body):
         suggested = page.locator(".sc-step .sc-btn.primary").get_attribute("data-do")
         page.locator(".sc-step [data-do='check']").click()
         page.wait_for_selector(".sc-step[data-key='S003']")
-        page.locator(".sc-step [data-do='retire']").click()
+        page.locator(".sc-step [data-do='sharpen']").click()
         page.wait_for_selector(".sc-review[data-done]")
         held = page.locator("#input").input_value()
         page.locator(".sc-review .sc-tochat").click()
@@ -186,7 +186,7 @@ def test_a_request_to_the_mind_joins_the_chat_box_and_the_review_goes_on(body):
     (suggested, held, in_chat), errors, _ = _open(body, fn)
     assert errors == [] and suggested == "check"
     assert held.startswith("half a thought\n") and "S007" in held and "S003" in held and in_chat
-    assert len(scars.list_scars()) == 2, "only the mind retires a scar"
+    assert len(scars.list_scars()) == 2, "a request to the mind changes no scar"
 
 
 def test_a_refused_verdict_is_said_and_nothing_moves_on(body):
@@ -210,6 +210,58 @@ def test_skipping_judges_nothing_and_a_link_opens_its_own_scar(body):
         return skipped
     skipped, errors, _ = _open(body, fn)
     assert errors == [] and skipped == "S007" and _kept(body) == {}
+
+
+def test_previous_next_and_the_ids_go_to_any_waiting_scar(body):
+    def fn(page):
+        _start(page)
+        page.locator(".sc-review .sc-prev").click()
+        back = page.wait_for_selector(".sc-step[data-key='S007']").get_attribute("data-key")
+        page.locator(".sc-review .sc-jump[data-key='S003']").click()
+        page.wait_for_selector(".sc-step[data-key='S003']")
+        current = page.locator(".sc-review .sc-jump[aria-current]").get_attribute("data-key")
+        page.locator(".sc-review .sc-next").click()
+        page.wait_for_selector(".sc-step[data-key='S007']")
+        return back, current, page.locator(".sc-review .sc-eyebrow").inner_text()
+    (back, current, eye), errors, _ = _open(body, fn)
+    assert errors == [] and back == "S007" and current == "S003" and "2 of 2" in eye.lower()
+    assert _kept(body) == {}, "moving through the review judges nothing"
+
+
+def test_retire_asks_twice_then_retires_the_scar_as_the_persons_hand(body):
+    def fn(page):
+        _start(page)
+        row = page.locator(".sc-scar[data-scar='S003']")
+        retire = row.locator("[data-do='retire']")
+        retire.click()
+        asked = retire.inner_text()
+        still = len(scars.list_scars())
+        retire.click()
+        page.wait_for_selector(".sc-scar[data-scar='S003']", state="detached")
+        return asked, still, page.locator("#scNote").inner_text(), page.locator("#input").input_value()
+    (asked, still, said, held), errors, _ = _open(body, fn)
+    assert errors == [] and asked.startswith("Confirm") and still == 2
+    assert [s["id"] for s in scars.list_scars()] == ["S007"] and "Retired S003" in said and held == ""
+    log = "".join(p.read_text(encoding="utf-8") for p in (body.root / "memory").glob("2*.md"))
+    assert "SCAR RETIRED [S003]" in log and "by the human" in log
+
+
+def test_every_standing_scar_can_be_drafted_and_blessed_where_it_stands(body):
+    def fn(page):
+        _start(page)
+        row = page.locator(".sc-scar[data-scar='S007']")
+        choices = [b.get_attribute("data-do") for b in row.locator("[data-do]").all()]
+        row.locator("[data-do='draft']").click()
+        row.locator("[data-do='draft']").click()
+        page.wait_for_selector(".sc-scar[data-scar='S007'] .sc-bless")
+        bless = page.locator(".sc-scar[data-scar='S007'] .sc-bless")
+        bless.click()
+        bless.click()
+        page.wait_for_selector(".sc-scar[data-scar='S007'] .sc-chip.ok")
+        return choices, page.locator(".sc-scar[data-scar='S007']").inner_text()
+    (choices, row), errors, _ = _open(body, fn)
+    assert errors == [] and choices == ["draft", "check", "sharpen", "retire"]
+    assert "blessed" in row and "Bless" not in row and len(scars.list_scars()) == 2
 
 
 def test_the_review_fits_a_phone(body):
