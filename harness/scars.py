@@ -870,6 +870,54 @@ def promote(text: str) -> str:
     )
 
 
+# The machine-enforced sibling of a prose gate. When a wound is consciously let
+# go, its predicate must fall silent with it: a retired scar whose check still
+# fires would keep gating the body from beyond the grave. Every other row is
+# left exactly as written — retirement silences one gate, not the tissue.
+_PREDICATES_FILENAME = "scar_predicates.json"
+
+
+def _disable_scar_predicates(scar_id: str) -> None:
+    """Set `enabled = False` on the sibling predicates of a retired scar.
+
+    Reads `<SCARS.md dir>/scar_predicates.json` (rows under a "predicates"
+    list) and rewrites it atomically, touching only the rows whose `scar_id`
+    matches `scar_id` and whose `enabled` is not already False. FAIL OPEN
+    throughout: a missing, unreadable, undecodable or unshaped file, or a
+    failed write, changes nothing and never raises — the retirement stands.
+    """
+    scar_id = (scar_id or "").strip()
+    if not scar_id:
+        return
+    try:
+        path = _scars_path().parent / _PREDICATES_FILENAME
+        if not path.exists():
+            return
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return
+        rows = data.get("predicates")
+        if not isinstance(rows, list):
+            return
+        touched = False
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            try:
+                row_id = (row.get("scar_id") or "").strip()
+            except AttributeError:  # a non-string id names no scar we know
+                continue
+            if row_id != scar_id or row.get("enabled") is False:
+                continue
+            row["enabled"] = False
+            touched = True
+        if not touched:
+            return
+        write_text_atomic(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001 - fail open: retirement never hangs on it
+        return
+
+
 def retire(scar_id: str, reason: str = "") -> str:
     """Remove a scar by exact id. The retired text is returned so the mind
     can file it to the palace with history kept (forgetting with a trace)."""
@@ -892,6 +940,7 @@ def retire(scar_id: str, reason: str = "") -> str:
     tail = tail.removeprefix("\n")
     write_text_atomic(
         _scars_path(), f"{head}{END}\n<!-- scars:last S{last:03d} -->\n{tail}")
+    _disable_scar_predicates(scar_id)
     _append_daily_log(
         f"SCAR RETIRED [{scar_id}] ({reason or 'no reason given'}): {match['text']}"
     )

@@ -127,6 +127,13 @@ def test_what_cannot_be_checked_is_not_called_false(world):
     assert world(f"git commit -m {FAKE}", cwd="plain") is None
 
 
+def test_run_outside_a_repository_the_cited_ones_still_decide(world):
+    """2026-12-28: the check ran in the data folder, which is no repository, and passed every id unasked."""
+    (world.root / "plain").mkdir()
+    assert world(f"git commit -m 'Source-Commit: {FAKE}'", "body", cwd="plain") is not None
+    assert world(f"git commit -m 'Source-Commit: {world.cited}'", "body", cwd="plain") is None
+
+
 def test_the_check_needs_nothing_from_the_harness():
     from pathlib import Path
     script = Path(sp.__file__).with_name("sha_check.py")

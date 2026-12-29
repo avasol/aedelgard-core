@@ -1242,6 +1242,33 @@ def _h_manifest(ctx, args):
     return {"kind": "text", "text": manifest.summary_text(manifest.load(memory_dir))}
 
 
+def _h_rollover(ctx, args):
+    """§/rollover: archive this thread and carry a fresh context now."""
+    fn = getattr(ctx, "rollover", None)
+    if not callable(fn):
+        return {"kind": "text",
+                "text": "This door cannot roll this conversation over."}
+    try:
+        result = fn()
+    except Exception as exc:  # noqa: BLE001 - a rollover must never crash a door
+        return {"kind": "text", "text": f"Rollover failed: {exc}"}
+    if result is None:
+        return {"kind": "text",
+                "text": "Nothing was rolled over: this thread has no exchange to carry."}
+    if isinstance(result, dict):
+        carried = result.get("carried_exchanges")
+        if carried is None:
+            text = "Rolled over."
+        else:
+            before, after = result.get("tokens_before"), result.get("tokens_after")
+            size = (f" (~{before} → ~{after} tokens)"
+                    if before is not None and after is not None else "")
+            text = (f"Rolled over: {carried} exchange(s) carried{size}. "
+                    f"The rest is archived and in the journal.")
+        return {"kind": "text", "text": text, "rollover": result}
+    return {"kind": "text", "text": str(result)}
+
+
 def registry() -> list[Command]:
     """A fresh list of the core commands, in canonical order."""
     return [
@@ -1258,6 +1285,8 @@ def registry() -> list[Command]:
         Command("kin",
                 "Imprint and inspect kin dead-drop links (/kin card, /kin pair, /kin digest)",
                 "choice", _h_kin),
+        Command("rollover", "Archive and roll over the conversation to a fresh context.",
+                "none", _h_rollover),
         Command("manifest", "Show the build ledger.", "none", _h_manifest),
     ]
 

@@ -12,6 +12,7 @@ from concurrent.futures import TimeoutError as FuturesTimeout
 from harness.response_status import present, present_body, status_of, status_known, Reply
 from harness import aedelsten, drone_service, local_mind, model_discovery, price_book, word_route
 from harness import pill_sync
+from tower.status_routes import brain_lines, mind_lines, rollover_reply, status_limits
 from tower.pill_sync_routes import (abort_owner_turn, abort_owner_turn_sync,
                                      already_settled, begin_owner_turn,
                                      begin_owner_turn_sync,
@@ -1333,19 +1334,7 @@ def create_tower(agent, scheduler=None) -> Flask:
             L.append(status_board.mode_line(os.environ))
         except Exception:
             pass
-        try:
-            model = str(getattr(agent, "model", "?"))
-            prov = getattr(getattr(agent, "provider", None), "name", None) or "anthropic"
-            line = f"**Brain:** `{model}` \u00b7 provider `{prov}`"
-            ctx_max = int(getattr(agent, "context_window", 0) or 0)
-            if ctx_max:
-                line += f" \u00b7 context window **{ctx_max:,}** tok"
-            budget = getattr(agent, "history_token_budget", None)
-            if isinstance(budget, int) and budget > 0:
-                line += f" \u00b7 history budget **{budget:,}** tok"
-            L.append(line)
-        except Exception:
-            pass
+        L.extend(brain_lines(agent))
         try:
             from harness import drone_service, status_board
             L.append(status_board.drone_line(drone_service.state()))
@@ -1408,15 +1397,7 @@ def create_tower(agent, scheduler=None) -> Flask:
                          f"throughput `{sess:,}` tok\n\n" + money)
         except Exception:
             pass
-        try:
-            mm = getattr(agent, "memory", None)
-            sd = getattr(mm, "skills_dir", None)
-            n_skills = len(list(Path(str(sd)).glob("*.md"))) if sd and Path(str(sd)).is_dir() else 0
-            convs = getattr(agent, "conversations", {}) or {}
-            msgs = sum(len(v) for v in convs.values())
-            L.append(f"**Mind:** skills `{n_skills}` \u00b7 live threads `{len(convs)}` ({msgs} msgs held)")
-        except Exception:
-            pass
+        L.extend(mind_lines(agent))
         try:
             mm = getattr(agent, "memory", None)
             vp = Path(str(mm.config_dir)).resolve().parent / "autostart_state.json"
@@ -1450,7 +1431,8 @@ def create_tower(agent, scheduler=None) -> Flask:
 
     @app.route("/api/status", methods=["GET"])
     def api_status():
-        return jsonify({"report": "\n\n".join(_status_lines())})
+        return jsonify({"report": "\n\n".join(_status_lines()),
+                        "limits": status_limits(agent)})
 
     @app.route("/api/usage", methods=["GET"])
     def api_usage():
@@ -1824,6 +1806,20 @@ def create_tower(agent, scheduler=None) -> Flask:
         return jsonify({"ok": bool(fresh), "catalogue": dict(catalogue_state),
                         "models": _catalogue_view()})
 
+    def _catalogue_context_window(mid: str, provider: str | None = None):
+        """The live catalogue's own context_window for `mid`, or None when the
+        catalogue has never heard of it. This is the only resolution that is
+        *authoritative*; everything below it is a static default."""
+        canonical = _PROVIDER_TO_REGISTRY.get(provider, provider)
+        for m in MODELS:
+            if m.get("id") == mid and (provider is None
+                                       or _PROVIDER_TO_REGISTRY.get(m.get("provider"), m.get("provider")) == canonical):
+                cw = m.get("context_window")
+                if cw:
+                    return int(cw)
+                return None
+        return None
+
     def _resolve_context_window_for_ui(mid: str, provider: str | None = None) -> int:
         """THE TRUE WINDOW (v0.25.30): the live catalogue (Aedelsten, or the
         hardcoded MODELS fallback above) is the closest thing to ground
@@ -1865,9 +1861,15 @@ def create_tower(agent, scheduler=None) -> Flask:
         if selected_provider == "fallback":
             selected_provider = os.environ.get("AGENT_PROVIDER")
         capacity = _resolve_context_window_for_ui(mid, selected_provider)
-        budget = _resolve_history_token_budget(capacity, mid)
         agent.context_window = capacity
-        agent.history_token_budget = budget
+        # The budget is only re-derived when the live catalogue knows this
+        # model: only then is the resolved capacity authoritative. For a model
+        # the catalogue has never heard of, `capacity` is a static default, and
+        # a budget the body already states (an injected harness, a test stub) is
+        # the more honest number — cold boot must not overwrite it.
+        if _catalogue_context_window(mid, selected_provider) is not None \
+                or getattr(agent, "history_token_budget", None) is None:
+            agent.history_token_budget = _resolve_history_token_budget(capacity, mid)
 
     if agent is not None:
         agent.capacity_resolver = _resolve_context_window_for_ui
@@ -2990,6 +2992,9 @@ def create_tower(agent, scheduler=None) -> Flask:
                 return (f"Conversation distilled \u2014 {result.get('archived_messages', 0)} "
                         "messages archived; the thread continues from a faithful summary.")
             return result.get("reason") or "Nothing to distil."
+
+        def rollover(self):
+            return rollover_reply(agent, self.channel)
 
         def status_text(self):
             return "\n".join(_status_lines())

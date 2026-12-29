@@ -111,6 +111,17 @@
       }
     },
     {
+      "id": "rollover",
+      "title": "Start a fresh context without retyping",
+      "text": "Type /rollover to archive a long thread and carry only its last exchanges into a fresh context. The rest stays in the journal, so each further message costs less to send.",
+      "known_as": "Elsewhere this is starting a new chat and retyping the context yourself.",
+      "command": "rollover",
+      "go": {
+        "label": "Try /rollover",
+        "type": "/rollover"
+      }
+    },
+    {
       "id": "status",
       "title": "Ask the body how it is",
       "text": "Type /status for the body's state in one message: its version, how long it has been awake, the brain and drone in use, and any approvals waiting.",

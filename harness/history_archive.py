@@ -188,6 +188,132 @@ def archive_trim_slice(agent, dropped: list, channel_id: str | None) -> None:
     agent._archive_dropped_slice(channel_id, dropped)
 
 
+def trim_history(agent, messages: list, max_messages: int | None = None,
+                 channel_id: str | None = None,
+                 archive_before_trim: bool = False) -> None:
+    """Trim conversation history, preserving tool_use/tool_result pairs.
+
+    THE MEASURED KEEP: the routine per-turn call is TOKEN-budget-driven, not
+    count-driven. Messages are kept until their estimated tokens exceed
+    ``agent.history_token_budget`` (default 150k, AGENT_HISTORY_TOKEN_BUDGET,
+    clamped to 70% of the context window), with ``agent.history_max_messages``
+    (default 1000) as a memory-bound ceiling. An explicit `max_messages`
+    preserves legacy COUNT mode (the max_tokens recovery cascade, 50 then 20).
+
+    The Anthropic API requires every assistant tool_use block to have a
+    matching user tool_result block, so we trim from the front and walk
+    forward to a boundary that starts with a plain user message.
+    `archive_before_trim` archives the slice about to be dropped (and sets a
+    post-recovery advisory) before it goes. SAFETY: never trims to fewer than
+    1 message. Agent helpers are imported lazily to avoid an import cycle.
+    """
+    from .turn_advisories import _estimate_msg_tokens
+    from .message_healers import _contains_tool_result
+    from . import compaction as _compaction
+    from . import context_ceiling as _context_ceiling
+    try:
+        from .bridge import build_bridge as _build_trim_bridge, inject_bridge as _inject_trim_bridge
+    except Exception:
+        _build_trim_bridge = _inject_trim_bridge = None
+
+    if max_messages is not None:
+        # Legacy count mode (recovery cascade): keep at most max_messages.
+        if len(messages) <= max_messages:
+            return
+        cut = len(messages) - max_messages
+    else:
+        budget, hard_cap = getattr(agent, "history_token_budget", 150_000), getattr(agent, "history_max_messages", 1000)
+        sizes = [_estimate_msg_tokens(m) for m in messages]
+        _before = sum(sizes)
+        sizes, total = _compaction.maybe_auto_compact_for_trim(messages, sizes, _before, budget, _estimate_msg_tokens)
+        if total != _before:   # the history was rewritten: say so in the record
+            try:
+                agent.journal.append("event", "[context auto-compacted]", channel=channel_id,
+                                     meta={"tokens_before": _before, "tokens_after": total})
+            except Exception as e:
+                log.warning(f"Auto-compact: journal event failed: {e}")
+        if total <= budget and len(messages) <= hard_cap:
+            return
+        # THE MEASURED CEILING: cut DEEP, to the low-water mark, so the next
+        # turns append to a stable cached prefix instead of trimming again.
+        target = _context_ceiling.low_water(budget)
+        cut, remaining = 0, total
+        while cut < len(messages) - 1 and remaining > target:
+            remaining -= sizes[cut]
+            cut += 1
+        # Enforce the hard message ceiling too.
+        if len(messages) - cut > hard_cap:
+            cut = len(messages) - hard_cap
+        if cut <= 0:
+            return
+        log.info(
+            f"Token-budget trim: history ~{total} est. tokens > ceiling "
+            f"{budget}; cutting {cut} of {len(messages)} messages from the front "
+            f"toward low-water {target}"
+        )
+
+    # Walk forward from the cut point to a safe boundary: where we start with a
+    # plain user message (not a tool_result, not an assistant message).
+    safe_cut = None
+    scan = cut
+    while scan < len(messages):
+        msg = messages[scan]
+        if msg.get("role") == "user" and _contains_tool_result(msg):
+            scan += 1
+            continue
+        if msg.get("role") == "assistant":
+            scan += 1
+            continue
+        safe_cut = scan
+        break
+
+    if safe_cut is not None and safe_cut < len(messages):
+        if safe_cut > 0:
+            dropped_slice = messages[:safe_cut]
+            if archive_before_trim:
+                agent._archive_trim_slice(dropped_slice, channel_id)
+            del messages[:safe_cut]
+            # Continuity bridge: a local (zero-API) summary of the dropped
+            # slice, injected at the head so the mind carries context across the
+            # cut. Only the ROUTINE token-mode trim bridges — the max_tokens
+            # recovery cascade (count mode) must shrink decisively.
+            if max_messages is None and _build_trim_bridge is not None:
+                bridge = _build_trim_bridge(dropped_slice)
+                if bridge:
+                    messages[:] = _inject_trim_bridge(messages, bridge)
+            log.info(f"Trimmed conversation to {len(messages)} messages (cut {safe_cut} from front), "
+                     f"~{sum(_estimate_msg_tokens(m) for m in messages)} est. tokens after")
+        return
+
+    # --- FALLBACK: No safe cut found via scanning ---
+    # The whole tail is tool_use/tool_result pairs: keep from the LAST plain
+    # user message, or only the last message when there is none.
+    log.warning(
+        f"_trim_history: no safe cut found via scan (len={len(messages)}), "
+        "using fallback — searching for last plain user message"
+    )
+
+    for i in range(len(messages) - 1, -1, -1):
+        msg = messages[i]
+        if msg.get("role") == "user" and not _contains_tool_result(msg):
+            dropped_slice = messages[:i]
+            if archive_before_trim and i > 0:
+                agent._archive_trim_slice(dropped_slice, channel_id)
+            del messages[:i]
+            if max_messages is None and _build_trim_bridge is not None:
+                bridge = _build_trim_bridge(dropped_slice)
+                if bridge:
+                    messages[:] = _inject_trim_bridge(messages, bridge)
+            log.info(f"Fallback trim: kept from last plain user msg, now {len(messages)} messages")
+            return
+
+    # Absolute last resort: no plain user messages at all.
+    last = messages[-1]
+    messages.clear()
+    messages.append(last)
+    log.warning("Fallback trim: no plain user messages found, kept only last message")
+
+
 def archive_dropped_slice(agent, channel_id: str | None, dropped: list) -> None:
     """Archive a dropped message slice, unless the channel is automated.
 

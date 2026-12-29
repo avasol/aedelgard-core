@@ -43,14 +43,18 @@ def missing_ids(ids: list[str], repo: str) -> set[str] | None:
 def main(repos: list[str]) -> int:
     command = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     ids = sorted({i.lower() for i in _FULL_ID.findall(command)} - {_NULL_ID})
+    asked = False
     for repo in [".", *repos]:
         if not ids:
             return 0
         missing = missing_ids(ids, repo)
         if missing is None:
+            if repo == ".":
+                continue  # run outside a repository: the cited ones can still be asked
             return 0
+        asked = True
         ids = [i for i in ids if i in missing]
-    if not ids:
+    if not ids or not asked:
         return 0
     print("no commit " + ", ".join(i[:12] + "..." for i in ids) + " in the repositories checked. "
           "Insert the output of git rev-parse, never a typed id; if it is real, git fetch first.",
