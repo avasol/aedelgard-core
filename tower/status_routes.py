@@ -16,11 +16,16 @@
                                  newest first, read and redacted by the same
                                  harness.edge.log_tail the Edge widget's Logs use
 
+The status report's own limits, Brain and Mind lines live here too, along with
+the reply the /rollover command speaks: ``tower/app.py`` is at its line ceiling
+and only delegates to these.
+
 ``tower/app.py`` is at its line ceiling, so these live here and
 ``tower/next_ui.py`` registers them.
 """
 from __future__ import annotations
 
+import os
 import re
 import time
 from pathlib import Path
@@ -59,6 +64,109 @@ def _problems(root) -> list:
         return found
     except Exception:
         return []
+
+
+def status_limits(agent) -> dict:
+    """The live thresholds the status board speaks of, as plain numbers.
+
+    One source for both the prose (the Brain line) and the structured
+    /api/status payload, so a panel and the chat report can never disagree.
+    Every field is defensive: a status surface must not crash.
+    """
+    out = {"history_token_budget": None, "rollover_max_tokens": 0,
+           "rollover_min_tokens": None, "spill_threshold_chars": None}
+    try:
+        budget = getattr(agent, "history_token_budget", None)
+        if isinstance(budget, int) and budget > 0:
+            out["history_token_budget"] = budget
+    except Exception:
+        pass
+    try:
+        from harness import rollover as _rollover
+        out["rollover_min_tokens"] = int(_rollover.MIN_TOKENS)
+        # MAX_TOKENS defaults to 150k, so it only speaks when the operator set
+        # it: unset means "no warm-cache cap", which is 0 here.
+        out["rollover_max_tokens"] = (int(_rollover.MAX_TOKENS)
+                                      if os.environ.get("AEDELGARD_ROLLOVER_MAX_TOKENS") else 0)
+    except Exception:
+        pass
+    try:
+        from harness import spill
+        if not spill._disabled():
+            caching = getattr(getattr(agent, "provider", None), "caching", None)
+            out["spill_threshold_chars"] = spill._threshold(spill.threshold_for(caching))
+    except Exception:
+        pass
+    return out
+
+
+def brain_lines(agent) -> list:
+    """The Brain line, with the live rollover and spill limits it speaks of.
+
+    [] when even the model name cannot be read — a status surface must not
+    crash, and the line's prose must match ``status_limits`` exactly.
+    """
+    try:
+        model = str(getattr(agent, "model", "?"))
+        prov = getattr(getattr(agent, "provider", None), "name", None) or "anthropic"
+        line = f"**Brain:** `{model}` \u00b7 provider `{prov}`"
+        ctx_max = int(getattr(agent, "context_window", 0) or 0)
+        if ctx_max:
+            line += f" \u00b7 context window **{ctx_max:,}** tok"
+        budget = getattr(agent, "history_token_budget", None)
+        if isinstance(budget, int) and budget > 0:
+            line += f" \u00b7 history budget **{budget:,}** tok"
+        lim = status_limits(agent)
+        rmax = lim.get("rollover_max_tokens") or 0
+        rmin = lim.get("rollover_min_tokens")
+        if rmax:
+            line += f" \u00b7 rollover above **{rmax:,}** tok"
+        else:
+            line += " \u00b7 rollover **cold only** (no token cap)"
+        if isinstance(rmin, int) and rmin > 0:
+            line += f" (min **{rmin:,}** tok)"
+        spill_chars = lim.get("spill_threshold_chars")
+        if spill_chars is None:
+            line += " \u00b7 spill **off**"
+        else:
+            line += f" \u00b7 spill over **{int(spill_chars):,}** chars"
+        return [line]
+    except Exception:
+        return []
+
+
+def mind_lines(agent) -> list:
+    """The Mind line: the skills held and the live threads with their messages."""
+    try:
+        mm = getattr(agent, "memory", None)
+        sd = getattr(mm, "skills_dir", None)
+        n_skills = len(list(Path(str(sd)).glob("*.md"))) if sd and Path(str(sd)).is_dir() else 0
+        convs = getattr(agent, "conversations", {}) or {}
+        msgs = sum(len(v) for v in convs.values())
+        return [f"**Mind:** skills `{n_skills}` \u00b7 live threads `{len(convs)}` ({msgs} msgs held)"]
+    except Exception:
+        return []
+
+
+def rollover_reply(agent, channel) -> str:
+    """Roll this thread over in place (harness/rollover.py): the older exchanges
+    are archived behind a carry block and the live list keeps its identity, so
+    the chat window never loses its place."""
+    if agent is None:
+        return "This body has no brain yet."
+    force = getattr(agent, "force_rollover", None)
+    if not callable(force):
+        return "This brain cannot roll over yet."
+    try:
+        info = force(channel) or {}
+    except Exception as e:
+        return f"Rollover failed \u2014 {e}"
+    carried = info.get("carried_exchanges") if isinstance(info, dict) else None
+    if isinstance(carried, int) and carried > 0:
+        return (f"Thread rolled over \u2014 {carried} exchange"
+                f"{'' if carried == 1 else 's'} carried; "
+                "the older history is archived, not lost.")
+    return "Thread rolled over \u2014 the older history is archived, not lost."
 
 
 def register_status(app, agent) -> None:

@@ -1,11 +1,12 @@
 {
- "version": "1.30.20-mind",
- "name": "Scars & Grafts review navigation and per-row actions",
- "codename": "Scars & Grafts review navigation and per-row actions",
- "date": "2026-12-28",
- "summary": "Move through waiting scars in any order with Previous, Next, and scar ID buttons, and draft skills, request checks or sharper rules, or retire any scar directly from its row.",
+ "version": "1.30.21-mind",
+ "name": "Live status limits, /rollover with MemPalace 3.12 AAAK bridge, and stronger scar checks",
+ "codename": "Live status limits, /rollover with MemPalace 3.12 AAAK bridge, and stronger scar checks",
+ "date": "2026-12-29",
+ "summary": "Roll long threads over on demand with /rollover and MemPalace 3.12 compression, see live rollover and spill limits in /status, and run scar checks on file writes and packaged bodies.",
  "lines": [
-  "Scars & Grafts review: replaced Skip for now with Previous, Next, and clickable waiting-scar ID buttons so you can move through pending scars in any order (#155).",
-  "Per-row scar actions: every standing scar row now offers Draft a skill, Ask for a check, Ask for a sharper rule, Bless/Dismiss for pending drafts, and two-click Retire (#155)."
+  "Manual /rollover command and MemPalace 3.12 AAAK bridge: roll a long thread over in place on demand with compact digest and corridor recall, plus a tip teaching /rollover (#159).",
+  "Live status limits: /status and /api/status now expose the active history budget, rollover thresholds, and spill threshold directly (#159).",
+  "Stronger scar checks: scar predicates now inspect write_file and edit_file content, disable cleanly when a scar is retired, run {python} through the bundled interpreter on packaged bodies, and check the shell's active working directory (#156, #157, #159)."
  ]
 }

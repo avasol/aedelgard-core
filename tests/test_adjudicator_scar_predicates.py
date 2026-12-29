@@ -139,3 +139,17 @@ def test_passing_or_raising_predicate_fails_open(tmp_path, monkeypatch):
 
     monkeypatch.setattr(adj, "_evaluate_scar_predicates", _boom)
     assert adj.preflight("git commit -m 'ok'", "green", data_root=tmp_path, mode="enforce") is None
+
+
+def test_without_working_dir_predicates_are_asked_where_the_shell_runs(tmp_path, monkeypatch):
+    """2026-12-28: run_shell with no working_dir runs in the process folder, so the
+    predicates must be asked there, not in the data folder (which is no repository)."""
+    seen = {}
+    monkeypatch.setattr(adj, "_evaluate_scar_predicates",
+                        lambda command, *, data_root, working_dir=None: seen.update(wd=working_dir))
+    monkeypatch.setattr(adj, "active_provider", lambda *a, **k: None)
+    here = tmp_path / "repo"
+    here.mkdir()
+    monkeypatch.chdir(here)
+    adj.preflight("git commit -m x", "green", data_root=tmp_path / "data", mode="enforce")
+    assert seen["wd"] == str(here)

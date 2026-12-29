@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -114,6 +115,24 @@ def _extract_summary(out: str) -> str:
     )
 
 
+def _clean_test_env(base_env: Mapping[str, str] | None = None) -> dict[str, str]:
+    """A copy of the environment with every inherited AEDELGARD_* key removed.
+
+    When the gate runs from a live body it inherits the operator's .env
+    (AEDELGARD_ROLLOVER_MAX_TOKENS, AEDELGARD_SPILL_THRESHOLD,
+    AEDELGARD_DATA_DIR, ...). The suite must see the same clean defaults CI
+    sees, so the child pytest process gets a scrubbed env instead of live
+    overrides. Neither `os.environ` nor `base_env` is mutated.
+
+    AEDELGARD_TEST_WORKERS is read from os.environ *before* the child is
+    spawned (it decides `-n`), so stripping it here keeps that decision intact
+    without leaking it into the child.
+    """
+    source = os.environ if base_env is None else base_env
+    return {k: v for k, v in source.items()
+            if not k.upper().startswith("AEDELGARD_")}
+
+
 def _run_pytest_pass(targets: list[str], *, parallel: bool) -> tuple[set[str], str]:
     cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
            "-rfE", "--continue-on-collection-errors"]
@@ -125,7 +144,7 @@ def _run_pytest_pass(targets: list[str], *, parallel: bool) -> tuple[set[str], s
         cmd.extend(["-n", workers, "--dist", "worksteal"])
     cmd.extend(targets)
     r = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
+                       encoding="utf-8", errors="replace", env=_clean_test_env())
     if actions and r.returncode:
         # A rerun can pass. Keep the first failure out of the machine-readable gate stream.
         print("Original pytest failure (exit %d):" % r.returncode, file=sys.stderr)

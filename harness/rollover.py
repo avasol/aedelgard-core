@@ -11,6 +11,13 @@ So: the thread is archived (palace) and replaced IN PLACE by a small CARRY:
   - an extractive, zero-API bridge of the older turns,
   - the last KEEP exchanges VERBATIM as text (user words + the final answer),
     so a one-word reply like "Proceed" still points at the offer it accepts.
+
+The bridge is MemPalace 3.12's AAAK dialect (zero-LLM, pipe-delimited), with the
+extractive `harness.bridge` summarizer as the fallback when the dialect is
+missing or fails. `build_corridor_recall()` can add a compact, read-only palace
+L1/corridor block to the header so the fresh context knows where the earlier
+work lives.
+
 Tool calls, tool results and image payloads are not carried; the journal keeps
 them.
 
@@ -52,6 +59,8 @@ MIN_TOKENS = _env_int("AEDELGARD_ROLLOVER_MIN_TOKENS", 60000)
 MAX_TOKENS = _env_int("AEDELGARD_ROLLOVER_MAX_TOKENS", 150000)  # warm-cache hard cap; 0 disables
 KEEP = _env_int("AEDELGARD_ROLLOVER_KEEP", 2)
 CARRY_MAX_CHARS = 8000
+AAAK_MAX_CHARS = 1000          # MemPalace 3.12 AAAK dialect bridge cap (zero-LLM)
+CORRIDOR_RECALL_MAX_CHARS = 800
 HEADER_TAG = "[SYSTEM:ROLLOVER]"
 _SKIP_PREFIXES = (HEADER_TAG, "[Context bridge")
 
@@ -128,7 +137,61 @@ def _veil(s: str) -> str:
         return s
 
 
+def _cap_text(s: str, limit: int) -> str:
+    """Cap *s* at *limit* chars on a clean boundary (whole segments, never mid-word)."""
+    if limit <= 0 or len(s) <= limit:
+        return s
+    cut = s[:limit]
+    bar = cut.rfind("|")
+    if bar > limit // 4:
+        return cut[:bar] + "|"          # AAAK: keep whole pipe-delimited segments
+    space = cut.rfind(" ")
+    if space > limit // 4:
+        return cut[:space].rstrip() + "…"
+    return cut.rstrip() + "…"
+
+
+def _messages_text(messages: list) -> str:
+    """Conversation-only text (speakers, no tool payloads) for the AAAK dialect."""
+    lines = []
+    for m in messages or []:
+        if not isinstance(m, dict) or _is_tool_result_turn(m):
+            continue
+        body = _text_of(m.get("content")).strip()
+        if len(body) < 10:
+            continue
+        lines.append(f"{'User' if m.get('role') == 'user' else 'Assistant'}: {body}")
+    return "\n".join(lines)
+
+
+def _aaak_bridge(older: list) -> Optional[str]:
+    """Zero-LLM MemPalace 3.12 AAAK compression, or None when it cannot serve.
+
+    A MISSING or broken ``mempalace.dialect`` (older body, stripped bundle, a
+    dialect that raises, an empty result) returns None so the caller falls back
+    to the extractive bridge: a rollover must never break a live turn.
+    """
+    text = _messages_text(older)
+    if not text:
+        return None
+    from mempalace.dialect import Dialect  # ImportError propagates to the caller
+    out = Dialect().compress(text)
+    if not isinstance(out, str):
+        out = str(out or "")
+    out = " ".join(out.split())                  # AAAK is one pipe-delimited line
+    if not out:
+        return None
+    return _cap_text(out, AAAK_MAX_CHARS)
+
+
 def _default_bridge(older: list) -> Optional[str]:
+    """AAAK bridge first (zero-LLM), extractive bridge as the always-there fallback."""
+    try:
+        summary = _aaak_bridge(older)
+        if summary and summary.strip():
+            return summary
+    except Exception as e:  # noqa: BLE001 — ImportError or any dialect failure
+        log.debug('rollover: AAAK dialect unavailable (%s), using extractive bridge', e)
     try:
         from .bridge import build_bridge
         return build_bridge(older, max_sentences=6)
@@ -136,8 +199,57 @@ def _default_bridge(older: list) -> Optional[str]:
         return None
 
 
+def build_corridor_recall(palace_path, *, wing: str = None, corridor: str = None,
+                          max_chars: int = CORRIDOR_RECALL_MAX_CHARS) -> str:
+    """Compact read-only palace recall for the rollover header; ``''`` if unavailable.
+
+    Reads the newest drawers straight out of ``<palace>/chroma.sqlite3`` (no
+    chromadb, no embedding model, no network). With *corridor* the lines are
+    narrowed to that COMPASS corridor stamp and fall back to the plain L1 block
+    when nothing from it is in view. A missing palace, a missing database or any
+    error yields ``''`` — recall must never break a rollover.
+    """
+    try:
+        limit = max(80, int(max_chars))
+    except (TypeError, ValueError):
+        limit = CORRIDOR_RECALL_MAX_CHARS
+    try:
+        root = Path(palace_path) if palace_path else None
+        if root is None or not root.exists():
+            return ""
+        db = root / "chroma.sqlite3"
+        if not db.is_file():
+            return ""
+        from .palace_wakeup import _curated_line, _newest_drawers, build_curated_l1
+        if corridor:
+            try:
+                from .compass import slug as _cslug
+                stamp = _cslug(corridor) or str(corridor)
+            except Exception:  # noqa: BLE001 — compass is optional here
+                stamp = str(corridor)
+            lines, used = [], 0
+            seen_sources, seen_texts = set(), set()
+            for drawer in _newest_drawers(db, 400):
+                meta = drawer.get("meta") or {}
+                if stamp and str(meta.get("corridor") or "") != stamp:
+                    continue
+                line = _curated_line(drawer, wing, seen_sources, seen_texts)
+                if line is None:
+                    continue
+                if used + len(line) + 1 > limit:
+                    break
+                lines.append(line)
+                used += len(line) + 1
+            if lines:
+                return _cap_text("\n".join(lines), limit)
+        return _cap_text(build_curated_l1(root, wing=wing, max_chars=limit, max_items=8) or "", limit)
+    except Exception as e:  # noqa: BLE001 — recall is best-effort, never fatal
+        log.debug('rollover: corridor recall unavailable for %s: %s', palace_path, e)
+        return ""
+
+
 def build_carry(messages: list, keep: int = None, bridge: Callable[[list], Optional[str]] = None,
-                now: _dt.datetime = None) -> list:
+                now: _dt.datetime = None, corridor_recall: str = None) -> list:
     """The replacement thread: strictly alternating user/assistant text blocks, user first, assistant last."""
     keep = KEEP if keep is None else keep
     done = [(u, a) for u, a in exchanges(messages) if a is not None]
@@ -169,6 +281,10 @@ def build_carry(messages: list, keep: int = None, bridge: Callable[[list], Optio
     )
     if summary:
         header += f"\n\nEarlier in the thread (extractive summary):\n{summary}"
+    recall = corridor_recall.strip() if isinstance(corridor_recall, str) else ""
+    if recall:
+        header += ("\n\nPalace corridor recall (where the earlier work lives; "
+                   f"verify before relying on it):\n{_cap_text(recall, CORRIDOR_RECALL_MAX_CHARS)}")
     carry = []
     for idx, (u, a) in enumerate(kept):
         blocks = [{"type": "text", "text": header}] if idx == 0 else []

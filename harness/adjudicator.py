@@ -1035,8 +1035,8 @@ def preflight(
         # are still gated by executable scars, and before active_provider() so no
         # LLM provider is required.
         try:
-            pred = _evaluate_scar_predicates(
-                command, data_root=data_root, working_dir=working_dir,
+            pred = _evaluate_scar_predicates(   # no working_dir: run_shell runs in the process folder
+                command, data_root=data_root, working_dir=working_dir or os.getcwd(),
             )
         except Exception:
             pred = None
